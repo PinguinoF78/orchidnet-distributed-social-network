@@ -10,7 +10,7 @@ Make a distributed social network!
 
 ## License
 
-* Choose an OSI approved license, name it here, and copy the license text to a file called `LICENSE`.
+* This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 
 ## Copyright
 
