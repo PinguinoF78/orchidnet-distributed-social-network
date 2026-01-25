@@ -19,3 +19,4 @@ The authors claiming copyright, if they wish to be known, can list their names h
 * Naima Ulusow
 * Cristina Farias Valtierra
 * Daryna Chernyavska
+* Saachi Gupta
