@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>{{ author.displayName }}'s Profile</title>
+</head>
+<body>
+    <h1>{{ author.displayName }}</h1>
+
+    <p>GitHub: <a href="{{ author.github }}">{{ author.github }}</a></p>
+
+    {% if author.profileImage %}
+        <img src="{{ author.profileImage }}" alt="Profile Image" width="150" height="150">
+    {% else %}
+        <p>No profile image set.</p>
+    {% endif %}
+
+    <p>Profile URL: {{ author.url }}</p> 
+    <p>Host: {{ author.host }}</p>
+    <p>ID: {{ author.id }}</p>
+</body>
+</html>
