@@ -79,3 +79,19 @@ def edit_profile(request, id):
         'author': author,
     })
 
+def manage_profile(request, id):
+    """
+    Provides a browser-based profile management interface.
+
+    Authors must be able to manage their identity using normal web pages, not backend admin tools or APIs.
+
+    This view serves as the central hub where authors can:
+    - View their identity info
+    - Navigate to edit their profile
+    - Manage their presence on the node
+    """
+    author = get_object_or_404(Author, id=id)
+
+    return render(request, 'authors/manage_profile.html', {
+        'author': author
+    })

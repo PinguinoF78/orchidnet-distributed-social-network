@@ -11,4 +11,7 @@ urlpatterns = [
 
     # Editing author profile URL pattern: this endpoint allows authors to update their editable identity metadata while preserving their permanent identity fields.
     path('authors/<uuid:id>/edit/', views.edit_profile, name='edit_profile'),
+
+    # Manage profile URL pattern: this endpoint provides a dedicated interface for authors to manage their profile info, ensuring that identity management is user-friendly & browser-accessible.
+    path('authors/<uuid:id>/manage/', views.manage_profile, name='manage_profile'),
 ]

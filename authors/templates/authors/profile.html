@@ -62,10 +62,7 @@
             color: #444;
             line-height: 1.6;
 
-            /* WHY this exists:
-            pre-wrap preserves intentional line breaks in the author's description
-            while avoiding extra indentation caused by HTML formatting.
-            */
+            /* pre-wrap preserves intentional line breaks in the author's description while avoiding extra indentation caused by HTML formatting. */
             white-space: pre-wrap;
         }
 
@@ -119,6 +116,14 @@
             Edit Profile
         </a>
     </p>
+
+    <!-- Add manage profile button (browser-based) -->
+    <p>
+        <a href="/authors/{{ author.id }}/manage/">
+            Manage Profile
+        </a>
+    </p>
+
 
     
 </body>
