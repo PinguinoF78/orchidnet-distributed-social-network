@@ -10,7 +10,7 @@ def author_profile(request, id):
 
     Every author in a distributed social network must have a stable, publicly accessible identity page.
     This page allows other users and nodes to view author information using their permanent UUID-based URL.
-    Using UUID ensures identity consistency across nodes and prevents identity conflicts.
+    Using UUID ensures identity consistency across nodes, prevents identity conflicts, and the author's identity can be reliably accessed, shared, and referenced even if display names change.  
     """
     author = get_object_or_404(Author, id=id)
 
