@@ -3,14 +3,17 @@ from django.db import models
 
 class Author(models.Model):
     """
-    Author model representing a user in the social distribution network.
+    Represents an author identity hosted on this node.
+    A description allows authors to provide additional identity info about themselves.
+    This supports richer identity representation & prepares the system for social network features.
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False) # Consistent, unique id (permanent identity)
     displayName = models.CharField(max_length=225)
+    description = models.TextField(blank=True) # Field for additional identity info (for personalization)
     github = models.URLField(blank=True)
     profileImage = models.URLField(blank=True)
     host = models.URLField() # our node (e.g., http://127.0.0.1:8000/)
-    url = models.URLField(unique=True, blank=True) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>)
+    url = models.URLField(unique=True, blank=True, editable=False) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>)
 
     def save(self, *args, **kwargs):
         """

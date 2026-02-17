@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Edit Profile</title>
+
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            max-width: 600px; 
+            margin: 40px auto; 
+            padding: 20px; 
+            background-color: #f9f9f9;
+        }
+        h1 { 
+            color: #333; 
+            margin-top: 0;
+        }
+        form { 
+            background-color: #fff; 
+            padding: 20px; 
+            border-radius: 8px; 
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        label { 
+            display: block; 
+            margin: 15px 0 5px; 
+            font-weight: bold;
+        }
+        input, textarea {
+            width: 100%; 
+            padding: 8px; 
+            margin-bottom: 10px; 
+            border: 1px solid #ccc; 
+            border-radius: 4px;
+        }
+        button {
+            padding: 10px 20px; 
+            background-color: #28a745; 
+            color: white; 
+            border: none; 
+            border-radius: 4px; 
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #218838;
+        }
+        .back {
+            margin-top: 20px; 
+            /* display: inline-block; 
+            color: #0066cc; 
+            text-decoration: none; */
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation links to return to cancel/go back to profile -->
+     <div class="back">
+        <a href="{{ author.url }}">&larr; Back to Profile</a>
+        <!-- <a href="{% url 'authors_list' %}">&larr; Back to Authors List</a> -->
+        <!-- <a href="{% url 'author_profile' id=author.id %}">&larr; Cancel / Back to Profile</a> -->
+     </div>
+
+    <!-- Provides user interface for updating identity metadata so authors can manage their own profile. -->
+
+    <h1>Edit Profile: {{ author.displayName }}</h1>
+
+    <form method="post">
+
+        {% csrf_token %}
+
+        <!-- Django form system ensures safe and validated updates. -->
+        <!-- {{ form.as_p }} -->
+
+        <!-- Loop over form fields to add/remove fields easily later without changing template -->
+        {% for field in form %}
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}
+                <p style="color: red;">{{ field.errors }}</p>
+            {% endif %}
+            {% if field.help_text %}
+                <small style="color: #666;">{{ field.help_text }}</small>
+            {% endif %}
+        {% endfor %}
+        <button type="submit">
+            Save Changes
+        </button>
+
+    </form>
+
+</body>
+</html>

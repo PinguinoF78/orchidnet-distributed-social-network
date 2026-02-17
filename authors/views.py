@@ -1,5 +1,6 @@
-from django.shortcuts import render, get_object_or_404
+from django.shortcuts import render, get_object_or_404, redirect
 from .models import Author
+from .forms import AuthorForm
 
 def author_profile(request, id):
     """
@@ -41,3 +42,40 @@ def authors_list(request):
     return render(request, 'authors/authors_list.html', {
         'authors': authors
     })
+
+def edit_profile(request, id):
+    """
+    Allows an author to edit their profile information.
+
+    Authors must be able to update their identity metadata while preserving their permanent identity.
+
+    This view ensures:
+    - Editable fields can be updated
+    - Permanent identity fields remain unchanged
+    - Changes persist in the database
+    """
+    author = get_object_or_404(Author, id=id)
+
+    if request.method == 'POST':
+
+        # This safely applies submitted changes while ensuring only allowed fields are modified.
+        form = AuthorForm(request.POST, instance=author)
+
+        if form.is_valid():
+
+            # Saves updated profile data without affecting permanent identity.
+            form.save()
+
+            # Redirect prevents duplicate submissions & confirms update success.
+            return redirect('author_profile', id=author.id)
+
+    else:
+
+        # Pre-populates form with current author data so user can edit existing values.
+        form = AuthorForm(instance=author)
+
+    return render(request, 'authors/edit_profile.html', {
+        'form': form,
+        'author': author,
+    })
+

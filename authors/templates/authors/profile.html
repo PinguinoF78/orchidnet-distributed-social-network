@@ -53,6 +53,22 @@
             background-color: #ddd;
             text-decoration: none;
         }
+
+        .bio-block {
+            margin: 10px 0 20px 0;
+            padding: 10px 15px;
+            border-left: 3px solid #ccc; /* Subtle vertical line to make it feel like a quoted/important block */
+            font-style: italic;
+            color: #444;
+            line-height: 1.6;
+
+            /* WHY this exists:
+            pre-wrap preserves intentional line breaks in the author's description
+            while avoiding extra indentation caused by HTML formatting.
+            */
+            white-space: pre-wrap;
+        }
+
     </style>
 </head>
 <body>
@@ -71,6 +87,14 @@
     {% endif %}
 
     <div class="info">
+        <!-- Show description for author -->
+        {% if author.description %}
+            <p><strong>Description:</strong></p>
+            <div class="bio-block">{{ author.description }}</div>
+        {% else %}
+            <p><em>No description added yet.</em></p>
+        {% endif %}
+
         {% if author.github %}
         <!-- target="_blank" opens GitHub in a new tab so user doesn't lose the profile page -->
             <p><strong>GitHub:</strong>
@@ -86,7 +110,16 @@
         <p><strong>Shareable Profile Link:</strong>
             <a href="{{ author.url }}" target="_blank" rel="noopener noreferrer">{{ author.url }}</a>
         </p>
+
     </div>
+
+    <!-- Add edit profile button -->
+    <p style="margin-top: 30px;">
+        <a href="/authors/{{ author.id }}/edit/">
+            Edit Profile
+        </a>
+    </p>
+
     
 </body>
 </html>
