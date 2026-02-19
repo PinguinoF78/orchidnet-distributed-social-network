@@ -22,6 +22,12 @@ urlpatterns = [
     # Creating post URL pattern
     path('authors/<uuid:id>/posts/create/', views.create_post, name='create_post'),
 
+    # Editing post URL pattern
+    path('authors/<uuid:id>/posts/<uuid:post_id>/edit/', views.edit_post, name='edit_post'),
+
+    # Deleting post URL pattern
+    path('authors/<uuid:id>/posts/<uuid:post_id>/delete/', views.delete_post, name='delete_post'),
+
     path('signup', views.signup, name='signup'),
 
     path('login',  auth_views.LoginView.as_view(next_page='home'), name='login'),

@@ -167,15 +167,59 @@ def create_post(request, id):
             Post.objects.create(author=author, title=title, content=content)
             return redirect('post_list', id=author.id)
         
-    return render(request, 'authors/create_post.html', {'author': author})
+    return render(request, 'posts/create_post.html', {'author': author})
 
 
-# We will likely need this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc
+# We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc
 def post_list(request, id):      # TO DO: will need to check for logins once that is implemented
     """
     Allows an author to view a list of their non-deleted posts.
     """
     author = get_object_or_404(Author, id=id)
     posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
-    return render(request, 'authors/post_list.html', {'author': author, 'posts': posts})
+    return render(request, 'posts/post_list.html', {'author': author, 'posts': posts})
 
+
+@login_required
+def edit_post(request, id, post_id):
+    """
+    Allows the author to edit their post. Authenticates the correct user has logged in.
+    """
+    author = get_object_or_404(Author, id=id)
+    post = get_object_or_404(Post, id=post_id, author=author)
+
+    # Ensure logged-in user matches author
+    if request.user != author.user:
+        return HttpResponseForbidden("You cannot edit a post for another author.")
+
+    if request.method == 'POST':
+        title = request.POST.get('title', '').strip()
+        content = request.POST.get('content', '').strip()
+
+        if title and content:
+            post.title = title
+            post.content = content
+            post.save()
+            return redirect('post_list', id=author.id)
+
+    return render(request, 'posts/edit_post.html', {'author': author, 'post': post})
+
+
+@login_required
+def delete_post(request, id, post_id):
+    """
+    Allows the author to delete their post. Authenticates login.
+    """
+    author = get_object_or_404(Author, id=id)
+    post = get_object_or_404(Post, id=post_id, author=author)
+
+    # Ensure logged-in user matches author
+    if request.user != author.user:
+        return HttpResponseForbidden("You cannot delete a post for another author.")
+
+    if request.method == 'POST':
+        post.is_deleted = True      # maintains the deleted entry in the database, but no longer shown on posts list
+        post.save()
+        return redirect('post_list', id=author.id)
+
+    return render(request, 'posts/delete_post.html', {'author': author, 'post': post})

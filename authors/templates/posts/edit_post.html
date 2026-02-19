@@ -1,0 +1,16 @@
+<h2>Edit Post</h2>
+
+<form method="post">
+    {% csrf_token %}
+    <label for="title">Title:</label><br>
+    <input type="text" name="title" id="title" value="{{ post.title }}"><br><br>
+
+    <label for="content">Content:</label><br>
+    <textarea name="content" id="content" rows="5">{{ post.content }}</textarea><br><br>
+
+    <input type="submit" value="Save Changes">
+</form>
+
+<p>
+    <a href="{% url 'post_list' author.id %}">Back to Posts</a>
+</p>

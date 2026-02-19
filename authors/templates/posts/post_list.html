@@ -1,0 +1,17 @@
+<h2>Posts by {{ author.displayName }}</h2>
+
+<a href="{% url 'create_post' id=author.id %}">Create New Post</a>
+
+{% for post in posts %}
+  <h3>{{ post.title }}</h3>
+  <p>{{ post.content }}</p>
+  {% if user.is_authenticated and user == author.user %}
+    <!-- Links for the logged-in author only -->
+    <p>
+      <a href="{% url 'edit_post' author.id post.id %}">Edit</a> |
+      <a href="{% url 'delete_post' author.id post.id %}">Delete</a>
+    </p>
+  {% endif %}
+{% empty %}
+  <p>No posts yet.</p>
+{% endfor %}
