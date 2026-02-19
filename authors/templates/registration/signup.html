@@ -1,18 +1,18 @@
 <!DOCTYPE html>
 <html>
     <h1>Sign Up</h1>
-<form action="{% url 'signup' %}" method="post">
-    {% csrf_token %}
-    Username
-    <input type="text" name="username" id="username"><br>
-    <p> {{form.errors.username}} </p>
-    Password
-    <input type="text" name="password1" id="password1" ><br>
-    <p> {{form.errors.password1}} </p>
-    Retype Password
-    <input type="text" name="password2" id="password2" ><br>
-    <p> {{form.errors.password2}} </p>
-    <input type="submit" value="Sign Up">
-</form>
-
+    <form action="{% url 'signup' %}" method="post">
+        {% csrf_token %}
+        Username
+        <input type="text" name="username" id="username"><br>
+        <p> {{form.errors.username}} </p>
+        Password
+        <input type="text" name="password1" id="password1" ><br>
+        <p> {{form.errors.password1}} </p>
+        Retype Password
+        <input type="text" name="password2" id="password2" ><br>
+        <p> {{form.errors.password2}} </p>
+        <input type="submit" value="Sign Up">
+    </form>
+</html>
 

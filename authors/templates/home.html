@@ -7,11 +7,11 @@
         <input type="submit" value="Logout">
     </form>
     {% else %}
-    <form method="post" action="{% url 'login' %}">
+    <form method="get" action="{% url 'login' %}">
         {% csrf_token %}
         <input type="submit" value="Login"> 
     </form>
-    <form method="post" action="{% url 'signup' %}">
+    <form method="get" action="{% url 'signup' %}">
         {% csrf_token %}
         <input type="submit" value="Sign Up">
     </form>
