@@ -6,6 +6,9 @@
         {% csrf_token %}
         <input type="submit" value="Logout">
     </form>
+    <p>
+        <a href="/authors/">Go to Authors</a>
+    </p>
     {% else %}
     <form method="get" action="{% url 'login' %}">
         {% csrf_token %}

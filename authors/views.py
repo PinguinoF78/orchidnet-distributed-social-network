@@ -4,7 +4,11 @@ from .forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
 from django.contrib.auth.forms import UserCreationForm
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseForbidden
+
+from django.contrib.auth.decorators import login_required       # to confirm logins before creating posts
+
+
 
 def author_profile(request, id):
     """
@@ -143,11 +147,17 @@ def login_view(request):
 
 
 # Views for posts
-def create_post(request, id):    # currently adding in author_id as a parameter. TO DO: will need to check for logins once that is implemented
+@login_required
+def create_post(request, id):
     """
     Allows authors to create posts. Must include the title and content.
     """
     author = get_object_or_404(Author, id=id)
+
+    # Ensure the logged-in user matches the author
+    if request.user != author.user:
+        return HttpResponseForbidden("You cannot create a post for another author.")
+
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         content = request.POST.get('content', '').strip()
@@ -160,6 +170,7 @@ def create_post(request, id):    # currently adding in author_id as a parameter.
     return render(request, 'authors/create_post.html', {'author': author})
 
 
+# We will likely need this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc
 def post_list(request, id):      # TO DO: will need to check for logins once that is implemented
     """
     Allows an author to view a list of their non-deleted posts.
