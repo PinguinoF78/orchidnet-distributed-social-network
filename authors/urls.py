@@ -16,6 +16,12 @@ urlpatterns = [
     # Manage profile URL pattern: this endpoint provides a dedicated interface for authors to manage their profile info, ensuring that identity management is user-friendly & browser-accessible.
     path('authors/<uuid:id>/manage/', views.manage_profile, name='manage_profile'),
 
+    # Posts list page URL pattern
+    path('authors/<uuid:id>/posts/', views.post_list, name='post_list'),
+
+    # Creating post URL pattern
+    path('authors/<uuid:id>/posts/create/', views.create_post, name='create_post'),
+
     path('signup', views.signup, name='signup'),
 
     path('login',  auth_views.LoginView.as_view(next_page='home'), name='login'),

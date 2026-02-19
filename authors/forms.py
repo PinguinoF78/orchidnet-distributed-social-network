@@ -1,5 +1,5 @@
 from django import forms
-from .models import Author
+from .models import Author, Post
 
 
 class AuthorForm(forms.ModelForm):

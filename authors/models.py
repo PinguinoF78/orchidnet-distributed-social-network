@@ -39,3 +39,25 @@ class Author(models.Model):
         String representation of the Author model, showing the display name.
         """
         return self.displayName
+    
+
+class Post(models.Model):
+    """
+    Represents an post referencing a specific author.
+    Includes a title and content with different content types (plain text, common mark?).
+    TO DO: add visibility marker and handle images as content (check for common mark as well)
+    We are also keeping deleted posts in the system for node admins to view using the is_deleted field (soft delete).
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)   # Consistent, unique id (permanent identity)
+    author = models.ForeignKey('Author', on_delete=models.CASCADE, related_name='posts')
+    title = models.CharField(max_length=200)
+    content = models.TextField()        # can hold plain text, common mark
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    is_deleted = models.BooleanField(default=False)     # allows for a soft delete. node admins can still view 'deleted' posts
+
+    def __str__(self):
+        """
+        String representation of the Post model, showing the title.
+        """
+        return self.title

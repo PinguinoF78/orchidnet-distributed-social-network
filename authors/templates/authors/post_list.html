@@ -1,0 +1,10 @@
+<h2>Posts by {{ author.displayName }}</h2>
+
+<a href="{% url 'create_post' id=author.id %}">Create New Post</a>
+
+{% for post in posts %}
+  <h3>{{ post.title }}</h3>
+  <p>{{ post.content }}</p>
+{% empty %}
+  <p>No posts yet.</p>
+{% endfor %}
