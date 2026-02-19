@@ -42,15 +42,14 @@ class Author(models.Model):
 class Post(models.Model):
     """
     Represents an post referencing a specific author.
-    Includes a title, content, different content types (plain text, common mark, images), and different types of visibility.
+    Includes a title and content with different content types (plain text, common mark?).
+    TO DO: add visibility marker and handle images as content (check for common mark as well)
     We are also keeping deleted posts in the system for node admins to view using the is_deleted field (soft delete).
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)   # Consistent, unique id (permanent identity)
     author = models.ForeignKey('Author', on_delete=models.CASCADE, related_name='posts')
     title = models.CharField(max_length=200)
-    content = models.TextField()
-    content_type = models.CharField(max_length=20, choices=[('text/plain','Plain Text'), ('text/markdown','CommonMark'), ('image','Image')], default='text/plain')
-    visibility = models.CharField(max_length=20, choices=[('public','Public'), ('unlisted','Unlisted'), ('friends','Friends Only')], default='public')
+    content = models.TextField()        # can hold plain text, common mark
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     is_deleted = models.BooleanField(default=False)     # allows for a soft delete. node admins can still view 'deleted' posts

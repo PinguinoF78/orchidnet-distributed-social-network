@@ -1,5 +1,5 @@
 from django.shortcuts import render, get_object_or_404, redirect
-from .models import Author
+from .models import Author, Post
 from .forms import AuthorForm
 
 def author_profile(request, id):
@@ -95,3 +95,31 @@ def manage_profile(request, id):
     return render(request, 'authors/manage_profile.html', {
         'author': author
     })
+
+
+# Views for posts
+def create_post(request, id):    # currently adding in author_id as a parameter. TO DO: will need to check for logins once that is implemented
+    """
+    Allows authors to create posts. Must include the title and content.
+    """
+    author = get_object_or_404(Author, id=id)
+    if request.method == 'POST':
+        title = request.POST.get('title', '').strip()
+        content = request.POST.get('content', '').strip()
+
+        # basic validation
+        if title and content:
+            Post.objects.create(author=author, title=title, content=content)
+            return redirect('post_list', id=author.id)
+        
+    return render(request, 'authors/create_post.html', {'author': author})
+
+
+def post_list(request, id):      # TO DO: will need to check for logins once that is implemented
+    """
+    Allows an author to view a list of their non-deleted posts.
+    """
+    author = get_object_or_404(Author, id=id)
+    posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+    return render(request, 'authors/post_list.html', {'author': author, 'posts': posts})
+

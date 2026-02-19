@@ -1,0 +1,9 @@
+<h2>Create Post for {{ author.displayName }}</h2>
+<form method="post">
+  {% csrf_token %}
+  <input type="text" name="title" placeholder="Title"><br>
+  <textarea name="content" rows="5" cols="40" placeholder="Write your post here..."></textarea><br>
+  <button type="submit">Post</button>
+</form>
+
+<a href="{% url 'post_list' id=author.id %}">Back to Posts</a>
