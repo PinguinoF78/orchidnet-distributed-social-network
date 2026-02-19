@@ -1,6 +1,10 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from .models import Author
 from .forms import AuthorForm
+from django.contrib.auth import authenticate, login
+from django.contrib.auth.models import User
+from django.contrib.auth.forms import UserCreationForm
+from django.http import HttpResponse
 
 def author_profile(request, id):
     """
@@ -95,3 +99,23 @@ def manage_profile(request, id):
     return render(request, 'authors/manage_profile.html', {
         'author': author
     })
+
+def signup(request):
+    """
+    Provides browser-based signup inteface.
+    """
+    if request.method == 'POST':
+        form = UserCreationForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            Author.objects.create(displayName = user.username, user = user) # uses username as default displayName
+            login(request, user)
+            return redirect('home')
+        else:
+            return render(request, 'registration/signup.html', {'form': form})
+    elif request.method == 'GET':
+        form = UserCreationForm()
+        return render(request, 'registration/signup.html', {'form': form})
+
+def home(request):
+    return render(request, 'home.html', {"username": request.user.username})

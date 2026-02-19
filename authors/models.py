@@ -1,5 +1,6 @@
 import uuid
 from django.db import models
+from django.conf import settings
 
 class Author(models.Model):
     """
@@ -14,6 +15,7 @@ class Author(models.Model):
     profileImage = models.URLField(blank=True)
     host = models.URLField() # our node (e.g., http://127.0.0.1:8000/)
     url = models.URLField(unique=True, blank=True, editable=False) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True)
 
     def save(self, *args, **kwargs):
         """

@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html>
+    <p>Hello {{username}}! You are on the home page</p> 
+    {% if user.is_authenticated %}
+    <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <input type="submit" value="Logout">
+    </form>
+    {% else %}
+    <form method="post" action="{% url 'login' %}">
+        {% csrf_token %}
+        <input type="submit" value="Login"> 
+    </form>
+    <form method="post" action="{% url 'signup' %}">
+        {% csrf_token %}
+        <input type="submit" value="Sign Up">
+    </form>
+    {% endif %}
+</html>
