@@ -120,6 +120,27 @@ def signup(request):
 def home(request):
     return render(request, 'home.html', {"username": request.user.username})
 
+def login_view(request):
+    # If already logged in, no need to log in again
+    if request.user.is_authenticated:
+        return redirect('home')
+
+    if request.method == "POST":
+        username = request.POST.get("username")
+        password = request.POST.get("password")
+
+        user = authenticate(request, username=username, password=password)
+
+        if user is not None:
+            login(request, user)
+            return redirect("home")
+        else:
+            return render(request, "registration/login.html", {
+                "error": "Invalid username or password"
+            })
+
+    return render(request, "registration/login.html")
+
 
 # Views for posts
 def create_post(request, id):    # currently adding in author_id as a parameter. TO DO: will need to check for logins once that is implemented
