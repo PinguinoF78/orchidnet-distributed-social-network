@@ -24,3 +24,13 @@ class AuthorForm(forms.ModelForm):
             'github',
             'profileImage',
         ]
+
+    class PostForm(forms.ModelForm):
+        class Meta:
+            model = Post
+            fields = [
+                'title',
+                'content',
+                'visibility',
+            ]
+            labels = { 'visibility': 'Choose who can see this post' }

@@ -8,6 +8,12 @@
     <label for="content">Content:</label><br>
     <textarea name="content" id="content" rows="5">{{ post.content }}</textarea><br><br>
 
+    <select name="visibility">
+    {% for value, label in visibility_choices %}
+        <option value="{{ value }}" {% if value == post.visibility %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+    </select>
+
     <input type="submit" value="Save Changes">
 </form>
 
