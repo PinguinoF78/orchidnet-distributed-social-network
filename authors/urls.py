@@ -31,6 +31,9 @@ urlpatterns = [
     # Unlisted posts for people with this direct link URL pattern
     path('authors/<uuid:id>/posts/<uuid:post_id>/', views.post_detail, name='post_detail'),
 
+    # Url to an image file
+    path('authors/<uuid:id>/posts/<uuid:post_id>/file', views.post_file, name='post_file'),
+
     path('signup', views.signup, name='signup'),
 
     path('login',  auth_views.LoginView.as_view(next_page='home'), name='login'),

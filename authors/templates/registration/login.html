@@ -14,4 +14,10 @@
         <p style="color: red">Invalid username or password</p>
         {% endif %}
     </form>
+    <p> Don't have an account?<br>
+        <form method="get" action="{% url 'signup' %}">
+        {% csrf_token %}
+        <input type="submit" value="Sign Up">
+    </form>
+    </p>
 </html>

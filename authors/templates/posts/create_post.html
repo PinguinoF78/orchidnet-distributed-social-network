@@ -1,13 +1,43 @@
+<!DOCTYPE html>
 <h2>Create Post for {{ author.displayName }}</h2>
-<form method="post">
+<form method="post" enctype="multipart/form-data">
   {% csrf_token %}
+  <select required id="type" name="type"> {# Little help from this source as to how to implement the dropdown menu: "https://stackoverflow.com/questions/62839945/how-to-add-display-dropdown-fields-in-django" #}
+    {# https://stackoverflow.com/a/30525521 Author: Aurelio #}
+    <option value="" selected disabled hidden>Choose post type</option>
+    {% for value, label in type_choices %}
+      <option id="type_{{value|lower}}" value="{{ value }}">{{ label }}</option>
+    {% endfor %}
+  <script>
+  window.addEventListener('load', main);
+  function main() {
+    changeContentInput()
+    document.getElementById("type").addEventListener("change", changeContentInput)
+  }
+  function changeContentInput() {
+    console.log("change")
+    if (document.getElementById("type_image").selected) {
+      document.getElementById("image_input").hidden = false;
+      document.getElementById("text_input").hidden = true;
+    } else {
+      document.getElementById("image_input").hidden = true;
+      document.getElementById("text_input").hidden = false;
+    }
+  }
+  </script>
+  <br>
+  <br>
   <input type="text" name="title" placeholder="Title"><br>
-  <textarea name="content" rows="5" cols="40" placeholder="Write your post here..."></textarea><br>
-  <select name="visibility"> {# Little help from this source as to how to implement the dropdown menu: "https://stackoverflow.com/questions/62839945/how-to-add-display-dropdown-fields-in-django" #}
-  {% for value, label in visibility_choices %}
-    <option value="{{ value }}">{{ label }}</option>
-  {% endfor %}
-</select>
+  {# https://www.w3schools.com/TAGS/att_input_accept.asp #}
+  <input type="file" id="image_input" accept="image/*" name="img">
+  <textarea name="content" id="text_input" rows="5" cols="40" placeholder="Write your post here..."></textarea>
+  <br>
+  <select required name="visibility" id="visibility"> {# Little help from this source as to how to implement the dropdown menu: "https://stackoverflow.com/questions/62839945/how-to-add-display-dropdown-fields-in-django" #}
+    <option value="" selected disabled hidden>Choose post visibility</option>
+    {% for value, label in visibility_choices %}
+      <option value="{{ value }}">{{ label }}</option>
+    {% endfor %}
+  </select>
   <button type="submit">Post</button>
 </form>
 

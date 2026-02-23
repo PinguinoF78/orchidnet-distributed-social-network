@@ -58,11 +58,16 @@ class Post(models.Model):
         PUBLIC   = 'PUBLIC',   'Public'
         UNLISTED = 'UNLISTED', 'Unlisted'
         FRIENDS  = 'FRIENDS',  'Only Friends'
+
+    class Type(models.TextChoices):
+        TEXT   = 'TEXT',   'Text'
+        COMMONMARK = 'COMMONMARK', 'CommonMark'
+        IMAGE  = 'IMAGE',  'Image'
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)   # Consistent, unique id (permanent identity)
     author = models.ForeignKey('Author', on_delete=models.CASCADE, related_name='posts')
     title = models.CharField(max_length=200)
-    content = models.TextField()        # can hold plain text, common mark
+    content = models.TextField() # stores images, commonmark and text
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     is_deleted = models.BooleanField(default=False)     # allows for a soft delete. node admins can still view 'deleted' posts
@@ -71,6 +76,8 @@ class Post(models.Model):
         choices = Visibility.choices,
         default = Visibility.PUBLIC,
     )
+    img_content_type = models.CharField(max_length=18, null=True)
+    type = models.CharField(choices = Type.choices, default = Type.TEXT)
 
     def is_visible_to(self, user):
         """
