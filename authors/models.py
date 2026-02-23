@@ -45,9 +45,20 @@ class Post(models.Model):
     """
     Represents an post referencing a specific author.
     Includes a title and content with different content types (plain text, common mark?).
-    TO DO: add visibility marker and handle images as content (check for common mark as well)
+    Added visibility markers
+    TO DO: handle images as content (check for common mark as well)
     We are also keeping deleted posts in the system for node admins to view using the is_deleted field (soft delete).
+    
+    Visibility:
+      PUBLIC: everyone can see it
+      UNLISTED: followers and anyone else with the direct link can see it
+      FRIENDS: only friends can see it (enforcement could be added when follow is implemented?).
     """
+    class Visibility(models.TextChoices):
+        PUBLIC   = 'PUBLIC',   'Public'
+        UNLISTED = 'UNLISTED', 'Unlisted'
+        FRIENDS  = 'FRIENDS',  'Only Friends'
+    
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)   # Consistent, unique id (permanent identity)
     author = models.ForeignKey('Author', on_delete=models.CASCADE, related_name='posts')
     title = models.CharField(max_length=200)
@@ -55,6 +66,49 @@ class Post(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     is_deleted = models.BooleanField(default=False)     # allows for a soft delete. node admins can still view 'deleted' posts
+    visibility = models.CharField( # author can set it to their choice when creating the post
+        max_length = 8,  # cause unlisted has the most characters which is 8
+        choices = Visibility.choices,
+        default = Visibility.PUBLIC,
+    )
+
+    def is_visible_to(self, user):
+        """
+        Returns True if the given user may see this post.
+
+        US 04.09 — deleted posts visible only to node admins (is_staff).
+        US 04.10 — author always sees their own non-deleted posts.
+        US 04.01 — PUBLIC: visible to everyone.
+        US 04.02 — UNLISTED: author sees it in lists; others use the direct link (post_detail).
+        US 04.03 — FRIENDS: stub until Follow is implemented; denied for now.
+        """
+        # deleted posts are visible to node admins only
+        if self.is_deleted:
+            if user is None or not user.is_authenticated or not user.is_staff:
+                return False
+            return True
+
+        # author can always see their own posts
+        if user is not None and user.is_authenticated:
+            try:
+                if user.author == self.author:
+                    return True
+            except Author.DoesNotExist:
+                pass
+
+        # is for the public
+        if self.visibility == self.Visibility.PUBLIC:
+            return True
+
+        # unlisted, only followers and anyone with link can see it
+        if self.visibility == self.Visibility.UNLISTED:
+            return False
+
+        # friends only
+        if self.visibility == self.Visibility.FRIENDS:
+            return False
+
+        return False
 
     def __str__(self):
         """

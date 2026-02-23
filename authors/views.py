@@ -4,7 +4,7 @@ from .forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
 from django.contrib.auth.forms import UserCreationForm
-from django.http import HttpResponse, HttpResponseForbidden
+from django.http import HttpResponse, HttpResponseForbidden, Http404
 
 from django.contrib.auth.decorators import login_required       # to confirm logins before creating posts
 
@@ -150,7 +150,7 @@ def login_view(request):
 @login_required
 def create_post(request, id):
     """
-    Allows authors to create posts. Must include the title and content.
+    Allows authors to create posts. Must include the title and content. Add set visibility options
     """
     author = get_object_or_404(Author, id=id)
 
@@ -161,22 +161,26 @@ def create_post(request, id):
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         content = request.POST.get('content', '').strip()
+        visibility = request.POST.get('visibility', Post.Visibility.PUBLIC)
 
         # basic validation
         if title and content:
-            Post.objects.create(author=author, title=title, content=content)
+            Post.objects.create(author=author, title=title, content=content, visibility=visibility)
             return redirect('post_list', id=author.id)
         
-    return render(request, 'posts/create_post.html', {'author': author})
+    return render(request, 'posts/create_post.html', {'author': author, 'visibility_choices': Post.Visibility.choices,})
 
 
-# We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc
+# We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc. Can filter posts by visibility.
 def post_list(request, id):      # TO DO: will need to check for logins once that is implemented
     """
     Allows an author to view a list of their non-deleted posts.
     """
     author = get_object_or_404(Author, id=id)
     posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+    for p in posts:
+        if not p.is_visible_to(request.user):
+            posts = p
     return render(request, 'posts/post_list.html', {'author': author, 'posts': posts})
 
 
@@ -184,6 +188,7 @@ def post_list(request, id):      # TO DO: will need to check for logins once tha
 def edit_post(request, id, post_id):
     """
     Allows the author to edit their post. Authenticates the correct user has logged in.
+    Author can change visibility when editing.
     """
     author = get_object_or_404(Author, id=id)
     post = get_object_or_404(Post, id=post_id, author=author)
@@ -195,14 +200,16 @@ def edit_post(request, id, post_id):
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         content = request.POST.get('content', '').strip()
+        visibility = request.POST.get('visibility', post.visibility)
 
         if title and content:
             post.title = title
             post.content = content
+            post.visibility = visibility
             post.save()
             return redirect('post_list', id=author.id)
 
-    return render(request, 'posts/edit_post.html', {'author': author, 'post': post})
+    return render(request, 'posts/edit_post.html', {'author': author, 'post': post, 'visibility_choices': Post.Visibility.choices})
 
 
 @login_required
@@ -223,3 +230,31 @@ def delete_post(request, id, post_id):
         return redirect('post_list', id=author.id)
 
     return render(request, 'posts/delete_post.html', {'author': author, 'post': post})
+
+def post_detail(request, id, post_id):
+    """
+    Displays a single post's detail page based on its visibility settings.
+    """
+    author = get_object_or_404(Author, id=id)
+    post = get_object_or_404(Post, id=post_id, author=author)
+
+    # deleted posts are only visible to node admins (is_admin)
+    if post.is_deleted:
+        if not (request.user.is_authenticated and request.user.is_admin):
+            raise Http404("Post not found.")
+        return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+    
+    if request.user.is_authenticanted:
+        try:
+            if request.user.author == author:
+                return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+        except Author.DoesNotExist:
+            pass
+            
+    if post.visibility == Post.Visibility.PUBLIC:
+        return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+    
+    if post.visibility == Post.Visibility.UNLISTED:
+        return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+    
+    raise Http404("Post not found.")

@@ -27,6 +27,9 @@ urlpatterns = [
 
     # Deleting post URL pattern
     path('authors/<uuid:id>/posts/<uuid:post_id>/delete/', views.delete_post, name='delete_post'),
+    
+    # Unlisted posts for people with this direct link URL pattern
+    path('authors/<uuid:id>/posts/<uuid:post_id>/', views.post_detail, name='post_detail'),
 
     path('signup', views.signup, name='signup'),
 
