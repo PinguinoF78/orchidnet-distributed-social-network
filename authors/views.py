@@ -54,6 +54,7 @@ def authors_list(request):
         'authors': authors
     })
 
+@login_required
 def edit_profile(request, id):
     """
     Allows an author to edit their profile information.
@@ -90,6 +91,7 @@ def edit_profile(request, id):
         'author': author,
     })
 
+@login_required
 def manage_profile(request, id):
     """
     Provides a browser-based profile management interface.
@@ -126,27 +128,6 @@ def signup(request):
 
 def home(request):
     return render(request, 'home.html', {"username": request.user.username})
-
-def login_view(request):
-    # If already logged in, no need to log in again
-    if request.user.is_authenticated:
-        return redirect('home')
-
-    if request.method == "POST":
-        username = request.POST.get("username")
-        password = request.POST.get("password")
-
-        user = authenticate(request, username=username, password=password)
-
-        if user is not None:
-            login(request, user)
-            return redirect("home")
-        else:
-            return render(request, "registration/login.html", {
-                "error": "Invalid username or password"
-            })
-
-    return render(request, "registration/login.html")
 
 
 # Views for posts
