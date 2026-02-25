@@ -68,6 +68,10 @@ def edit_profile(request, id):
     """
     author = get_object_or_404(Author, id=id)
 
+    # Ensure the logged-in user matches the author
+    if request.user != author.user:
+        return HttpResponseForbidden("You cannot edit another author's profile.")
+
     if request.method == 'POST':
 
         # This safely applies submitted changes while ensuring only allowed fields are modified.
@@ -104,6 +108,10 @@ def manage_profile(request, id):
     - Manage their presence on the node
     """
     author = get_object_or_404(Author, id=id)
+
+    # Ensure the logged-in user matches the author
+    if request.user != author.user:
+        return HttpResponseForbidden("You cannot manage another author's profile.")
 
     return render(request, 'authors/manage_profile.html', {
         'author': author
