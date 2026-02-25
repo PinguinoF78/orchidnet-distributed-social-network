@@ -1,5 +1,5 @@
 from django.shortcuts import render, get_object_or_404, redirect
-from .models import Author, Post
+from .models import Author, Post, Entry
 from .forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -11,7 +11,8 @@ from django.views.decorators.http import require_http_methods
 
 import base64 # to handle images
 
-
+from rest_framework.views import APIView
+from rest_framework.response import Response
 
 def author_profile(request, id):
     """
@@ -282,3 +283,30 @@ def post_detail(request, id, post_id):
         return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
     
     raise Http404("Post not found.")
+
+class StreamView(APIView):
+    """
+    US 08.14: Stream shows all entries the node knows about, 
+    but MUST NOT show entries that have been deleted.
+    """
+    def get(self, request):
+        queryset = Entry.objects.exclude(visibility='DELETED').order_by('-published')
+    
+        serializer = EntrySerializer(queryset, many=True)
+        return Response({
+            "type": "entries",
+            "src": serializer.data
+        }, status=status.HTTP_200_OK)
+    
+class EntryDeleteView(APIView):
+    """
+    US 08.14: Deleted entries stay in DB but are removed from UI/API.
+    """
+    def delete(self, request, entry_id):
+        try:
+            entry = Entry.objects.get(id=entry_id)
+            entry.visibility = 'DELETED'
+            entry.save()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        except Entry.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
