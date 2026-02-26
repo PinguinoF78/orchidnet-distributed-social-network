@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<h1>Log In</h1>
+    <form method="post" action="{% url 'login' %}">
+        {% csrf_token %}
+        Username
+        <input type="text" name="username" id="username"><br>
+        Password
+        <input type="text" name="password" id="password" ><br>
+        
+        <input type="submit" value="login">
+
+        {% if form.errors %}
+        <p style="color: red">Invalid username or password</p>
+        {% endif %}
+    </form>
+    <p> Don't have an account?<br>
+        <form method="get" action="{% url 'signup' %}">
+        {% csrf_token %}
+        <input type="submit" value="Sign Up">
+    </form>
+    </p>
+</html>

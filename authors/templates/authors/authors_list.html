@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Authors on This Node</title>
+</head>
+<body>
+
+    <h1>Authors on This Node</h1>
+    <p>Welcome to our node! Here are the authors currently hosted here.</p>
+
+    <!--
+    This loop displays all authors stored on this node.
+    This visually proves that the node can host multiple authors.
+    Each author has their own permanent identity & profile page.
+    -->
+    {% if authors %}
+        <ul>
+            {% for author in authors %}
+                <li>
+                    <!--
+                    Each author name links to their permanent UUID-based identity page.
+                    This ensures identities remain stable & accessible.
+                    -->
+                    <a href="/{{ author.url }}">
+                        {{ author.displayName }}
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+     {% else %}
+        <p>No authors yet. Be the first!</p>
+     {% endif %}
+</body>
+</html>

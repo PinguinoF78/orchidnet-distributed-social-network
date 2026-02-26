@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Manage Profile</title>
+    
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            max-width: 800px; 
+            margin: 0 auto; 
+            padding: 20px; 
+            background-color: #f9f9f9;
+        }
+        h1 { color: #333; }
+        p { line-height: 1.6; }
+        a { 
+            color: #0066cc; 
+            text-decoration: none; 
+            padding: 8px 12px; 
+            background: #eee; 
+            border-radius: 4px; 
+            display: inline-block; 
+            margin: 10px 0;
+        }
+        a:hover { background: #ddd; }
+        .info { margin: 20px 0; border-left: 4px solid #ccc; padding-left: 15px; }
+    </style>
+</head>
+<body>
+
+    <!--
+    This page provides authors with a centralized interface (browser-based) to manage their identity.
+    This ensures authors do not need backend tools or APIs to manage their profile.
+    -->
+
+    <h1>Manage Profile: {{ author.displayName }}</h1>
+
+
+    <!-- Allows author to navigate to their public identity page. -->
+    <p>
+        <a href="/{{ author.url }}">
+            View Public Profile
+        </a>
+    </p>
+
+
+    <!-- Provides browser-based access to edit profile functionality. -->
+    <p>
+        <a href="/authors/{{ author.id }}/edit/">
+            Edit Profile Information
+        </a>
+    </p>
+
+
+    <!-- Displays current identity information so authors can verify profile state. -->
+    <div class="info">
+        <h3>Current Profile Information:</h3>
+        <p><strong>Name:</strong> {{ author.displayName }}</p>
+        <p><strong>Description:</strong> {{ author.description|default:"None" }}</p>
+        <p><strong>GitHub:</strong> {{ author.github|default:"Not linked" }}</p>
+    </div>
+
+</body>
+</html>

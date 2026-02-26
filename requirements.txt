@@ -1,0 +1,2 @@
+Django>=6.0.2
+markdown-it-py[plugins]>=4.0.0
