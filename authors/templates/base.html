@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html>
+    <nav>
+        <a href="{% url 'home' %}">Home</a> |
+        <a href="">Inbox</a> |
+        <a href="{% url 'author_profile' userAuthor.id%}">My Profile</a> |
+    </nav>
+    {% block page %}
+    {% endblock %}
+</html>

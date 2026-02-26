@@ -4,12 +4,18 @@ from .forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
 from django.contrib.auth.forms import UserCreationForm
-from django.http import HttpResponse, HttpResponseForbidden, HttpResponseNotFound, Http404
+from django.http import HttpResponse, HttpResponseForbidden, HttpResponseNotFound, Http404, JsonResponse
 
 from django.contrib.auth.decorators import login_required       # to confirm logins before creating posts
 from django.views.decorators.http import require_http_methods
+from markdown_it import MarkdownIt
 
 import base64 # to handle images
+
+ # for api views
+import json
+from django.views.decorators.http import require_http_methods       # to automatically reject (405 error) for unaccepted methods
+from django.views.decorators.csrf import csrf_exempt
 
 
 
@@ -71,6 +77,10 @@ def edit_profile(request, id):
     """
     author = get_object_or_404(Author, id=id)
 
+    # Ensure the logged-in user matches the author
+    if request.user != author.user:
+        return HttpResponseForbidden("You cannot edit another author's profile.")
+
     if request.method == 'POST':
 
         # This safely applies submitted changes while ensuring only allowed fields are modified.
@@ -108,6 +118,10 @@ def manage_profile(request, id):
     """
     author = get_object_or_404(Author, id=id)
 
+    # Ensure the logged-in user matches the author
+    if request.user != author.user:
+        return HttpResponseForbidden("You cannot manage another author's profile.")
+
     return render(request, 'authors/manage_profile.html', {
         'author': author
     })
@@ -130,7 +144,7 @@ def signup(request):
         return render(request, 'registration/signup.html', {'form': form})
 
 def home(request):
-    return render(request, 'home.html', {"username": request.user.username})
+    return render(request, 'home.html', {"username": request.user.username, "userAuthor": request.user.author})
 
 
 # Views for posts
@@ -150,36 +164,42 @@ def create_post(request, id):
         type = request.POST.get('type')
         if type == Post.Type.TEXT:
             content = request.POST.get('content', '').strip()
-            img_content_type = "text/plain"
+            content_type = "text/plain"
         elif type == Post.Type.COMMONMARK:
             content = request.POST.get('content', '').strip()
-            img_content_type = "text/markdown"
+            content_type = "text/markdown"
         else:
             # https://stackoverflow.com/questions/18747730/storing-images-in-db-using-django-models
             # https://www.geeksforgeeks.org/python/python-convert-image-to-string-and-vice-versa/
-            img_content_type = request.FILES['img'].content_type
+            # https://tutorialreference.com/python/examples/faq/python-how-to-convert-image-to-base64-string-and-viceversa 
+            content_type = request.FILES['img'].content_type
             content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
             
         visibility = request.POST.get('visibility')
 
         # basic validation
         if title and content:
-            Post.objects.create(author=author, title=title, type=type, content=content, img_content_type=img_content_type, visibility=visibility)
+            Post.objects.create(author=author, title=title, type=type, content=content, content_type=content_type, visibility=visibility)
             return redirect('post_list', id=author.id)
         
     return render(request, 'posts/create_post.html', {'author': author, 'visibility_choices': Post.Visibility.choices, 'type_choices': Post.Type.choices})
 
 
 # We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc. Can filter posts by visibility.
-def post_list(request, id):      # TO DO: will need to check for logins once that is implemented
+@require_http_methods(["GET"])
+def post_list(request, id):      # TODO: will need to check for logins once that is implemented
     """
     Allows an author to view a list of their non-deleted posts.
     """
     author = get_object_or_404(Author, id=id)
-    posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+    if request.user == author.user:
+        posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+    else:
+        posts = Post.objects.filter(author=author, is_deleted=False, visibility=Post.Visibility.PUBLIC).order_by('-created_at') # Add selection for folower when implemented
+    md = MarkdownIt('commonmark', {'breaks':True,'html':True})
     for p in posts:
-        if not p.is_visible_to(request.user):
-            posts = p
+        if p.type == Post.Type.COMMONMARK:
+            p.content = md.render(p.content)
     return render(request, 'posts/post_list.html', {'author': author, 'posts': posts})
 
 @require_http_methods(["GET"])
@@ -188,7 +208,7 @@ def post_file(request, id, post_id):
     post = get_object_or_404(Post, id=post_id)
     if post.type == Post.Type.IMAGE:
         img = base64.b64decode(post.content.encode('utf-8'))
-        return HttpResponse(img, content_type=post.img_content_type)
+        return HttpResponse(img, content_type=post.content_type)
     else:
         return HttpResponseNotFound("This post doesn't have an image file")
 
@@ -252,7 +272,7 @@ def post_detail(request, id, post_id):
             raise Http404("Post not found.")
         return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
     
-    if request.user.is_authenticanted:
+    if request.user.is_authenticated:
         try:
             if request.user.author == author:
                 return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
@@ -266,3 +286,112 @@ def post_detail(request, id, post_id):
         return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
     
     raise Http404("Post not found.")
+
+
+
+# API views
+@require_http_methods(["GET"])
+def api_author_profile(request, id):
+    """
+    Gets one author by ID and returns their info as JSON.
+    GET /authors/{id}/
+    """
+    author = get_object_or_404(Author, id=id)
+
+    data = {
+        "type": "author",
+        "id": str(author.id),
+        "displayName": author.displayName,
+        "github": author.github,
+        "profileImage": author.profileImage,
+        "host": author.host,
+        "url": author.url,
+    }
+
+    return JsonResponse(data)
+
+
+@require_http_methods(["POST"])
+# @login_required
+def api_create_post(request, id):
+    """
+    Creates a new post for a given author via API.
+    POST /authors/{id}/posts/
+
+    To test this, using curl in terminal (after commenting out login required):
+        curl -X POST http://127.0.0.1:8000/api/authors/{uuid}/posts/ 
+        -F "title=..." 
+        -F "content=..." 
+        -F "visibility=PUBLIC" 
+        -F "type=TEXT"
+
+    Handles form/url-encoded content types for now
+    TODO: add json handling (application/json Content Type), create tests
+    """
+    author = get_object_or_404(Author, id=id)
+
+    # if request.user != author.user:
+    #     return HttpResponseForbidden("You cannot create posts for another author.")
+
+    # request.POST only handles form encoded data, not JSON
+    title = request.POST.get('title', '').strip()
+    content = request.POST.get('content', '').strip()
+    visibility = request.POST.get('visibility', Post.Visibility.PUBLIC)
+    type = request.POST.get('type', Post.Type.TEXT)
+
+    if not title or not content:
+        return JsonResponse({"error": "Missing fields"}, status=400)
+
+    post = Post.objects.create(
+        author=author,
+        title=title,
+        content=content,
+        visibility=visibility,
+        type=type,
+        img_content_type="text/plain"
+    )
+
+    return JsonResponse({
+        "message": "Post created",
+        "id": str(post.id)
+    }, status=201)
+
+
+@require_http_methods(["PUT"])
+@login_required
+def api_edit_post(request, id, post_id):
+    """
+    Edits an existing post for a given author via API.
+    PUT /authors/{id}/posts/{post_id}/
+    """
+
+
+@csrf_exempt    # https://stackoverflow.com/questions/51710145/what-is-csrf-exempt-in-django
+@require_http_methods(["DELETE"])
+# @login_required
+def api_delete_post(request, id, post_id):
+    """
+    Deletes an existing post for a given author via API
+    DELETE /authors/{id}/posts/{post_id}/
+
+    curl -X DELETE http://127.0.0.1:8000/authors/{uuid}/posts/{post_id}/
+    -b session_id=...
+
+    TODO: create tests
+    """
+    author = get_object_or_404(Author, id=id)
+    post = get_object_or_404(Post, id=post_id, author=author)
+
+    # if request.user != author.user:
+    #     return HttpResponseForbidden("You cannot delete this post.")
+    
+    if post.is_deleted:
+        return JsonResponse(
+            {"error": "Cannot update a deleted post"},
+            status=404
+        )
+
+    post.is_deleted = True
+    post.save()
+
+    return JsonResponse({"message": "Post deleted"})

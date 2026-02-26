@@ -32,7 +32,7 @@ urlpatterns = [
     path('authors/<uuid:id>/posts/<uuid:post_id>/', views.post_detail, name='post_detail'),
 
     # Url to an image file
-    path('authors/<uuid:id>/posts/<uuid:post_id>/file', views.post_file, name='post_file'),
+    path('authors/<uuid:id>/posts/<uuid:post_id>/image', views.post_file, name='post_file'),
 
     path('signup', views.signup, name='signup'),
 
@@ -41,4 +41,17 @@ urlpatterns = [
     path('logout', auth_views.LogoutView.as_view(next_page='home'), name='logout'),
 
     path('', views.home, name='home'),
+
+    # API Endpoints
+    # GET single author
+    path('api/authors/<uuid:id>/', views.api_author_profile, name='api_author_profile'),
+
+    # POST create new post
+    path('api/authors/<uuid:id>/posts/', views.api_create_post, name='api_create_post'),
+
+    # PUT edit existing post
+    path('api/authors/<uuid:id>/posts/<uuid:post_id>/edit/', views.api_edit_post, name='api_edit_post'),
+
+    # DELETE post
+    path('api/authors/<uuid:id>/posts/<uuid:post_id>/delete/', views.api_delete_post, name='api_delete_post'),
 ]
