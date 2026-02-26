@@ -32,7 +32,7 @@ urlpatterns = [
     path('authors/<uuid:id>/posts/<uuid:post_id>/', views.post_detail, name='post_detail'),
 
     # Url to an image file
-    path('authors/<uuid:id>/posts/<uuid:post_id>/file', views.post_file, name='post_file'),
+    path('authors/<uuid:id>/posts/<uuid:post_id>/image', views.post_file, name='post_file'),
 
     path('signup', views.signup, name='signup'),
 

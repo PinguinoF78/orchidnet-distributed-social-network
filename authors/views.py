@@ -8,6 +8,7 @@ from django.http import HttpResponse, HttpResponseForbidden, HttpResponseNotFoun
 
 from django.contrib.auth.decorators import login_required       # to confirm logins before creating posts
 from django.views.decorators.http import require_http_methods
+from markdown_it import MarkdownIt
 
 import base64 # to handle images
 
@@ -160,36 +161,42 @@ def create_post(request, id):
         type = request.POST.get('type')
         if type == Post.Type.TEXT:
             content = request.POST.get('content', '').strip()
-            img_content_type = "text/plain"
+            content_type = "text/plain"
         elif type == Post.Type.COMMONMARK:
             content = request.POST.get('content', '').strip()
-            img_content_type = "text/markdown"
+            content_type = "text/markdown"
         else:
             # https://stackoverflow.com/questions/18747730/storing-images-in-db-using-django-models
             # https://www.geeksforgeeks.org/python/python-convert-image-to-string-and-vice-versa/
-            img_content_type = request.FILES['img'].content_type
+            # https://tutorialreference.com/python/examples/faq/python-how-to-convert-image-to-base64-string-and-viceversa 
+            content_type = request.FILES['img'].content_type
             content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
             
         visibility = request.POST.get('visibility')
 
         # basic validation
         if title and content:
-            Post.objects.create(author=author, title=title, type=type, content=content, img_content_type=img_content_type, visibility=visibility)
+            Post.objects.create(author=author, title=title, type=type, content=content, content_type=content_type, visibility=visibility)
             return redirect('post_list', id=author.id)
         
     return render(request, 'posts/create_post.html', {'author': author, 'visibility_choices': Post.Visibility.choices, 'type_choices': Post.Type.choices})
 
 
 # We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc. Can filter posts by visibility.
+@require_http_methods(["GET"])
 def post_list(request, id):      # TODO: will need to check for logins once that is implemented
     """
     Allows an author to view a list of their non-deleted posts.
     """
     author = get_object_or_404(Author, id=id)
-    posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+    if request.user == author.user:
+        posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+    else:
+        posts = Post.objects.filter(author=author, is_deleted=False, visibility=Post.Visibility.PUBLIC).order_by('-created_at') # Add selection for folower when implemented
+    md = MarkdownIt('commonmark', {'breaks':True,'html':True})
     for p in posts:
-        if not p.is_visible_to(request.user):
-            posts = p
+        if p.type == Post.Type.COMMONMARK:
+            p.content = md.render(p.content)
     return render(request, 'posts/post_list.html', {'author': author, 'posts': posts})
 
 @require_http_methods(["GET"])
@@ -198,7 +205,7 @@ def post_file(request, id, post_id):
     post = get_object_or_404(Post, id=post_id)
     if post.type == Post.Type.IMAGE:
         img = base64.b64decode(post.content.encode('utf-8'))
-        return HttpResponse(img, content_type=post.img_content_type)
+        return HttpResponse(img, content_type=post.content_type)
     else:
         return HttpResponseNotFound("This post doesn't have an image file")
 

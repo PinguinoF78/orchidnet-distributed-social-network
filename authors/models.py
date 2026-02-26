@@ -76,7 +76,7 @@ class Post(models.Model):
         choices = Visibility.choices,
         default = Visibility.PUBLIC,
     )
-    img_content_type = models.CharField(max_length=18, null=True)
+    content_type = models.CharField(max_length=18, null=True)
     type = models.CharField(choices = Type.choices, default = Type.TEXT)
 
     def is_visible_to(self, user):
