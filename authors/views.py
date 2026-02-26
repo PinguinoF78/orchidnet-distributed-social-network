@@ -25,9 +25,12 @@ def author_profile(request, id):
     Using UUID ensures identity consistency across nodes, prevents identity conflicts, and the author's identity can be reliably accessed, shared, and referenced even if display names change.  
     """
     author = get_object_or_404(Author, id=id)
+    
+    public_posts = Post.objects.filter(author=author, visibility=Post.Visibility.PUBLIC, is_deleted=False).order_by('-created_at')
 
     return render(request, 'authors/profile.html', {
-        'author': author
+        'author': author,
+        'public_posts': public_posts,
     })
 
 def authors_list(request):
