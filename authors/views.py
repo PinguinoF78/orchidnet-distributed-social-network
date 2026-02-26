@@ -141,7 +141,7 @@ def signup(request):
         return render(request, 'registration/signup.html', {'form': form})
 
 def home(request):
-    return render(request, 'home.html', {"username": request.user.username})
+    return render(request, 'home.html', {"username": request.user.username, "userAuthor": request.user.author})
 
 
 # Views for posts
