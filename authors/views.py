@@ -4,12 +4,17 @@ from .forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
 from django.contrib.auth.forms import UserCreationForm
-from django.http import HttpResponse, HttpResponseForbidden, HttpResponseNotFound, Http404
+from django.http import HttpResponse, HttpResponseForbidden, HttpResponseNotFound, Http404, JsonResponse
 
 from django.contrib.auth.decorators import login_required       # to confirm logins before creating posts
 from django.views.decorators.http import require_http_methods
 
 import base64 # to handle images
+
+ # for api views
+import json
+from django.views.decorators.http import require_http_methods       # to automatically reject (405 error) for unaccepted methods
+from django.views.decorators.csrf import csrf_exempt
 
 
 
@@ -176,7 +181,7 @@ def create_post(request, id):
 
 
 # We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc. Can filter posts by visibility.
-def post_list(request, id):      # TO DO: will need to check for logins once that is implemented
+def post_list(request, id):      # TODO: will need to check for logins once that is implemented
     """
     Allows an author to view a list of their non-deleted posts.
     """
@@ -257,7 +262,7 @@ def post_detail(request, id, post_id):
             raise Http404("Post not found.")
         return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
     
-    if request.user.is_authenticanted:
+    if request.user.is_authenticated:
         try:
             if request.user.author == author:
                 return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
@@ -271,3 +276,112 @@ def post_detail(request, id, post_id):
         return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
     
     raise Http404("Post not found.")
+
+
+
+# API views
+@require_http_methods(["GET"])
+def api_author_profile(request, id):
+    """
+    Gets one author by ID and returns their info as JSON.
+    GET /authors/{id}/
+    """
+    author = get_object_or_404(Author, id=id)
+
+    data = {
+        "type": "author",
+        "id": str(author.id),
+        "displayName": author.displayName,
+        "github": author.github,
+        "profileImage": author.profileImage,
+        "host": author.host,
+        "url": author.url,
+    }
+
+    return JsonResponse(data)
+
+
+@require_http_methods(["POST"])
+# @login_required
+def api_create_post(request, id):
+    """
+    Creates a new post for a given author via API.
+    POST /authors/{id}/posts/
+
+    To test this, using curl in terminal (after commenting out login required):
+        curl -X POST http://127.0.0.1:8000/api/authors/{uuid}/posts/ 
+        -F "title=..." 
+        -F "content=..." 
+        -F "visibility=PUBLIC" 
+        -F "type=TEXT"
+
+    Handles form/url-encoded content types for now
+    TODO: add json handling (application/json Content Type), create tests
+    """
+    author = get_object_or_404(Author, id=id)
+
+    # if request.user != author.user:
+    #     return HttpResponseForbidden("You cannot create posts for another author.")
+
+    # request.POST only handles form encoded data, not JSON
+    title = request.POST.get('title', '').strip()
+    content = request.POST.get('content', '').strip()
+    visibility = request.POST.get('visibility', Post.Visibility.PUBLIC)
+    type = request.POST.get('type', Post.Type.TEXT)
+
+    if not title or not content:
+        return JsonResponse({"error": "Missing fields"}, status=400)
+
+    post = Post.objects.create(
+        author=author,
+        title=title,
+        content=content,
+        visibility=visibility,
+        type=type,
+        img_content_type="text/plain"
+    )
+
+    return JsonResponse({
+        "message": "Post created",
+        "id": str(post.id)
+    }, status=201)
+
+
+@require_http_methods(["PUT"])
+@login_required
+def api_edit_post(request, id, post_id):
+    """
+    Edits an existing post for a given author via API.
+    PUT /authors/{id}/posts/{post_id}/
+    """
+
+
+@csrf_exempt    # https://stackoverflow.com/questions/51710145/what-is-csrf-exempt-in-django
+@require_http_methods(["DELETE"])
+# @login_required
+def api_delete_post(request, id, post_id):
+    """
+    Deletes an existing post for a given author via API
+    DELETE /authors/{id}/posts/{post_id}/
+
+    curl -X DELETE http://127.0.0.1:8000/authors/{uuid}/posts/{post_id}/
+    -b session_id=...
+
+    TODO: create tests
+    """
+    author = get_object_or_404(Author, id=id)
+    post = get_object_or_404(Post, id=post_id, author=author)
+
+    # if request.user != author.user:
+    #     return HttpResponseForbidden("You cannot delete this post.")
+    
+    if post.is_deleted:
+        return JsonResponse(
+            {"error": "Cannot update a deleted post"},
+            status=404
+        )
+
+    post.is_deleted = True
+    post.save()
+
+    return JsonResponse({"message": "Post deleted"})
