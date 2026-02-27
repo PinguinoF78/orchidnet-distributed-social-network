@@ -392,3 +392,43 @@ def api_delete_post(request, id, post_id):
     post.save()
 
     return JsonResponse({"message": "Post deleted"})
+
+@login_required
+def stream(request):
+    """
+    Displays the authenticated author's stream with newest posts first.
+    The stream is the primary content consumption interface in a social network.
+    Authors expect to see the most recent content first so they can stay up-to-date.
+
+    This view aggregates posts visible to the logged-in author and sorts them newest-first using created_at descending order.
+
+    Key responsibilities:
+    - Prevent deleted posts from appearing (data integrity)
+    - Enforce visibility rules (security and privacy)
+    - Sort newest-first
+    - Render posts in browser-accessible format (not API)
+    """
+
+    # Logged-in user is guaranteed to exist because of @login_required; used to determine what content they are allowed to see
+    current_author = request.user.author
+
+    # filter(is_deleted=False): deleted posts must never appear in the stream unless explicitly requested by admins, to preserve expected social network behavior & prevent showing "ghost" posts
+    # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st
+    posts = Post.objects.filter(
+        is_deleted=False
+    ).filter(
+        visibility=Post.Visibility.PUBLIC
+    ).order_by('-created_at')
+
+    # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
+    md = MarkdownIt('commonmark', {'breaks': True, 'html': True})
+
+    for p in posts:
+        if p.type == Post.Type.COMMONMARK:
+            p.content = md.render(p.content)
+
+    # separate template because the stream is conceptually different from viewing posts of 1 author; it aggregates posts from multiple authors & represents a timeline
+    return render(request, 'streams/stream.html', {
+        'posts': posts,
+        'current_author': current_author
+    })

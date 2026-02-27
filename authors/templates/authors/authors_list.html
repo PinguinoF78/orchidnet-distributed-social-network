@@ -21,7 +21,10 @@
                     Each author name links to their permanent UUID-based identity page.
                     This ensures identities remain stable & accessible.
                     -->
-                    <a href="/{{ author.url }}">
+                    <!-- <a href="/{{ author.url }}">
+                        {{ author.displayName }}
+                    </a> -->
+                    <a href="{% url 'author_profile' id=author.id %}">
                         {{ author.displayName }}
                     </a>
                 </li>

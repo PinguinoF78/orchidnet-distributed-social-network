@@ -54,4 +54,7 @@ urlpatterns = [
 
     # DELETE post
     path('api/authors/<uuid:id>/posts/<uuid:post_id>/delete/', views.api_delete_post, name='api_delete_post'),
+
+    # Streams
+    path('stream/', views.stream, name='stream'),
 ]

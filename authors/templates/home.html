@@ -9,6 +9,9 @@
     <p>
         <a href="/authors/">Go to Authors</a>
     </p>
+    <p>
+        <a href="{% url 'stream' %}">Go to Stream</a>
+    </p>
     {% else %}
     <form method="get" action="{% url 'login' %}">
         {% csrf_token %}
