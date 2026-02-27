@@ -182,7 +182,13 @@ def home(request):
         # filter(is_deleted=False): deleted posts must never appear in the stream unless explicitly requested by admins, to preserve expected social network behavior & prevent showing "ghost" posts
         # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st  
         current_author = request.user.author
-        posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
+        public_posts = Post.objects.filter(is_deleted=False, visibility= (Post.Visibility.PUBLIC)).exclude(author_id=current_author.id)
+        
+        # must also filter by unlisted posts if the the user requesting is a follower
+        unlisted_posts = Post.objects.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED, author__followers=current_author).exclude(author_id=current_author.id)
+
+        posts = public_posts.union(unlisted_posts, current_author.inbox.posts.all().distinct()).order_by('-created_at')     # https://stackoverflow.com/questions/65916658/django-rest-assertionerror-cannot-combine-a-unique-query-with-a-non-unique-qu
+        # Prev version : posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
     else:
         # select public posts that aren't deleted and order them by descending created_at
         posts = Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).order_by('-created_at')
@@ -225,6 +231,8 @@ def follow(request, id):
         actor = request.user.author
         recipient = get_object_or_404(Author, id=id)
         recipient.inbox.incoming_follow_requests.add(actor)
+
+        recipient.followers.add(actor)      # will later be querying followers to affec visibility (unlisted and friends)
         # actor.following.add(recipient)
         # actor.save()
         recipient.save()
@@ -279,7 +287,7 @@ def create_post(request, id):
 
 # We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc. Can filter posts by visibility.
 @require_http_methods(["GET"])
-def post_list(request, id):      # TODO: will need to check for logins once that is implemented
+def post_list(request, id): 
     """
     Allows an author to view a list of their non-deleted posts.
     """
