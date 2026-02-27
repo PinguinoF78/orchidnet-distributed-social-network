@@ -1,5 +1,5 @@
 from django.shortcuts import render, get_object_or_404, redirect
-from .models import Author, Post
+from .models import Author, Post, Inbox
 from .forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -9,6 +9,8 @@ from django.http import HttpResponse, HttpResponseForbidden, HttpResponseNotFoun
 from django.contrib.auth.decorators import login_required       # to confirm logins before creating posts
 from django.views.decorators.http import require_http_methods
 from markdown_it import MarkdownIt
+from django.db.models import Q
+from django.urls import reverse
 
 import base64 # to handle images
 
@@ -31,13 +33,27 @@ def author_profile(request, id):
     Using UUID ensures identity consistency across nodes, prevents identity conflicts, and the author's identity can be reliably accessed, shared, and referenced even if display names change.  
     """
     author = get_object_or_404(Author, id=id)
-    
-    public_posts = Post.objects.filter(author=author, visibility=Post.Visibility.PUBLIC, is_deleted=False).order_by('-created_at')
 
-    return render(request, 'authors/profile.html', {
-        'author': author,
-        'public_posts': public_posts,
-    })
+    if hasattr(request.user, "author") and request.user.author==author:
+        posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+
+        return render(request, 'authors/profile.html', {
+            'author': author,
+            'posts': posts,
+            'is_user': True
+        })
+    
+    else:
+        posts  = (Post.objects.filter(is_deleted=False)
+                              .filter(visibility=Post.Visibility.PUBLIC)
+                              .filter(author_id__exact=author.id) | request.user.author.inbox.posts.all()).distinct().order_by('-created_at')
+        
+        return render(request, 'authors/profile.html', {
+            'author': author,
+            'posts': posts,
+            'is_user': False
+        })
+
 
 def authors_list(request):
     """
@@ -134,7 +150,8 @@ def signup(request):
         form = UserCreationForm(request.POST)
         if form.is_valid():
             user = form.save()
-            Author.objects.create(displayName = user.username, user = user) # uses username as default displayName
+            author = Author.objects.create(displayName = user.username, user = user, host=request.get_host()) # uses username as default displayName
+            Inbox.objects.create(author=author) 
             login(request, user)
             return redirect('home')
         else:
@@ -144,7 +161,74 @@ def signup(request):
         return render(request, 'registration/signup.html', {'form': form})
 
 def home(request):
-    return render(request, 'home.html', {"username": request.user.username, "userAuthor": request.user.author})
+    """
+    Displays the stream with newest posts first.
+    Posts are populated based on visibility to user. Allows unauthenticated users to view public posts.
+    The stream is the primary content consumption interface in a social network.
+    Authors expect to see the most recent content first so they can stay up-to-date.
+
+    This view aggregates posts visible to the logged-in author and sorts them newest-first using created_at descending order.
+
+    Key responsibilities:
+    - Prevent deleted posts from appearing (data integrity)
+    - Enforce visibility rules (security and privacy)
+    - Sort newest-first
+    - Render posts in browser-accessible format (not API)
+    """
+    
+    # check if user is authenticated and if the user has an author (admin superusers created with cmd do not have author objects)
+    if request.user.is_authenticated and hasattr(request.user, "author"):
+        # select public posts and posts that arrived in inbox
+        # filter(is_deleted=False): deleted posts must never appear in the stream unless explicitly requested by admins, to preserve expected social network behavior & prevent showing "ghost" posts
+        # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st  
+        current_author = request.user.author
+        posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
+    else:
+        # select public posts that aren't deleted and order them by descending created_at
+        posts = Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).order_by('-created_at')
+
+    # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
+    md = MarkdownIt('commonmark', {'breaks': True, 'html': True})
+
+    for p in posts:
+        if p.type == Post.Type.COMMONMARK:
+            p.content = md.render(p.content)
+
+    # separate template because the stream is conceptually different from viewing posts of 1 author; it aggregates posts from multiple authors & represents a timeline
+    return render(request, 'home.html', {
+        'posts': posts,
+        'user': request.user
+    })
+
+@login_required
+def friend_requests(request):
+    user_author = request.user.author 
+    if request.method == "GET":
+        return render(request, 'requests.html', {"friend_requests": user_author.inbox.incoming_follow_requests.all()})
+    elif request.method == "POST":
+        request_author = Author.objects.get(id=request.POST["id"])
+        if request.POST["action"] == "accept":
+            if request_author in user_author.following.all():
+                user_author.following.remove(request_author)
+                user_author.friends.add(request_author)
+            else:
+                user_author.followers.add(request_author)
+
+        user_author.inbox.incoming_follow_requests.remove(request_author)
+        user_author.save()
+        return render(request, 'requests.html', {"friend_requests": user_author.inbox.incoming_follow_requests.all()})
+    
+@login_required
+@require_http_methods(["POST"])
+def follow(request, id):
+    if request.method == "POST":
+        actor = request.user.author
+        recipient = get_object_or_404(Author, id=id)
+        recipient.inbox.incoming_follow_requests.add(actor)
+        # actor.following.add(recipient)
+        # actor.save()
+        recipient.save()
+        return redirect('author_profile', id=recipient.id)
 
 
 # Views for posts
@@ -179,7 +263,15 @@ def create_post(request, id):
 
         # basic validation
         if title and content:
-            Post.objects.create(author=author, title=title, type=type, content=content, content_type=content_type, visibility=visibility)
+            post = Post.objects.create(author=author, title=title, type=type, content=content, content_type=content_type, visibility=visibility)
+            # send to inbox
+            if visibility == Post.Visibility.UNLISTED:
+                for follower in author.followers.all() | author.friends.all():
+                    follower.inbox.posts.add(post)
+            if visibility == Post.Visibility.FRIENDS:
+                for friend in author.friends.all():
+                    friend.inbox.posts.add(post)
+
             return redirect('post_list', id=author.id)
         
     return render(request, 'posts/create_post.html', {'author': author, 'visibility_choices': Post.Visibility.choices, 'type_choices': Post.Type.choices})

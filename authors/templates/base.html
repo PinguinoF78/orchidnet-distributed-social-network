@@ -1,10 +1,32 @@
 <!DOCTYPE html>
+{% load static %}
 <html>
-    <nav>
-        <a href="{% url 'home' %}">Home</a> |
-        <a href="">Inbox</a> |
-        <a href="{% url 'author_profile' userAuthor.id%}">My Profile</a> |
-    </nav>
+    <head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" type="text/css" href='{% static "stylesheets/base.css" %}'>
+    {% block css %}{% endblock %}
+    </head>
+    <body>
+        {% block title %}{% endblock %}
+        <nav>
+            <span class="left">
+                <span><button><a href="{% url 'home' %}">Home</a></button></span>
+            </span>
+            <span class="right">
+                {% if user.is_authenticated and user.author|default:False %}
+                    <span><button><a href="{% url 'friend_requests' %}">Friend Requests</a></button></span>
+                    <span><button><a href="{% url 'author_profile' user.author.id%}">My Profile</a></button></span>
+                    <form method="post" action="{% url 'logout' %}">
+                        {% csrf_token %}
+                        <span><button type="submit">Logout</button></span>
+                    </form>
+                {% else %}
+                    <span><button><a href="{% url 'login' %}">Login</a></button></span>
+                    <span><button><a href="{% url 'signup' %}">Sign Up</a></button></span>
+                {% endif %}
+            </span>
+            </nav>
     {% block page %}
     {% endblock %}
+    </body>
 </html>

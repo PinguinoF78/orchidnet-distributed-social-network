@@ -116,32 +116,38 @@
         </p>
 
     </div>
+    {% if is_user %}
+        <!-- Add edit profile button -->
+        <p style="margin-top: 30px;">
+            <a href="{% url 'edit_profile' id=author.id %}">
+                Edit Profile
+            </a>
+        </p>
 
-    <!-- Add edit profile button -->
-    <p style="margin-top: 30px;">
-        <a href="/authors/{{ author.id }}/edit/">
-            Edit Profile
-        </a>
-    </p>
+        <!-- Add manage profile button (browser-based) -->
+        <p>
+            <a href="{% url 'manage_profile' id=author.id %}">
+                Manage Profile
+            </a>
+        </p>
 
-    <!-- Add manage profile button (browser-based) -->
-    <p>
-        <a href="/authors/{{ author.id }}/manage/">
-            Manage Profile
-        </a>
-    </p>
+        <!-- Add create post button -->
+        <p>
+            <a href="{% url 'create_post' id=author.id %}">
+                Create Posts
+            </a>
+        </p>
+    {% else %}
+    <form method="post" action="{% url 'follow' author.id %}">
+        {% csrf_token %}
+        <button type="submit">Follow</button>
+    </form>
+    {% endif %}
 
-    <!-- Add create post button -->
-    <p>
-        <a href="/authors/{{ author.id }}/posts/">
-            View Posts
-        </a>
-    </p>
-
-    <h2> Public Posts</h2>
-    {% if public_posts %}
+    <h2>Posts</h2>
+    {% if posts %}
         <ul>
-            {% for post in public_posts %}
+            {% for post in posts %}
                 <li>
                     <a href="{% url 'post_detail' id=author.id post_id=post.id %}">
                         {{ post.title }}
@@ -153,7 +159,7 @@
             {% endfor %}
         </ul>
     {% else %}
-        <p><em>No public posts available.</em></p>
+        <p><em>No posts available.</em></p>
     {% endif %}
     
 </body>

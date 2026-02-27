@@ -16,6 +16,9 @@ class Author(models.Model):
     host = models.URLField() # our node (e.g., http://127.0.0.1:8000/)
     url = models.URLField(unique=True, blank=True, editable=False) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>)
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True)
+    
+    followers = models.ManyToManyField("self", symmetrical=False, related_name='following', blank=True, null=True)
+    friends = models.ManyToManyField("self", blank=True, null=True)
 
     def save(self, *args, **kwargs):
         """
@@ -122,3 +125,13 @@ class Post(models.Model):
         String representation of the Post model, showing the title.
         """
         return self.title
+    
+class Inbox(models.Model):
+    """
+    Represents all items that arrive to an authors inbox
+    Contains follow requests and entries
+    """
+    author = models.OneToOneField(Author, on_delete=models.CASCADE)
+    incoming_follow_requests = models.ManyToManyField(Author, symmetrical=False, related_name="outgoing_follow_requests")
+    posts = models.ManyToManyField(Post, symmetrical=False)
+

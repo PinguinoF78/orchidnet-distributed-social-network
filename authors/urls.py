@@ -34,6 +34,10 @@ urlpatterns = [
     # Url to an image file
     path('authors/<uuid:id>/posts/<uuid:post_id>/image', views.post_file, name='post_file'),
 
+    path('friend_requests', views.friend_requests, name='friend_requests'),
+
+    path('authors/<uuid:id>/follow', views.follow, name='follow'),
+
     path('signup', views.signup, name='signup'),
 
     path('login',  auth_views.LoginView.as_view(next_page='home'), name='login'),
