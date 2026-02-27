@@ -138,7 +138,23 @@
         </a>
     </p>
 
-
+    <h2> Public Posts</h2>
+    {% if public_posts %}
+        <ul>
+            {% for post in public_posts %}
+                <li>
+                    <a href="{% url 'post_detail' id=author.id post_id=post.id %}">
+                        {{ post.title }}
+                    </a>
+                    <!--small "https://www.w3schools.com/tags/tag_small.asp", created_at|date autocomplete by co-pilot-->
+                    <small>- {{post.created_at|date:"M j, Y"}}</small>
+                    <span style="color: #888; font-size: 0.9em;">(Published on {{ post.created_at|date:"F j, Y" }})</span>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p><em>No public posts available.</em></p>
+    {% endif %}
     
 </body>
 </html>
