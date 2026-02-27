@@ -399,8 +399,15 @@ def post_detail(request, id, post_id):
     if post.visibility == Post.Visibility.PUBLIC:
         return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
     
+    # no login required to access the unlisted link
     if post.visibility == Post.Visibility.UNLISTED:
         return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+    
+    # user must be a friend to access FRIENDS posts
+    if post.visibility == Post.Visibility.FRIENDS:
+        if request.user.is_authenticated and request.user.author in author.friends.all():
+            return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+        raise Http404("Post not found. Not a friend of this user.")
     
     raise Http404("Post not found.")
 
