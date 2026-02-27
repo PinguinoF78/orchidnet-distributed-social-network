@@ -187,7 +187,13 @@ def home(request):
         # must also filter by unlisted posts if the the user requesting is a follower
         unlisted_posts = Post.objects.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED, author__followers=current_author).exclude(author_id=current_author.id)
 
-        posts = public_posts.union(unlisted_posts, current_author.inbox.posts.all().distinct()).order_by('-created_at')     # https://stackoverflow.com/questions/65916658/django-rest-assertionerror-cannot-combine-a-unique-query-with-a-non-unique-qu
+        # also unlisted if they are a friend
+        unlisted_posts = Post.objects.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED, author__friends=current_author).exclude(author_id=current_author.id)
+
+        # and friends posts if the the user requesting is a friend
+        friends_posts = Post.objects.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS, author__friends=current_author).exclude(author_id=current_author.id)
+
+        posts = public_posts.union(unlisted_posts, friends_posts, current_author.inbox.posts.all().distinct()).order_by('-created_at')     # https://stackoverflow.com/questions/65916658/django-rest-assertionerror-cannot-combine-a-unique-query-with-a-non-unique-qu
         # Prev version : posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
     else:
         # select public posts that aren't deleted and order them by descending created_at
@@ -213,6 +219,8 @@ def friend_requests(request):
         return render(request, 'requests.html', {"friend_requests": user_author.inbox.incoming_follow_requests.all()})
     elif request.method == "POST":
         request_author = Author.objects.get(id=request.POST["id"])
+
+        # if the user declines, the other user declined on remains in the followers list
         if request.POST["action"] == "accept":
             if request_author in user_author.following.all():
                 user_author.following.remove(request_author)
@@ -232,9 +240,18 @@ def follow(request, id):
         recipient = get_object_or_404(Author, id=id)
         recipient.inbox.incoming_follow_requests.add(actor)
 
-        recipient.followers.add(actor)      # will later be querying followers to affec visibility (unlisted and friends)
+        recipient.followers.add(actor)      # will later be querying followers to affect visibility (unlisted and friends)
         # actor.following.add(recipient)
         # actor.save()
+
+        # check if they have both followed each other, then move to friends
+        if (actor in recipient.followers.all() and recipient in actor.followers.all()):
+            actor.following.remove(recipient)
+            actor.friends.add(recipient)
+            recipient.following.remove(actor)
+            recipient.friends.add(actor)
+
+
         recipient.save()
         return redirect('author_profile', id=recipient.id)
 
