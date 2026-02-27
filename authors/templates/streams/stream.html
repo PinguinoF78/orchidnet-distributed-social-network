@@ -29,7 +29,11 @@
                 </div>
 
                 <!-- show title: helps users quickly scan content in chronological feeds -->
-                <h3>{{ post.title }}</h3>
+                <h3>
+                    <a href="{% url 'post_detail' id=post.author.id post_id=post.id %}">
+                        {{ post.title }}
+                    </a>
+                </h3>
 
                 <div class="post-content">
                     {% if post.type == 'IMAGE' %}
