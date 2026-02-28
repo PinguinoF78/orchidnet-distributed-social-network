@@ -11,6 +11,9 @@ from django.views.decorators.http import require_http_methods
 from markdown_it import MarkdownIt
 from django.db.models import Q
 from django.urls import reverse
+from rest_framework.decorators import api_view
+from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample, OpenApiResponse
+from drf_spectacular.types import OpenApiTypes
 
 import base64 # to handle images
 
@@ -43,10 +46,15 @@ def author_profile(request, id):
             'is_user': True
         })
     
-    else:
+    else: 
+    # fixed the crash fro unauthenticated users by adding an additional check for authentication before trying to access 
+    # request.user.author; now unauthenticated users can view the public profile page without crashing
         posts  = (Post.objects.filter(is_deleted=False)
                               .filter(visibility=Post.Visibility.PUBLIC)
-                              .filter(author_id__exact=author.id) | request.user.author.inbox.posts.all()).distinct().order_by('-created_at')
+                              .filter(author_id__exact=author.id))
+        if request.user.is_authenticated and hasattr(request.user, 'author'):
+            posts = posts | (request.user.author.inbox.posts.all()).distinct()
+        posts = posts.order_by('-created_at')
         
         return render(request, 'authors/profile.html', {
             'author': author,
@@ -271,7 +279,6 @@ def create_post(request, id):
     # Ensure the logged-in user matches the author
     if request.user != author.user:
         return HttpResponseForbidden("You cannot create a post for another author.")
-
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         type = request.POST.get('type')
@@ -323,7 +330,29 @@ def post_list(request, id):
             p.content = md.render(p.content)
     return render(request, 'posts/post_list.html', {'author': author, 'posts': posts})
 
-@require_http_methods(["GET"])
+@extend_schema(
+    summary="Get image entry as binary",
+    description="""
+    Returns the image content of an entry as binary data instead of base64.
+    
+    **When to use:** Use this to display an image entry directly in an HTML img tag.
+    
+    **How to use:** Use the URL directly as the src of an img tag.
+    
+    **Why to use:** Allows markdown entries to embed images hosted on this node.
+    
+    **Why NOT to use:** Do not use this for non-image entries — returns 404.
+    
+    **Pagination:** Not applicable.
+    
+    Satisfies: US 02.07
+    """,
+    responses={
+        200: OpenApiResponse(description="Binary image data."),
+        404: OpenApiResponse(description="Post is not an image.")
+    }
+)
+@api_view(["GET"])
 def post_file(request, id, post_id):
     # TODO: will need to be rewritten to use api
     post = get_object_or_404(Post, id=post_id)
@@ -441,7 +470,7 @@ def post_detail(request, id, post_id):
 
 
 # API views
-@require_http_methods(["GET"])
+@api_view(["GET"])
 def api_author_profile(request, id):
     """
     Gets one author by ID and returns their info as JSON.
@@ -462,90 +491,569 @@ def api_author_profile(request, id):
     return JsonResponse(data)
 
 
-@require_http_methods(["POST"])
+# @api_view(["POST"])
+# # @login_required
+# def api_create_post(request, id):
+#     """
+#     Creates a new post for a given author via API.
+#     POST /authors/{id}/posts/
+
+#     To test this, using curl in terminal (after commenting out login required):
+#         curl -X POST http://127.0.0.1:8000/api/authors/{uuid}/posts/ 
+#         -F "title=..." 
+#         -F "content=..." 
+#         -F "visibility=PUBLIC" 
+#         -F "type=TEXT"
+
+#     Handles form/url-encoded content types for now
+#     TODO: add json handling (application/json Content Type), create tests
+#     """
+#     author = get_object_or_404(Author, id=id)
+
+#     # if request.user != author.user:
+#     #     return HttpResponseForbidden("You cannot create posts for another author.")
+
+#     # request.POST only handles form encoded data, not JSON
+#     title = request.POST.get('title', '').strip()
+#     content = request.POST.get('content', '').strip()
+#     visibility = request.POST.get('visibility', Post.Visibility.PUBLIC)
+#     type = request.POST.get('type', Post.Type.TEXT)
+
+#     if not title or not content:
+#         return JsonResponse({"error": "Missing fields"}, status=400)
+
+#     post = Post.objects.create(
+#         author=author,
+#         title=title,
+#         content=content,
+#         visibility=visibility,
+#         type=type,
+#         img_content_type="text/plain"
+#     )
+
+#     return JsonResponse({
+#         "message": "Post created",
+#         "id": str(post.id)
+#     }, status=201)
+
+
+# @api_view(["PUT"])
 # @login_required
-def api_create_post(request, id):
+# def api_edit_post(request, id, post_id):
+#     """
+#     Edits an existing post for a given author via API.
+#     PUT /authors/{id}/posts/{post_id}/
+#     """
+
+
+# @csrf_exempt    # https://stackoverflow.com/questions/51710145/what-is-csrf-exempt-in-django
+# @api_view(["DELETE"])
+# # @login_required
+# def api_delete_post(request, id, post_id):
+#     """
+#     Deletes an existing post for a given author via API
+#     DELETE /authors/{id}/posts/{post_id}/
+
+#     curl -X DELETE http://127.0.0.1:8000/authors/{uuid}/posts/{post_id}/
+#     -b session_id=...
+
+#     TODO: create tests
+#     """
+#     author = get_object_or_404(Author, id=id)
+#     post = get_object_or_404(Post, id=post_id, author=author)
+
+#     # if request.user != author.user:
+#     #     return HttpResponseForbidden("You cannot delete this post.")
+    
+#     if post.is_deleted:
+#         return JsonResponse(
+#             {"error": "Cannot update a deleted post"},
+#             status=404
+#         )
+
+#     post.is_deleted = True
+#     post.save()
+
+#     return JsonResponse({"message": "Post deleted"})
+
+from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample, OpenApiResponse
+from drf_spectacular.types import OpenApiTypes
+
+
+@extend_schema(
+    summary="List all authors on this node",
+    description="""
+    Returns a list of all authors hosted on this node as JSON.
+
+    **When to use:** Use this to discover all authors on this node, for federation, or to build author directories.
+
+    **How to use:** Send a GET request. No authentication required.
+
+    **Why to use:** Other nodes use this to discover authors for federation.
+
+    **Why NOT to use:** Do not use this to get a single author — use GET /api/authors/{id}/ instead.
+
+    **Pagination:** Not currently paginated. All authors returned in a single response.
+
+    Satisfies: US 01.02
+    """,
+    responses={
+        200: OpenApiResponse(
+            description="List of all authors on this node.",
+            examples=[
+                OpenApiExample(
+                    name="Authors list",
+                    value={
+                        "type": "authors",
+                        "authors": [
+                            {
+                                "type": "author",
+                                "id": "http://nodeaaaa/api/authors/111",
+                                "displayName": "Greg Johnson",
+                                "github": "http://github.com/gjohnson",
+                                "profileImage": "https://i.imgur.com/k7XVwpB.jpeg",
+                                "host": "http://nodeaaaa/api/",
+                                "url": "http://nodeaaaa/authors/111"
+                            }
+                        ]
+                    }
+                )
+            ]
+        )
+    }
+)
+@api_view(["GET"])
+def api_authors_list(request):
     """
-    Creates a new post for a given author via API.
-    POST /authors/{id}/posts/
+    GET /api/authors/
+    Returns all authors on this node as JSON.
+    Satisfies: US 01.02
+    """
+    authors = Author.objects.all()
+    data = {
+        "type": "authors",
+        "authors": [
+            {
+                "type": "author",
+                "id": str(a.id),
+                "displayName": a.displayName,
+                "github": a.github,
+                "profileImage": a.profileImage,
+                "host": a.host,
+                "url": a.url,
+            }
+            for a in authors
+        ]
+    }
+    return JsonResponse(data)
 
-    To test this, using curl in terminal (after commenting out login required):
-        curl -X POST http://127.0.0.1:8000/api/authors/{uuid}/posts/ 
-        -F "title=..." 
-        -F "content=..." 
-        -F "visibility=PUBLIC" 
-        -F "type=TEXT"
 
-    Handles form/url-encoded content types for now
-    TODO: add json handling (application/json Content Type), create tests
+@extend_schema(
+    summary="Get or update a single author by ID",
+    description="""
+    **GET:** Returns a single author's public profile as JSON.
+
+    **When to use GET:** When you need to look up a specific author's identity info by UUID.
+
+    **How to use GET:** Send a GET request with the author's UUID in the URL. No authentication required.
+
+    **PUT:** Updates the author's profile fields.
+
+    **When to use PUT:** When an author wants to update their displayName, github, or profileImage via the API.
+
+    **How to use PUT:** Send a PUT request with a JSON body containing the fields to update. Must be authenticated as the author.
+
+    **Why NOT to use PUT:** Do not use PUT to change the author's UUID or host — these are permanent.
+
+    **Pagination:** Not applicable — returns a single object.
+
+    Satisfies: US 01.01, US 01.03, US 01.06
+    """,
+    request={
+        'application/json': {
+            'type': 'object',
+            'properties': {
+                'displayName': {
+                    'type': 'string',
+                    'example': 'Jane Doe',
+                    'description': 'The display name of the author. Can be updated.'
+                },
+                'github': {
+                    'type': 'string',
+                    'example': 'http://github.com/janedoe',
+                    'description': 'GitHub profile URL of the author. Can be updated.'
+                },
+                'profileImage': {
+                    'type': 'string',
+                    'example': 'https://i.imgur.com/k7XVwpB.jpeg',
+                    'description': 'URL of the author profile image. Can be updated.'
+                },
+            }
+        }
+    },
+    responses={
+        200: OpenApiResponse(
+            description="Author found and returned, or updated successfully.",
+            examples=[
+                OpenApiExample(
+                    name="Author response",
+                    value={
+                        "type": "author",
+                        "id": "http://nodeaaaa/api/authors/111",
+                        "displayName": "Jane Doe",
+                        "github": "http://github.com/janedoe",
+                        "profileImage": "https://i.imgur.com/k7XVwpB.jpeg",
+                        "host": "http://nodeaaaa/api/",
+                        "url": "http://nodeaaaa/authors/111"
+                    }
+                )
+            ]
+        ),
+        403: OpenApiResponse(description="You are not authorized to update this author."),
+        404: OpenApiResponse(description="Author not found.")
+    }
+)
+@api_view(["GET", "PUT"])
+def api_author_profile(request, id):
+    """
+    GET /api/authors/{id}/ — get author
+    PUT /api/authors/{id}/ — update author
+    Satisfies: US 01.01, US 01.03, US 01.06
     """
     author = get_object_or_404(Author, id=id)
 
-    # if request.user != author.user:
-    #     return HttpResponseForbidden("You cannot create posts for another author.")
+    if request.method == "GET":
+        data = {
+            "type": "author",
+            "id": str(author.id),
+            "displayName": author.displayName,
+            "github": author.github,
+            "profileImage": author.profileImage,
+            "host": author.host,
+            "url": author.url,
+        }
+        return JsonResponse(data)
 
-    # request.POST only handles form encoded data, not JSON
-    title = request.POST.get('title', '').strip()
-    content = request.POST.get('content', '').strip()
-    visibility = request.POST.get('visibility', Post.Visibility.PUBLIC)
-    type = request.POST.get('type', Post.Type.TEXT)
+    elif request.method == "PUT":
+        if not request.user.is_authenticated or request.user != author.user:
+            return JsonResponse({"error": "Forbidden"}, status=403)
 
-    if not title or not content:
-        return JsonResponse({"error": "Missing fields"}, status=400)
+        try:
+            body = json.loads(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({"error": "Invalid JSON"}, status=400)
 
-    post = Post.objects.create(
-        author=author,
-        title=title,
-        content=content,
-        visibility=visibility,
-        type=type,
-        img_content_type="text/plain"
-    )
+        author.displayName = body.get('displayName', author.displayName)
+        author.github = body.get('github', author.github)
+        author.profileImage = body.get('profileImage', author.profileImage)
+        author.save()
 
-    return JsonResponse({
-        "message": "Post created",
-        "id": str(post.id)
-    }, status=201)
+        return JsonResponse({
+            "type": "author",
+            "id": str(author.id),
+            "displayName": author.displayName,
+            "github": author.github,
+            "profileImage": author.profileImage,
+            "host": author.host,
+            "url": author.url,
+        })
 
 
-@require_http_methods(["PUT"])
-@login_required
-def api_edit_post(request, id, post_id):
+@extend_schema(
+    summary="List or create entries for an author",
+    description="""
+    **GET:** Returns a list of entries for the given author.
+
+    **When to use GET:** To retrieve all visible entries for a specific author.
+
+    **How to use GET:** Send a GET request with the author UUID in the path.
+    - Unauthenticated: only PUBLIC entries.
+    - Authenticated as the author: all non-deleted entries.
+    - Authenticated as a follower: PUBLIC + UNLISTED entries.
+    - Authenticated as a friend: all entries.
+
+    **POST:** Creates a new entry for the given author.
+
+    **When to use POST:** To programmatically create an entry for an author.
+
+    **How to use POST:** Send a POST with multipart/form-data containing title, content, visibility, and type.
+
+    **Why NOT to use POST:** Do not use POST to edit or delete — use PUT or DELETE on /api/authors/{id}/entries/{entry_id}/.
+
+    **Pagination:** Not currently paginated.
+
+    Satisfies: US 02.01, US 02.05, US 02.06, US 02.07, US 04.01, US 04.02, US 04.03
+    """,
+    responses={
+        200: OpenApiResponse(
+            description="List of entries.",
+            examples=[
+                OpenApiExample(
+                    name="Entries list",
+                    value={
+                        "type": "entries",
+                        "entries": [
+                            {
+                                "type": "entry",
+                                "id": "a1b2c3d4-0000-0000-0000-000000000000",
+                                "title": "Hello World",
+                                "content": "This is my first entry.",
+                                "contentType": "text/plain",
+                                "visibility": "PUBLIC",
+                                "author": "28742cc5-2786-4c45-836d-b3d69f385d84",
+                                "created_at": "2026-02-28T12:00:00Z"
+                            }
+                        ]
+                    }
+                )
+            ]
+        ),
+        201: OpenApiResponse(
+            description="Entry created successfully.",
+            examples=[
+                OpenApiExample(
+                    name="Entry created",
+                    value={
+                        "message": "Entry created",
+                        "id": "a1b2c3d4-0000-0000-0000-000000000000"
+                    }
+                )
+            ]
+        ),
+        400: OpenApiResponse(
+            description="Missing required fields.",
+            examples=[
+                OpenApiExample(
+                    name="Missing fields",
+                    value={"error": "Missing fields"}
+                )
+            ]
+        )
+    },
+    examples=[
+        OpenApiExample(
+            name="Create plain text entry",
+            request_only=True,
+            value={"title": "Hello", "content": "World", "visibility": "PUBLIC", "type": "TEXT"}
+        ),
+        OpenApiExample(
+            name="Create markdown entry",
+            request_only=True,
+            value={"title": "Markdown", "content": "# Hi\n\n**bold**", "visibility": "FRIENDS", "type": "COMMONMARK"}
+        ),
+        OpenApiExample(
+            name="Create unlisted entry",
+            request_only=True,
+            value={"title": "Secret", "content": "Only via link.", "visibility": "UNLISTED", "type": "TEXT"}
+        ),
+    ]
+)
+@api_view(["GET", "POST"])
+def api_entries(request, id):
     """
-    Edits an existing post for a given author via API.
-    PUT /authors/{id}/posts/{post_id}/
+    GET  /api/authors/{id}/entries/ — list entries
+    POST /api/authors/{id}/entries/ — create entry
+    Satisfies: US 02.01, US 02.05, US 02.06, US 02.07, US 04.01, US 04.02, US 04.03
     """
+    author = get_object_or_404(Author, id=id)
+
+    if request.method == "GET":
+        if request.user.is_authenticated and hasattr(request.user, 'author'):
+            if request.user == author.user:
+                posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+            elif request.user.author in author.friends.all():
+                posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+            elif request.user.author in author.followers.all():
+                posts = Post.objects.filter(
+                    author=author,
+                    is_deleted=False,
+                    visibility__in=[Post.Visibility.PUBLIC, Post.Visibility.UNLISTED]
+                ).order_by('-created_at')
+            else:
+                posts = Post.objects.filter(author=author, is_deleted=False, visibility=Post.Visibility.PUBLIC).order_by('-created_at')
+        else:
+            posts = Post.objects.filter(author=author, is_deleted=False, visibility=Post.Visibility.PUBLIC).order_by('-created_at')
+
+        data = {
+            "type": "entries",
+            "entries": [
+                {
+                    "type": "entry",
+                    "id": str(p.id),
+                    "title": p.title,
+                    "content": p.content,
+                    "contentType": p.content_type,
+                    "visibility": p.visibility,
+                    "author": str(p.author.id),
+                    "created_at": p.created_at.isoformat(),
+                }
+                for p in posts
+            ]
+        }
+        return JsonResponse(data)
+
+    elif request.method == "POST":
+        title = request.POST.get('title', '').strip()
+        content = request.POST.get('content', '').strip()
+        visibility = request.POST.get('visibility', Post.Visibility.PUBLIC)
+        post_type = request.POST.get('type', Post.Type.TEXT)
+
+        if not title or not content:
+            return JsonResponse({"error": "Missing fields"}, status=400)
+
+        post = Post.objects.create(
+            author=author,
+            title=title,
+            content=content,
+            visibility=visibility,
+            type=post_type,
+            content_type="text/plain"
+        )
+
+        return JsonResponse({"message": "Entry created", "id": str(post.id)}, status=201)
 
 
-@csrf_exempt    # https://stackoverflow.com/questions/51710145/what-is-csrf-exempt-in-django
-@require_http_methods(["DELETE"])
-# @login_required
-def api_delete_post(request, id, post_id):
+@extend_schema(
+    summary="Get, edit, or delete a specific entry",
+    description="""
+    A single endpoint handling GET, PUT, and DELETE for a specific entry.
+    The HTTP method determines the action.
+
+    **GET:** Retrieves full details of a single entry.
+    - Visibility rules apply: FRIENDS entries only visible to friends, UNLISTED to anyone with the link.
+
+    **PUT:** Edits an existing entry.
+    - Only the author can edit their own entry.
+    - Send a JSON body with fields to update.
+    - Can update title, content, and visibility.
+
+    **DELETE:** Soft-deletes an entry.
+    - Entry remains in database with is_deleted=True.
+    - Removed from all inboxes and hidden from UI and API.
+    - Cannot be undone via API. Node admins can still see deleted entries.
+
+    **Why NOT to use PUT to delete:** Use DELETE instead.
+
+    **Pagination:** Not applicable — single entry.
+
+    Satisfies: US 02.03, US 02.09, US 02.12, US 04.01, US 04.02, US 04.03, US 04.09, US 04.10, US 08.14
+    """,
+    responses={
+        200: OpenApiResponse(
+            description="Entry retrieved or updated successfully.",
+            examples=[
+                OpenApiExample(
+                    name="Single entry response",
+                    value={
+                        "type": "entry",
+                        "id": "a1b2c3d4-0000-0000-0000-000000000000",
+                        "title": "Hello World",
+                        "content": "This is my first entry.",
+                        "contentType": "text/plain",
+                        "visibility": "PUBLIC",
+                        "author": "28742cc5-2786-4c45-836d-b3d69f385d84",
+                        "created_at": "2026-02-28T12:00:00Z"
+                    }
+                ),
+                OpenApiExample(
+                    name="Entry deleted response",
+                    value={"message": "Entry deleted"}
+                ),
+                OpenApiExample(
+                    name="Entry updated response",
+                    value={
+                        "message": "Entry updated",
+                        "id": "a1b2c3d4-0000-0000-0000-000000000000"
+                    }
+                )
+            ]
+        ),
+        403: OpenApiResponse(description="You are not authorized to edit or delete this entry."),
+        404: OpenApiResponse(
+            description="Entry not found or already deleted.",
+            examples=[
+                OpenApiExample(
+                    name="Already deleted",
+                    value={"error": "Cannot update a deleted entry"}
+                )
+            ]
+        )
+    },
+    examples=[
+        OpenApiExample(
+            name="Edit entry body",
+            request_only=True,
+            value={
+                "title": "Updated Title",
+                "content": "Updated content.",
+                "visibility": "PUBLIC"
+            }
+        )
+    ]
+)
+@api_view(["GET", "PUT", "DELETE"])
+def api_entry_detail(request, id, post_id):
     """
-    Deletes an existing post for a given author via API
-    DELETE /authors/{id}/posts/{post_id}/
-
-    curl -X DELETE http://127.0.0.1:8000/authors/{uuid}/posts/{post_id}/
-    -b session_id=...
-
-    TODO: create tests
+    GET    /api/authors/{id}/entries/{post_id}/ — get entry
+    PUT    /api/authors/{id}/entries/{post_id}/ — edit entry
+    DELETE /api/authors/{id}/entries/{post_id}/ — delete entry
+    Satisfies: US 02.03, US 02.09, US 02.12, US 04.09, US 04.10, US 08.14
     """
     author = get_object_or_404(Author, id=id)
     post = get_object_or_404(Post, id=post_id, author=author)
 
-    # if request.user != author.user:
-    #     return HttpResponseForbidden("You cannot delete this post.")
-    
-    if post.is_deleted:
-        return JsonResponse(
-            {"error": "Cannot update a deleted post"},
-            status=404
-        )
+    if request.method == "GET":
+        if post.is_deleted:
+            return JsonResponse({"error": "Entry not found"}, status=404)
 
-    post.is_deleted = True
-    post.save()
+        if post.visibility == Post.Visibility.FRIENDS:
+            if not request.user.is_authenticated or not hasattr(request.user, 'author') or request.user.author not in author.friends.all():
+                return JsonResponse({"error": "Entry not found"}, status=404)
 
-    return JsonResponse({"message": "Post deleted"})
+        data = {
+            "type": "entry",
+            "id": str(post.id),
+            "title": post.title,
+            "content": post.content,
+            "contentType": post.content_type,
+            "visibility": post.visibility,
+            "author": str(post.author.id),
+            "created_at": post.created_at.isoformat(),
+        }
+        return JsonResponse(data)
+
+    elif request.method == "PUT":
+        if not request.user.is_authenticated or request.user != author.user:
+            return JsonResponse({"error": "Forbidden"}, status=403)
+        if post.is_deleted:
+            return JsonResponse({"error": "Cannot update a deleted entry"}, status=404)
+
+        try:
+            body = json.loads(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+        post.title = body.get('title', post.title)
+        post.content = body.get('content', post.content)
+        post.visibility = body.get('visibility', post.visibility)
+        post.save()
+
+        return JsonResponse({"message": "Entry updated", "id": str(post.id)})
+
+    elif request.method == "DELETE":
+        if not request.user.is_authenticated or request.user != author.user:
+            return JsonResponse({"error": "Forbidden"}, status=403)
+        if post.is_deleted:
+            return JsonResponse({"error": "Cannot update a deleted entry"}, status=404)
+
+        post.is_deleted = True
+        post.save()
+
+        for user in Author.objects.all():
+            if post in user.inbox.posts.all():
+                user.inbox.posts.remove(post)
+
+        return JsonResponse({"message": "Entry deleted"})
 
 @login_required
 def stream(request):
@@ -568,11 +1076,10 @@ def stream(request):
 
     # filter(is_deleted=False): deleted posts must never appear in the stream unless explicitly requested by admins, to preserve expected social network behavior & prevent showing "ghost" posts
     # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st
-    posts = Post.objects.filter(
-        is_deleted=False
-    ).filter(
-        visibility=Post.Visibility.PUBLIC
-    ).order_by('-created_at')
+    # show public posts that aren't the user's own, and show all posts that arrived in the user's inbox
+    posts  = (Post.objects.filter(is_deleted=False)
+              .filter(visibility=Post.Visibility.PUBLIC)
+              .exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
 
     # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
     md = MarkdownIt('commonmark', {'breaks': True, 'html': True})
