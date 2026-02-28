@@ -1,15 +1,23 @@
 from django.shortcuts import render, get_object_or_404, redirect
-from .models import Author, Post, Entry
+from .models import Author, Post, Inbox, Entry
 from .forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
 from django.contrib.auth.forms import UserCreationForm
-from django.http import HttpResponse, HttpResponseForbidden, HttpResponseNotFound, Http404
+from django.http import HttpResponse, HttpResponseForbidden, HttpResponseNotFound, Http404, JsonResponse
 
 from django.contrib.auth.decorators import login_required       # to confirm logins before creating posts
 from django.views.decorators.http import require_http_methods
+from markdown_it import MarkdownIt
+from django.db.models import Q
+from django.urls import reverse
 
 import base64 # to handle images
+
+ # for api views
+import json
+from django.views.decorators.http import require_http_methods       # to automatically reject (405 error) for unaccepted methods
+from django.views.decorators.csrf import csrf_exempt
 
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -27,9 +35,26 @@ def author_profile(request, id):
     """
     author = get_object_or_404(Author, id=id)
 
-    return render(request, 'authors/profile.html', {
-        'author': author
-    })
+    if hasattr(request.user, "author") and request.user.author==author:
+        posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+
+        return render(request, 'authors/profile.html', {
+            'author': author,
+            'posts': posts,
+            'is_user': True
+        })
+    
+    else:
+        posts  = (Post.objects.filter(is_deleted=False)
+                              .filter(visibility=Post.Visibility.PUBLIC)
+                              .filter(author_id__exact=author.id) | request.user.author.inbox.posts.all()).distinct().order_by('-created_at')
+        
+        return render(request, 'authors/profile.html', {
+            'author': author,
+            'posts': posts,
+            'is_user': False
+        })
+
 
 def authors_list(request):
     """
@@ -55,6 +80,7 @@ def authors_list(request):
         'authors': authors
     })
 
+@login_required
 def edit_profile(request, id):
     """
     Allows an author to edit their profile information.
@@ -67,6 +93,10 @@ def edit_profile(request, id):
     - Changes persist in the database
     """
     author = get_object_or_404(Author, id=id)
+
+    # Ensure the logged-in user matches the author
+    if request.user != author.user:
+        return HttpResponseForbidden("You cannot edit another author's profile.")
 
     if request.method == 'POST':
 
@@ -91,6 +121,7 @@ def edit_profile(request, id):
         'author': author,
     })
 
+@login_required
 def manage_profile(request, id):
     """
     Provides a browser-based profile management interface.
@@ -104,6 +135,10 @@ def manage_profile(request, id):
     """
     author = get_object_or_404(Author, id=id)
 
+    # Ensure the logged-in user matches the author
+    if request.user != author.user:
+        return HttpResponseForbidden("You cannot manage another author's profile.")
+
     return render(request, 'authors/manage_profile.html', {
         'author': author
     })
@@ -116,7 +151,8 @@ def signup(request):
         form = UserCreationForm(request.POST)
         if form.is_valid():
             user = form.save()
-            Author.objects.create(displayName = user.username, user = user) # uses username as default displayName
+            author = Author.objects.create(displayName = user.username, user = user, host=request.get_host()) # uses username as default displayName
+            Inbox.objects.create(author=author) 
             login(request, user)
             return redirect('home')
         else:
@@ -126,28 +162,103 @@ def signup(request):
         return render(request, 'registration/signup.html', {'form': form})
 
 def home(request):
-    return render(request, 'home.html', {"username": request.user.username})
+    """
+    Displays the stream with newest posts first.
+    Posts are populated based on visibility to user. Allows unauthenticated users to view public posts.
+    The stream is the primary content consumption interface in a social network.
+    Authors expect to see the most recent content first so they can stay up-to-date.
 
-def login_view(request):
-    # If already logged in, no need to log in again
-    if request.user.is_authenticated:
-        return redirect('home')
+    This view aggregates posts visible to the logged-in author and sorts them newest-first using created_at descending order.
 
+    Key responsibilities:
+    - Prevent deleted posts from appearing (data integrity)
+    - Enforce visibility rules (security and privacy)
+    - Sort newest-first
+    - Render posts in browser-accessible format (not API)
+    """
+    
+    # check if user is authenticated and if the user has an author (admin superusers created with cmd do not have author objects)
+    if request.user.is_authenticated and hasattr(request.user, "author"):
+        # select public posts and posts that arrived in inbox
+        # filter(is_deleted=False): deleted posts must never appear in the stream unless explicitly requested by admins, to preserve expected social network behavior & prevent showing "ghost" posts
+        # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st  
+        current_author = request.user.author
+        
+        posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
+    else:
+        # select public posts that aren't deleted and order them by descending created_at
+        posts = Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).order_by('-created_at')
+
+    # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
+    md = MarkdownIt('commonmark', {'breaks': True, 'html': True})
+
+    for p in posts:
+        if p.type == Post.Type.COMMONMARK:
+            p.content = md.render(p.content)
+
+    # separate template because the stream is conceptually different from viewing posts of 1 author; it aggregates posts from multiple authors & represents a timeline
+    return render(request, 'home.html', {
+        'posts': posts,
+        'user': request.user
+    })
+
+@login_required
+def friend_requests(request):
+    user_author = request.user.author 
+    if request.method == "GET":
+        return render(request, 'requests.html', {"friend_requests": user_author.inbox.incoming_follow_requests.all()})
+    elif request.method == "POST":
+        request_author = Author.objects.get(id=request.POST["id"])
+
+
+        if request.POST["action"] == "accept":
+            if request_author in user_author.following.all():
+                user_author.following.remove(request_author)
+                user_author.friends.add(request_author)
+
+                # Add friend's unlisted and friends posts to inbox if not already present
+                friend_posts = user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
+                posts = friend_posts.union(user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED))
+
+                for post in posts:
+                    if post not in request_author.inbox.posts.all():
+                        request_author.inbox.posts.add(post)
+
+                # Since the users are both friends now, existing posts must also be sent to user's inbox
+                friend_posts = request_author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
+                posts = friend_posts.union(request_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED))
+
+                for post in posts:
+                    if post not in user_author.inbox.posts.all():
+                        user_author.inbox.posts.add(post)
+
+            else:   # request author becomes a follower and can view unlisted posts
+                user_author.followers.add(request_author)
+
+                # Add their unlisted posts to request_author inbox if not already present
+                unlisted_posts = user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED)
+                
+                for post in unlisted_posts:
+                    if post not in request_author.inbox.posts.all():
+                        request_author.inbox.posts.add(post)
+
+
+        user_author.inbox.incoming_follow_requests.remove(request_author)
+        user_author.save()
+        return render(request, 'requests.html', {"friend_requests": user_author.inbox.incoming_follow_requests.all()})
+    
+@login_required
+@require_http_methods(["POST"])
+def follow(request, id):
     if request.method == "POST":
-        username = request.POST.get("username")
-        password = request.POST.get("password")
+        actor = request.user.author
+        recipient = get_object_or_404(Author, id=id)
+        recipient.inbox.incoming_follow_requests.add(actor)
+        # actor.following.add(recipient)
+        # actor.save()
 
-        user = authenticate(request, username=username, password=password)
-
-        if user is not None:
-            login(request, user)
-            return redirect("home")
-        else:
-            return render(request, "registration/login.html", {
-                "error": "Invalid username or password"
-            })
-
-    return render(request, "registration/login.html")
+        recipient.save()
+        return redirect('author_profile', id=recipient.id)
 
 
 # Views for posts
@@ -167,36 +278,50 @@ def create_post(request, id):
         type = request.POST.get('type')
         if type == Post.Type.TEXT:
             content = request.POST.get('content', '').strip()
-            img_content_type = "text/plain"
+            content_type = "text/plain"
         elif type == Post.Type.COMMONMARK:
             content = request.POST.get('content', '').strip()
-            img_content_type = "text/markdown"
+            content_type = "text/markdown"
         else:
             # https://stackoverflow.com/questions/18747730/storing-images-in-db-using-django-models
             # https://www.geeksforgeeks.org/python/python-convert-image-to-string-and-vice-versa/
-            img_content_type = request.FILES['img'].content_type
+            # https://tutorialreference.com/python/examples/faq/python-how-to-convert-image-to-base64-string-and-viceversa 
+            content_type = request.FILES['img'].content_type
             content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
             
         visibility = request.POST.get('visibility')
 
         # basic validation
         if title and content:
-            Post.objects.create(author=author, title=title, type=type, content=content, img_content_type=img_content_type, visibility=visibility)
+            post = Post.objects.create(author=author, title=title, type=type, content=content, content_type=content_type, visibility=visibility)
+            # send to inbox
+            if visibility == Post.Visibility.UNLISTED:
+                for follower in author.followers.all() | author.friends.all():
+                    follower.inbox.posts.add(post)
+            if visibility == Post.Visibility.FRIENDS:
+                for friend in author.friends.all():
+                    friend.inbox.posts.add(post)
+
             return redirect('post_list', id=author.id)
         
     return render(request, 'posts/create_post.html', {'author': author, 'visibility_choices': Post.Visibility.choices, 'type_choices': Post.Type.choices})
 
 
 # We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc. Can filter posts by visibility.
-def post_list(request, id):      # TO DO: will need to check for logins once that is implemented
+@require_http_methods(["GET"])
+def post_list(request, id): 
     """
     Allows an author to view a list of their non-deleted posts.
     """
     author = get_object_or_404(Author, id=id)
-    posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+    if request.user == author.user:
+        posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+    else:
+        posts = Post.objects.filter(author=author, is_deleted=False, visibility=Post.Visibility.PUBLIC).order_by('-created_at') # Add selection for folower when implemented
+    md = MarkdownIt('commonmark', {'breaks':True,'html':True})
     for p in posts:
-        if not p.is_visible_to(request.user):
-            posts = p
+        if p.type == Post.Type.COMMONMARK:
+            p.content = md.render(p.content)
     return render(request, 'posts/post_list.html', {'author': author, 'posts': posts})
 
 @require_http_methods(["GET"])
@@ -205,7 +330,7 @@ def post_file(request, id, post_id):
     post = get_object_or_404(Post, id=post_id)
     if post.type == Post.Type.IMAGE:
         img = base64.b64decode(post.content.encode('utf-8'))
-        return HttpResponse(img, content_type=post.img_content_type)
+        return HttpResponse(img, content_type=post.content_type)
     else:
         return HttpResponseNotFound("This post doesn't have an image file")
 
@@ -225,13 +350,30 @@ def edit_post(request, id, post_id):
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         content = request.POST.get('content', '').strip()
-        visibility = request.POST.get('visibility', post.visibility)
+        new_visibility = request.POST.get('visibility', post.visibility)
 
         if title and content:
+            old_visibility = post.visibility
             post.title = title
             post.content = content
-            post.visibility = visibility
+            post.visibility = new_visibility
             post.save()
+
+            # Remove from inboxes if visibility is restricted
+            if old_visibility != new_visibility:
+                # Remove from all inboxes first
+                for user in Author.objects.all():
+                    if post in user.inbox.posts.all():
+                        user.inbox.posts.remove(post)
+
+            # Add to inboxes based on new visibility
+            if new_visibility == Post.Visibility.UNLISTED:
+                for follower in author.followers.all() | author.friends.all():
+                    follower.inbox.posts.add(post)
+            elif new_visibility == Post.Visibility.FRIENDS:
+                for friend in author.friends.all():
+                    friend.inbox.posts.add(post)
+
             return redirect('post_list', id=author.id)
 
     return render(request, 'posts/edit_post.html', {'author': author, 'post': post, 'visibility_choices': Post.Visibility.choices})
@@ -252,6 +394,12 @@ def delete_post(request, id, post_id):
     if request.method == 'POST':
         post.is_deleted = True      # maintains the deleted entry in the database, but no longer shown on posts list
         post.save()
+
+        # Remove from all inboxes
+        for user in Author.objects.all():
+            if post in user.inbox.posts.all():
+                user.inbox.posts.remove(post)
+            
         return redirect('post_list', id=author.id)
 
     return render(request, 'posts/delete_post.html', {'author': author, 'post': post})
@@ -269,7 +417,7 @@ def post_detail(request, id, post_id):
             raise Http404("Post not found.")
         return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
     
-    if request.user.is_authenticanted:
+    if request.user.is_authenticated:
         try:
             if request.user.author == author:
                 return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
@@ -279,10 +427,166 @@ def post_detail(request, id, post_id):
     if post.visibility == Post.Visibility.PUBLIC:
         return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
     
+    # no login required to access the unlisted link
     if post.visibility == Post.Visibility.UNLISTED:
         return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
     
+    # user must be a friend to access FRIENDS posts
+    if post.visibility == Post.Visibility.FRIENDS:
+        if request.user.is_authenticated and request.user.author in author.friends.all():
+            return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+        raise Http404("Post not found. Not a friend of this user.")
+    
     raise Http404("Post not found.")
+
+
+
+# API views
+@require_http_methods(["GET"])
+def api_author_profile(request, id):
+    """
+    Gets one author by ID and returns their info as JSON.
+    GET /authors/{id}/
+    """
+    author = get_object_or_404(Author, id=id)
+
+    data = {
+        "type": "author",
+        "id": str(author.id),
+        "displayName": author.displayName,
+        "github": author.github,
+        "profileImage": author.profileImage,
+        "host": author.host,
+        "url": author.url,
+    }
+
+    return JsonResponse(data)
+
+
+@require_http_methods(["POST"])
+# @login_required
+def api_create_post(request, id):
+    """
+    Creates a new post for a given author via API.
+    POST /authors/{id}/posts/
+
+    To test this, using curl in terminal (after commenting out login required):
+        curl -X POST http://127.0.0.1:8000/api/authors/{uuid}/posts/ 
+        -F "title=..." 
+        -F "content=..." 
+        -F "visibility=PUBLIC" 
+        -F "type=TEXT"
+
+    Handles form/url-encoded content types for now
+    TODO: add json handling (application/json Content Type), create tests
+    """
+    author = get_object_or_404(Author, id=id)
+
+    # if request.user != author.user:
+    #     return HttpResponseForbidden("You cannot create posts for another author.")
+
+    # request.POST only handles form encoded data, not JSON
+    title = request.POST.get('title', '').strip()
+    content = request.POST.get('content', '').strip()
+    visibility = request.POST.get('visibility', Post.Visibility.PUBLIC)
+    type = request.POST.get('type', Post.Type.TEXT)
+
+    if not title or not content:
+        return JsonResponse({"error": "Missing fields"}, status=400)
+
+    post = Post.objects.create(
+        author=author,
+        title=title,
+        content=content,
+        visibility=visibility,
+        type=type,
+        img_content_type="text/plain"
+    )
+
+    return JsonResponse({
+        "message": "Post created",
+        "id": str(post.id)
+    }, status=201)
+
+
+@require_http_methods(["PUT"])
+@login_required
+def api_edit_post(request, id, post_id):
+    """
+    Edits an existing post for a given author via API.
+    PUT /authors/{id}/posts/{post_id}/
+    """
+
+
+@csrf_exempt    # https://stackoverflow.com/questions/51710145/what-is-csrf-exempt-in-django
+@require_http_methods(["DELETE"])
+# @login_required
+def api_delete_post(request, id, post_id):
+    """
+    Deletes an existing post for a given author via API
+    DELETE /authors/{id}/posts/{post_id}/
+
+    curl -X DELETE http://127.0.0.1:8000/authors/{uuid}/posts/{post_id}/
+    -b session_id=...
+
+    TODO: create tests
+    """
+    author = get_object_or_404(Author, id=id)
+    post = get_object_or_404(Post, id=post_id, author=author)
+
+    # if request.user != author.user:
+    #     return HttpResponseForbidden("You cannot delete this post.")
+    
+    if post.is_deleted:
+        return JsonResponse(
+            {"error": "Cannot update a deleted post"},
+            status=404
+        )
+
+    post.is_deleted = True
+    post.save()
+
+    return JsonResponse({"message": "Post deleted"})
+
+@login_required
+def stream(request):
+    """
+    Displays the authenticated author's stream with newest posts first.
+    The stream is the primary content consumption interface in a social network.
+    Authors expect to see the most recent content first so they can stay up-to-date.
+
+    This view aggregates posts visible to the logged-in author and sorts them newest-first using created_at descending order.
+
+    Key responsibilities:
+    - Prevent deleted posts from appearing (data integrity)
+    - Enforce visibility rules (security and privacy)
+    - Sort newest-first
+    - Render posts in browser-accessible format (not API)
+    """
+
+    # Logged-in user is guaranteed to exist because of @login_required; used to determine what content they are allowed to see
+    current_author = request.user.author
+
+    # filter(is_deleted=False): deleted posts must never appear in the stream unless explicitly requested by admins, to preserve expected social network behavior & prevent showing "ghost" posts
+    # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st
+    posts = Post.objects.filter(
+        is_deleted=False
+    ).filter(
+        visibility=Post.Visibility.PUBLIC
+    ).order_by('-created_at')
+
+    # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
+    md = MarkdownIt('commonmark', {'breaks': True, 'html': True})
+
+    for p in posts:
+        if p.type == Post.Type.COMMONMARK:
+            p.content = md.render(p.content)
+
+    # separate template because the stream is conceptually different from viewing posts of 1 author; it aggregates posts from multiple authors & represents a timeline
+    return render(request, 'streams/stream.html', {
+        'posts': posts,
+        'current_author': current_author
+    })
 
 class StreamView(APIView):
     """

@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Author, Post, Entry, Like
+from .models import Author, Post, Inbox, Entry, Like
 
 @admin.register(Entry)
 class EntryAdmin(admin.ModelAdmin):
@@ -10,4 +10,4 @@ class EntryAdmin(admin.ModelAdmin):
 
 admin.site.register(Author)
 admin.site.register(Post)
-admin.site.register(Like)
+admin.site.register(Like)admin.site.register(Inbox)

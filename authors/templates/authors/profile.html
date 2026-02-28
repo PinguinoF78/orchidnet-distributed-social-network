@@ -72,6 +72,7 @@
     <!-- Navigation: Link back to community list (top left)-->
      <div class="nav-back">
          <a href="{% url 'authors_list' %}">&larr; Back to Authors List</a>
+         <a href="{% url 'home' %}">&larr; Back to Stream</a>
      </div>
     
     <!-- Main profile content -->
@@ -104,34 +105,63 @@
         <p><strong>Unique ID:</strong> {{ author.id }}</p>
 
         <!-- This makes it easy for the author/anyone to copy-paste the exact link to share -->
-        <p><strong>Shareable Profile Link:</strong>
+        <!-- <p><strong>Shareable Profile Link:</strong>
             <a href="{{ author.url }}" target="_blank" rel="noopener noreferrer">{{ author.url }}</a>
+        </p> -->
+        
+        <!-- This makes it easy for the author/anyone to copy-paste the exact link to share -->
+        <p><strong>Shareable Profile Link:</strong>
+            <a href="{{ request.build_absolute_uri }}" target="_blank">
+                {{ request.build_absolute_uri }}
+            </a>
         </p>
 
     </div>
+    {% if is_user %}
+        <!-- Add edit profile button -->
+        <p style="margin-top: 30px;">
+            <a href="{% url 'edit_profile' id=author.id %}">
+                Edit Profile
+            </a>
+        </p>
 
-    <!-- Add edit profile button -->
-    <p style="margin-top: 30px;">
-        <a href="/authors/{{ author.id }}/edit/">
-            Edit Profile
-        </a>
-    </p>
+        <!-- Add manage profile button (browser-based) -->
+        <p>
+            <a href="{% url 'manage_profile' id=author.id %}">
+                Manage Profile
+            </a>
+        </p>
 
-    <!-- Add manage profile button (browser-based) -->
-    <p>
-        <a href="/authors/{{ author.id }}/manage/">
-            Manage Profile
-        </a>
-    </p>
+        <!-- Add create post button -->
+        <p>
+            <a href="{% url 'create_post' id=author.id %}">
+                Create Posts
+            </a>
+        </p>
+    {% else %}
+    <form method="post" action="{% url 'follow' author.id %}">
+        {% csrf_token %}
+        <button type="submit">Follow</button>
+    </form>
+    {% endif %}
 
-    <!-- Add create post button -->
-    <p>
-        <a href="/authors/{{ author.id }}/posts/">
-            Create Posts
-        </a>
-    </p>
-
-
+    <h2>Posts</h2>
+    {% if posts %}
+        <ul>
+            {% for post in posts %}
+                <li>
+                    <a href="{% url 'post_detail' id=author.id post_id=post.id %}">
+                        {{ post.title }}
+                    </a>
+                    <!--small "https://www.w3schools.com/tags/tag_small.asp", created_at|date autocomplete by co-pilot-->
+                    <small>- {{post.created_at|date:"M j, Y"}}</small>
+                    <span style="color: #888; font-size: 0.9em;">(Published on {{ post.created_at|date:"F j, Y" }})</span>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p><em>No posts available.</em></p>
+    {% endif %}
     
 </body>
 </html>
