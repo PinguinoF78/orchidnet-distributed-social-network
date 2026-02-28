@@ -188,12 +188,12 @@ def home(request):
         unlisted_posts = Post.objects.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED, author__followers=current_author).exclude(author_id=current_author.id)
 
         # also unlisted if they are a friend
-        unlisted_posts = Post.objects.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED, author__friends=current_author).exclude(author_id=current_author.id)
+        unlisted_posts_friends = Post.objects.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED, author__friends=current_author).exclude(author_id=current_author.id)
 
         # and friends posts if the the user requesting is a friend
         friends_posts = Post.objects.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS, author__friends=current_author).exclude(author_id=current_author.id)
 
-        posts = public_posts.union(unlisted_posts, friends_posts, current_author.inbox.posts.all().distinct()).order_by('-created_at')    # https://stackoverflow.com/questions/65916658/django-rest-assertionerror-cannot-combine-a-unique-query-with-a-non-unique-qu
+        posts = public_posts.union(unlisted_posts, unlisted_posts_friends, friends_posts, current_author.inbox.posts.all().distinct()).order_by('-created_at')    # https://stackoverflow.com/questions/65916658/django-rest-assertionerror-cannot-combine-a-unique-query-with-a-non-unique-qu
         # Prev version : posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
     else:
         # select public posts that aren't deleted and order them by descending created_at
