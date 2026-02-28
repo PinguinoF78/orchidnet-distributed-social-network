@@ -349,13 +349,30 @@ def edit_post(request, id, post_id):
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         content = request.POST.get('content', '').strip()
-        visibility = request.POST.get('visibility', post.visibility)
+        new_visibility = request.POST.get('visibility', post.visibility)
 
         if title and content:
+            old_visibility = post.visibility
             post.title = title
             post.content = content
-            post.visibility = visibility
+            post.visibility = new_visibility
             post.save()
+
+            # Remove from inboxes if visibility is restricted
+            if old_visibility != new_visibility:
+                # Remove from all inboxes first
+                for user in Author.objects.all():
+                    if post in user.inbox.posts.all():
+                        user.inbox.posts.remove(post)
+
+            # Add to inboxes based on new visibility
+            if new_visibility == Post.Visibility.UNLISTED:
+                for follower in author.followers.all() | author.friends.all():
+                    follower.inbox.posts.add(post)
+            elif new_visibility == Post.Visibility.FRIENDS:
+                for friend in author.friends.all():
+                    friend.inbox.posts.add(post)
+
             return redirect('post_list', id=author.id)
 
     return render(request, 'posts/edit_post.html', {'author': author, 'post': post, 'visibility_choices': Post.Visibility.choices})
@@ -376,6 +393,12 @@ def delete_post(request, id, post_id):
     if request.method == 'POST':
         post.is_deleted = True      # maintains the deleted entry in the database, but no longer shown on posts list
         post.save()
+
+        # Remove from all inboxes
+        for user in Author.objects.all():
+            if post in user.inbox.posts.all():
+                user.inbox.posts.remove(post)
+            
         return redirect('post_list', id=author.id)
 
     return render(request, 'posts/delete_post.html', {'author': author, 'post': post})
