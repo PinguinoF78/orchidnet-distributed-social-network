@@ -193,7 +193,7 @@ def home(request):
         # and friends posts if the the user requesting is a friend
         friends_posts = Post.objects.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS, author__friends=current_author).exclude(author_id=current_author.id)
 
-        posts = public_posts.union(unlisted_posts, friends_posts, current_author.inbox.posts.all().distinct()).order_by('-created_at')     # https://stackoverflow.com/questions/65916658/django-rest-assertionerror-cannot-combine-a-unique-query-with-a-non-unique-qu
+        posts = public_posts.union(unlisted_posts, friends_posts, current_author.inbox.posts.all().distinct()).order_by('-created_at')    # https://stackoverflow.com/questions/65916658/django-rest-assertionerror-cannot-combine-a-unique-query-with-a-non-unique-qu
         # Prev version : posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
     else:
         # select public posts that aren't deleted and order them by descending created_at
@@ -239,18 +239,8 @@ def follow(request, id):
         actor = request.user.author
         recipient = get_object_or_404(Author, id=id)
         recipient.inbox.incoming_follow_requests.add(actor)
-
-        recipient.followers.add(actor)      # will later be querying followers to affect visibility (unlisted and friends)
         # actor.following.add(recipient)
         # actor.save()
-
-        # check if they have both followed each other, then move to friends
-        if (actor in recipient.followers.all() and recipient in actor.followers.all()):
-            actor.following.remove(recipient)
-            actor.friends.add(recipient)
-            recipient.following.remove(actor)
-            recipient.friends.add(actor)
-
 
         recipient.save()
         return redirect('author_profile', id=recipient.id)
