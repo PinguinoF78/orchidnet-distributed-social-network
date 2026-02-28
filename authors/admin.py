@@ -10,4 +10,5 @@ class EntryAdmin(admin.ModelAdmin):
 
 admin.site.register(Author)
 admin.site.register(Post)
-admin.site.register(Like)admin.site.register(Inbox)
+admin.site.register(Like)
+admin.site.register(Inbox)
