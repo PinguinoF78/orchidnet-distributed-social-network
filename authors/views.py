@@ -182,19 +182,8 @@ def home(request):
         # filter(is_deleted=False): deleted posts must never appear in the stream unless explicitly requested by admins, to preserve expected social network behavior & prevent showing "ghost" posts
         # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st  
         current_author = request.user.author
-        public_posts = Post.objects.filter(is_deleted=False, visibility= (Post.Visibility.PUBLIC)).exclude(author_id=current_author.id)
         
-        # must also filter by unlisted posts if the the user requesting is a follower
-        unlisted_posts = Post.objects.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED, author__followers=current_author).exclude(author_id=current_author.id)
-
-        # also unlisted if they are a friend
-        unlisted_posts_friends = Post.objects.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED, author__friends=current_author).exclude(author_id=current_author.id)
-
-        # and friends posts if the the user requesting is a friend
-        friends_posts = Post.objects.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS, author__friends=current_author).exclude(author_id=current_author.id)
-
-        posts = public_posts.union(unlisted_posts, unlisted_posts_friends, friends_posts, current_author.inbox.posts.all().distinct()).order_by('-created_at')    # https://stackoverflow.com/questions/65916658/django-rest-assertionerror-cannot-combine-a-unique-query-with-a-non-unique-qu
-        # Prev version : posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
+        posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
     else:
         # select public posts that aren't deleted and order them by descending created_at
         posts = Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).order_by('-created_at')
@@ -220,13 +209,38 @@ def friend_requests(request):
     elif request.method == "POST":
         request_author = Author.objects.get(id=request.POST["id"])
 
-        # if the user declines, the other user declined on remains in the followers list
+
         if request.POST["action"] == "accept":
             if request_author in user_author.following.all():
                 user_author.following.remove(request_author)
                 user_author.friends.add(request_author)
-            else:
+
+                # Add friend's unlisted and friends posts to inbox if not already present
+                friend_posts = user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
+                posts = friend_posts.union(user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED))
+
+                for post in posts:
+                    if post not in request_author.inbox.posts.all():
+                        request_author.inbox.posts.add(post)
+
+                # Since the users are both friends now, existing posts must also be sent to user's inbox
+                friend_posts = request_author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
+                posts = friend_posts.union(request_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED))
+
+                for post in posts:
+                    if post not in user_author.inbox.posts.all():
+                        user_author.inbox.posts.add(post)
+
+            else:   # request author becomes a follower and can view unlisted posts
                 user_author.followers.add(request_author)
+
+                # Add their unlisted posts to request_author inbox if not already present
+                unlisted_posts = user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED)
+                
+                for post in unlisted_posts:
+                    if post not in request_author.inbox.posts.all():
+                        request_author.inbox.posts.add(post)
+
 
         user_author.inbox.incoming_follow_requests.remove(request_author)
         user_author.save()
