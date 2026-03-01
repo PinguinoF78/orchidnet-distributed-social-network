@@ -1,3 +1,6 @@
+# ────────────────────────────────────────────────────────────────
+# Imports
+# ────────────────────────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
 from .models import Author, Post, Inbox, Entry
 from .forms import AuthorForm
@@ -20,13 +23,14 @@ from django.views.decorators.http import require_http_methods       # to automat
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework.decorators import api_view
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from .serializers import AuthorSerializer, PostCreateSerializer
+from .serializers import AuthorSerializer, PostCreateSerializer, PostSerializer
 from rest_framework.response import Response
-
-
 from rest_framework.views import APIView
-from rest_framework.response import Response
+from rest_framework import status
 
+# ────────────────────────────────────────────────────────────────
+# HTML / Browser views  (non-API)
+# ────────────────────────────────────────────────────────────────
 def author_profile(request, id):
     """
     Displays a single author's public profile page.
@@ -444,9 +448,49 @@ def post_detail(request, id, post_id):
     
     raise Http404("Post not found.")
 
+@login_required
+def stream(request):
+    """
+    Displays the authenticated author's stream with newest posts first.
+    The stream is the primary content consumption interface in a social network.
+    Authors expect to see the most recent content first so they can stay up-to-date.
 
+    This view aggregates posts visible to the logged-in author and sorts them newest-first using created_at descending order.
 
+    Key responsibilities:
+    - Prevent deleted posts from appearing (data integrity)
+    - Enforce visibility rules (security and privacy)
+    - Sort newest-first
+    - Render posts in browser-accessible format (not API)
+    """
+
+    # Logged-in user is guaranteed to exist because of @login_required; used to determine what content they are allowed to see
+    current_author = request.user.author
+
+    # filter(is_deleted=False): deleted posts must never appear in the stream unless explicitly requested by admins, to preserve expected social network behavior & prevent showing "ghost" posts
+    # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st
+    posts = Post.objects.filter(
+        is_deleted=False
+    ).filter(
+        visibility=Post.Visibility.PUBLIC
+    ).order_by('-created_at')
+
+    # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
+    md = MarkdownIt('commonmark', {'breaks': True, 'html': True})
+
+    for p in posts:
+        if p.type == Post.Type.COMMONMARK:
+            p.content = md.render(p.content)
+
+    # separate template because the stream is conceptually different from viewing posts of 1 author; it aggregates posts from multiple authors & represents a timeline
+    return render(request, 'streams/stream.html', {
+        'posts': posts,
+        'current_author': current_author
+    })
+
+# ────────────────────────────────────────────────────────────────
 # API views
+# ────────────────────────────────────────────────────────────────
 @extend_schema(
     summary="Retrieve a single author's public profile",
     description="""**When to use**: When you need to look up an author's details (name, GitHub, profile image, host, permanent URL) using their unique UUID.  
@@ -511,7 +555,6 @@ def post_detail(request, id, post_id):
     ]
 )
 
-# @require_http_methods(["GET"])
 @api_view(["GET"])
 def api_author_profile(request, id):
     """
@@ -519,9 +562,7 @@ def api_author_profile(request, id):
     GET /authors/{id}/
     """
     author = get_object_or_404(Author, id=id)
-
     serializer = AuthorSerializer(author)
-
     return Response(serializer.data) # return DRF response
 
 @extend_schema(
@@ -592,63 +633,11 @@ def api_create_post(request, id):
     post = serializer.save(author=author)  # auto-saves with author
     return Response(PostCreateSerializer(post).data, status=201)
 
-# @require_http_methods(["POST"])
-# @api_view(["POST"])
-# # @login_required
-# def api_create_post(request, id):
-#     """
-#     Creates a new post for a given author via API.
-#     POST /authors/{id}/posts/
-
-#     To test this, using curl in terminal (after commenting out login required):
-#         curl -X POST http://127.0.0.1:8000/api/authors/{uuid}/posts/ 
-#         -F "title=..." 
-#         -F "content=..." 
-#         -F "visibility=PUBLIC" 
-#         -F "type=TEXT"
-
-#     Handles form/url-encoded content types for now
-#     TODO: add json handling (application/json Content Type), create tests
-#     """
-#     author = get_object_or_404(Author, id=id)
-
-#     # if request.user != author.user:
-#     #     return HttpResponseForbidden("You cannot create posts for another author.")
-
-#     # request.POST only handles form encoded data, not JSON
-#     title = request.POST.get('title', '').strip()
-#     content = request.POST.get('content', '').strip()
-#     visibility = request.POST.get('visibility', Post.Visibility.PUBLIC)
-#     type = request.POST.get('type', Post.Type.TEXT)
-
-#     if not title or not content:
-#         # return JsonResponse({"error": "Missing fields"}, status=400)
-#         return Response({"error": "Missing fields"}, status=400)
-
-
-#     post = Post.objects.create(
-#         author=author,
-#         title=title,
-#         content=content,
-#         visibility=visibility,
-#         type=type,
-#         img_content_type="text/plain"
-#     )
-
-#     # return JsonResponse({
-#     #     "message": "Post created",
-#     #     "id": str(post.id)
-#     # }, status=201)
-
-#     # Return serialized data instead of manual dict
-#     serializer = PostCreateSerializer(post)
-#     return Response(serializer.data, status=201)
-
 @extend_schema(
     summary="Update an existing post",
     description="""**When to use**: When the author wants to revise the title, content, or visibility of one of their existing posts (e.g., fix a typo, update formatting, or change who can see it).  
     **Why use it**: This is the standard, federated API way to edit content without deleting and recreating the post.  
-    **How to use**: Send a PUT request to `/api/authors/<author_uuid>/posts/<post_uuid>/` with the fields you want to update (partial updates are allowed — send only what changed).  
+    **How to use**: Send a PUT request to `/api/authors/<author_uuid>/posts/<post_uuid>/` with the fields you want to update (partial updates are allowed, send only what changed).  
     **Why not use UI**: This endpoint is for programmatic edits (e.g., from scripts, other nodes, or external tools); use the browser edit form for interactive editing.  
     **Note**: Only the post author can edit (ownership enforced). Visibility changes may affect inbox distribution.""",
     request=PostCreateSerializer,
@@ -694,7 +683,6 @@ def api_create_post(request, id):
     ]
 )
 
-# @require_http_methods(["PUT"])
 @api_view(["PUT"])
 @login_required
 def api_edit_post(request, id, post_id):
@@ -740,8 +728,6 @@ def api_edit_post(request, id, post_id):
     ]
 )
 
-
-# @require_http_methods(["DELETE"])
 @api_view(["DELETE"])
 # @login_required
 def api_delete_post(request, id, post_id):
@@ -756,15 +742,6 @@ def api_delete_post(request, id, post_id):
     """
     author = get_object_or_404(Author, id=id)
     post = get_object_or_404(Post, id=post_id, author=author)
-
-    # if request.user != author.user:
-    #     return HttpResponseForbidden("You cannot delete this post.")
-    
-    # if post.is_deleted:
-    #     return JsonResponse(
-    #         {"error": "Cannot update a deleted post"},
-    #         status=404
-    #     )
     
     if post.is_deleted:
         return Response(
@@ -775,48 +752,56 @@ def api_delete_post(request, id, post_id):
     post.is_deleted = True
     post.save()
 
-    # return JsonResponse({"message": "Post deleted"})
     return Response(status=204)
 
-@login_required
-def stream(request):
+# API: Get a single author’s stream
+@extend_schema(
+    summary="Get an author's stream (posts visible to them)",
+    description="""**User Story**: US 03.02 - Stream page sorted newest first (API version)  
+    **When to use**: When fetching the timeline/feed for a specific author via API (e.g., mobile app, external node).  
+    **How to use**: GET `/api/authors/<author_id>/stream/`.  
+    **Why use it**: Provides the same sorted stream logic as the browser UI but in JSON format.  
+    **Why not use UI**: For programmatic access or federation.  
+    **Note**: Currently returns public posts only (inbox/follow logic pending full follow implementation). No pagination yet.""",
+    responses={
+        200: OpenApiResponse(
+            description="List of visible posts",
+            examples=[
+                OpenApiExample(
+                    name="Example stream response",
+                    value=[
+                        {
+                            "id": "550e8400-e29b-41d4-a716-446655440000",
+                            "title": "Hello World",
+                            "content": "This is a public post",
+                            "type": "TEXT",
+                            "visibility": "PUBLIC",
+                            "created_at": "2026-02-28T12:00:00Z"
+                        }
+                    ]
+                )
+            ]
+        ),
+        404: OpenApiResponse(description="Author not found")
+    }
+)
+@api_view(['GET'])
+def api_author_stream(request, author_id):
     """
-    Displays the authenticated author's stream with newest posts first.
-    The stream is the primary content consumption interface in a social network.
-    Authors expect to see the most recent content first so they can stay up-to-date.
-
-    This view aggregates posts visible to the logged-in author and sorts them newest-first using created_at descending order.
-
-    Key responsibilities:
-    - Prevent deleted posts from appearing (data integrity)
-    - Enforce visibility rules (security and privacy)
-    - Sort newest-first
-    - Render posts in browser-accessible format (not API)
+    API endpoint to retrieve a specific author's visible stream (posts they can see).
+    Returns posts sorted newest-first (created_at descending).
+    Currently only includes public posts; inbox/follower-based posts to be added later.
     """
+    author = get_object_or_404(Author, id=author_id)
 
-    # Logged-in user is guaranteed to exist because of @login_required; used to determine what content they are allowed to see
-    current_author = request.user.author
-
-    # filter(is_deleted=False): deleted posts must never appear in the stream unless explicitly requested by admins, to preserve expected social network behavior & prevent showing "ghost" posts
-    # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st
+    # Same logic as the browser stream view, but JSON-only
     posts = Post.objects.filter(
-        is_deleted=False
-    ).filter(
+        is_deleted=False,
         visibility=Post.Visibility.PUBLIC
     ).order_by('-created_at')
 
-    # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
-    md = MarkdownIt('commonmark', {'breaks': True, 'html': True})
-
-    for p in posts:
-        if p.type == Post.Type.COMMONMARK:
-            p.content = md.render(p.content)
-
-    # separate template because the stream is conceptually different from viewing posts of 1 author; it aggregates posts from multiple authors & represents a timeline
-    return render(request, 'streams/stream.html', {
-        'posts': posts,
-        'current_author': current_author
-    })
+    serializer = PostSerializer(posts, many=True)
+    return Response(serializer.data)
 
 class StreamView(APIView):
     """
