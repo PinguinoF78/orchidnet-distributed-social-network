@@ -335,17 +335,15 @@ def post_list(request, id):
     description="""
     Returns the image content of an entry as binary data instead of base64.
     
-    **When to use:** Use this to display an image entry directly in an HTML img tag.
+    When to use: Use this to display an image entry directly in an HTML img tag.
     
-    **How to use:** Use the URL directly as the src of an img tag.
+    How to use: Use the URL directly as the src of an img tag.
     
-    **Why to use:** Allows markdown entries to embed images hosted on this node.
+    Why to use: Allows markdown entries to embed images hosted on this node.
     
-    **Why NOT to use:** Do not use this for non-image entries — returns 404.
+    Why NOT to use: Do not use this for non-image entries — returns 404.
     
-    **Pagination:** Not applicable.
-    
-    Satisfies: US 02.07
+    Pagination: Not applicable.
     """,
     responses={
         200: OpenApiResponse(description="Binary image data."),
@@ -585,17 +583,15 @@ from drf_spectacular.types import OpenApiTypes
     description="""
     Returns a list of all authors hosted on this node as JSON.
 
-    **When to use:** Use this to discover all authors on this node, for federation, or to build author directories.
+    When to use: Use this to discover all authors on this node, for federation, or to build author directories.
 
-    **How to use:** Send a GET request. No authentication required.
+    How to use: Send a GET request. No authentication required.
 
-    **Why to use:** Other nodes use this to discover authors for federation.
+    Why to use: Other nodes use this to discover authors for federation.
 
-    **Why NOT to use:** Do not use this to get a single author — use GET /api/authors/{id}/ instead.
+    Why NOT to use: Do not use this to get a single author — use GET /api/authors/{id}/ instead.
 
-    **Pagination:** Not currently paginated. All authors returned in a single response.
-
-    Satisfies: US 01.02
+    Pagination: Not currently paginated. All authors returned in a single response.
     """,
     responses={
         200: OpenApiResponse(
@@ -627,7 +623,6 @@ def api_authors_list(request):
     """
     GET /api/authors/
     Returns all authors on this node as JSON.
-    Satisfies: US 01.02
     """
     authors = Author.objects.all()
     data = {
@@ -651,23 +646,21 @@ def api_authors_list(request):
 @extend_schema(
     summary="Get or update a single author by ID",
     description="""
-    **GET:** Returns a single author's public profile as JSON.
+    GET: Returns a single author's public profile as JSON.
 
-    **When to use GET:** When you need to look up a specific author's identity info by UUID.
+    When to use GET: When you need to look up a specific author's identity info by UUID.
 
-    **How to use GET:** Send a GET request with the author's UUID in the URL. No authentication required.
+    How to use GET: Send a GET request with the author's UUID in the URL. No authentication required.
 
-    **PUT:** Updates the author's profile fields.
+    PUT: Updates the author's profile fields.
 
-    **When to use PUT:** When an author wants to update their displayName, github, or profileImage via the API.
+    When to use PUT: When an author wants to update their displayName, github, or profileImage via the API.
 
-    **How to use PUT:** Send a PUT request with a JSON body containing the fields to update. Must be authenticated as the author.
+    How to use PUT: Send a PUT request with a JSON body containing the fields to update. Must be authenticated as the author.
 
-    **Why NOT to use PUT:** Do not use PUT to change the author's UUID or host — these are permanent.
+    Why NOT to use PUT: Do not use PUT to change the author's UUID or host — these are permanent.
 
-    **Pagination:** Not applicable — returns a single object.
-
-    Satisfies: US 01.01, US 01.03, US 01.06
+    Pagination: Not applicable — returns a single object.
     """,
     request={
         'application/json': {
@@ -718,7 +711,6 @@ def api_author_profile(request, id):
     """
     GET /api/authors/{id}/ — get author
     PUT /api/authors/{id}/ — update author
-    Satisfies: US 01.01, US 01.03, US 01.06
     """
     author = get_object_or_404(Author, id=id)
 
@@ -762,27 +754,25 @@ def api_author_profile(request, id):
 @extend_schema(
     summary="List or create entries for an author",
     description="""
-    **GET:** Returns a list of entries for the given author.
+    GET: Returns a list of entries for the given author.
 
-    **When to use GET:** To retrieve all visible entries for a specific author.
+    When to use GET: To retrieve all visible entries for a specific author.
 
-    **How to use GET:** Send a GET request with the author UUID in the path.
+    How to use GET: Send a GET request with the author UUID in the path.
     - Unauthenticated: only PUBLIC entries.
     - Authenticated as the author: all non-deleted entries.
     - Authenticated as a follower: PUBLIC + UNLISTED entries.
     - Authenticated as a friend: all entries.
 
-    **POST:** Creates a new entry for the given author.
+    POST: Creates a new entry for the given author.
 
-    **When to use POST:** To programmatically create an entry for an author.
+    When to use POST: To programmatically create an entry for an author.
 
-    **How to use POST:** Send a POST with multipart/form-data containing title, content, visibility, and type.
+    How to use POST: Send a POST with multipart/form-data containing title, content, visibility, and type.
 
-    **Why NOT to use POST:** Do not use POST to edit or delete — use PUT or DELETE on /api/authors/{id}/entries/{entry_id}/.
+    Why NOT to use POST: Do not use POST to edit or delete — use PUT or DELETE on /api/authors/{id}/entries/{entry_id}/.
 
-    **Pagination:** Not currently paginated.
-
-    Satisfies: US 02.01, US 02.05, US 02.06, US 02.07, US 04.01, US 04.02, US 04.03
+    Pagination: Not currently paginated.
     """,
     responses={
         200: OpenApiResponse(
@@ -853,7 +843,6 @@ def api_entries(request, id):
     """
     GET  /api/authors/{id}/entries/ — list entries
     POST /api/authors/{id}/entries/ — create entry
-    Satisfies: US 02.01, US 02.05, US 02.06, US 02.07, US 04.01, US 04.02, US 04.03
     """
     author = get_object_or_404(Author, id=id)
 
@@ -919,24 +908,22 @@ def api_entries(request, id):
     A single endpoint handling GET, PUT, and DELETE for a specific entry.
     The HTTP method determines the action.
 
-    **GET:** Retrieves full details of a single entry.
+    GET: Retrieves full details of a single entry.
     - Visibility rules apply: FRIENDS entries only visible to friends, UNLISTED to anyone with the link.
 
-    **PUT:** Edits an existing entry.
+    PUT: Edits an existing entry.
     - Only the author can edit their own entry.
     - Send a JSON body with fields to update.
     - Can update title, content, and visibility.
 
-    **DELETE:** Soft-deletes an entry.
+    DELETE: Soft-deletes an entry.
     - Entry remains in database with is_deleted=True.
     - Removed from all inboxes and hidden from UI and API.
     - Cannot be undone via API. Node admins can still see deleted entries.
 
-    **Why NOT to use PUT to delete:** Use DELETE instead.
+    Why NOT to use PUT to delete: Use DELETE instead.
 
-    **Pagination:** Not applicable — single entry.
-
-    Satisfies: US 02.03, US 02.09, US 02.12, US 04.01, US 04.02, US 04.03, US 04.09, US 04.10, US 08.14
+    Pagination: Not applicable — single entry.
     """,
     responses={
         200: OpenApiResponse(
@@ -997,7 +984,6 @@ def api_entry_detail(request, id, post_id):
     GET    /api/authors/{id}/entries/{post_id}/ — get entry
     PUT    /api/authors/{id}/entries/{post_id}/ — edit entry
     DELETE /api/authors/{id}/entries/{post_id}/ — delete entry
-    Satisfies: US 02.03, US 02.09, US 02.12, US 04.09, US 04.10, US 08.14
     """
     author = get_object_or_404(Author, id=id)
     post = get_object_or_404(Post, id=post_id, author=author)
