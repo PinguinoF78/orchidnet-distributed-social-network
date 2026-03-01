@@ -48,6 +48,8 @@ urlpatterns = [
     path('', views.home, name='home'),
 
     # API Endpoints
+    path('api/authors/', views.api_authors_list, name='api_authors_list'),
+    
     # GET single author
     path('api/authors/<uuid:id>/', views.api_author_profile, name='api_author_profile'),
 
@@ -58,12 +60,8 @@ urlpatterns = [
     path('api/authors/<uuid:id>/posts/', views.api_create_post, name='api_create_post'),
     # path('api/authors/<uuid:id>/entries/', views.api_entries, name='api_entries'),
 
-    # PUT edit existing post
-    path('api/authors/<uuid:id>/posts/<uuid:post_id>/edit/', views.api_edit_post, name='api_edit_post'),
-    # path('api/authors/<uuid:id>/entries/<uuid:post_id>/', views.api_entry_detail, name='api_entry_detail'),
-
-    # DELETE post
-    path('api/authors/<uuid:id>/posts/<uuid:post_id>/delete/', views.api_delete_post, name='api_delete_post'),
+    # PUT + DELETE for RESTful practice
+    path('api/authors/<uuid:id>/entries/<uuid:post_id>/', views.api_entry_detail, name='api_entry_detail'),
 
     # Image
     # path('api/authors/<uuid:id>/entries/<uuid:post_id>/image', views.post_file, name='api_post_file'),
@@ -74,6 +72,9 @@ urlpatterns = [
     # GET stream of posts visible to this author
     path("api/authors/<uuid:author_id>/stream/", views.api_author_stream, name="api_author_stream"),
     path("api/authors/<uuid:author_id>/stream", views.api_author_stream, name="api_author_stream_noslash"),
+
+    # GET list of follow requests
+    path("api/authors/<uuid:author_id>/follow_requests/", views.api_follow_requests, name="api_follow_requests"),
 
     # swagger documentation
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),

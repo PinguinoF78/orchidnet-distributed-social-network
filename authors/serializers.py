@@ -1,7 +1,6 @@
 from rest_framework import serializers
 from .models import Author, Post, Entry
 
-
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
     id = serializers.SerializerMethodField()
@@ -56,8 +55,6 @@ class PostSerializer(serializers.ModelSerializer):
         """
         return obj.author.url
     
-
-
 class EntrySerializer(serializers.ModelSerializer):
     author = AuthorSerializer(read_only=True)
     type = serializers.CharField(default="entry", read_only=True)

@@ -4,16 +4,19 @@
     that other users and nodes can visit to verify identity and view author information.
     This page presents identity information tied to the author's UUID.
 -->
-<!DOCTYPE html>
-<html>
-<head>
+{% extends "base.html" %}
+
+{% block title %}
     <title>{{ author.displayName }} - Profile</title>
+{%endblock%}
+
+{% block css %}
     <style>
         body { 
             font-family: Arial, sans-serif; 
             max-width: 800px; 
             margin: 0 auto; 
-            padding: 20px; 
+            padding: 60px; 
             background-color: #f9f9f9;
         }
         h1 { 
@@ -37,23 +40,6 @@
             text-decoration: underline; 
         }
 
-        /* Navigation bar at the top */
-        .nav-back {
-            margin-bottom: 30px; /* Creates space between nav and content */
-            font-size: 1.1em;
-        }
-
-        .nav-back a {
-            padding: 8px 12px;
-            background-color: #eee;
-            border-radius: 6px;
-            transition: background-color 0.2s;
-        }
-        .nav-back a:hover {
-            background-color: #ddd;
-            text-decoration: none;
-        }
-
         .bio-block {
             margin: 10px 0 20px 0;
             padding: 10px 15px;
@@ -67,13 +53,26 @@
         }
 
     </style>
-</head>
-<body>
-    <!-- Navigation: Link back to community list (top left)-->
-     <div class="nav-back">
-         <a href="{% url 'authors_list' %}">&larr; Back to Authors List</a>
-         <a href="{% url 'home' %}">&larr; Back to Stream</a>
-     </div>
+{% endblock %}
+{% block scripts %}
+    <script>
+        'use strict';
+
+        const form = document.getElementById("follow-form");
+        const button = document.getElementById("follow-btn");
+
+        if (form) {
+
+            form.addEventListener('submit', () => {
+            button.disabled = true;
+            button.textContent = "Requested";
+        });
+
+        }
+    </script>
+{% endblock %}
+
+{% block page %}
     
     <!-- Main profile content -->
     <h1>{{ author.displayName }}</h1>
@@ -139,9 +138,9 @@
             </a>
         </p>
     {% else %}
-    <form method="post" action="{% url 'follow' author.id %}">
+    <form id="follow-form" method="post" action="{% url 'follow' author.id %}">
         {% csrf_token %}
-        <button type="submit">Follow</button>
+        <button id="follow-btn" type="submit">Follow</button>
     </form>
     {% endif %}
 
@@ -162,6 +161,4 @@
     {% else %}
         <p><em>No posts available.</em></p>
     {% endif %}
-    
-</body>
-</html>
+{% endblock %}
