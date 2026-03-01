@@ -3,7 +3,6 @@ from . import views
 from django.contrib.auth import views as auth_views
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, SpectacularRedocView
 
-
 urlpatterns = [
 
     # Authors list page URL pattern: this endpoint allows access to the list of all authors hosted on THIS node, demonstrating that the node can manage multiple authors.
@@ -65,10 +64,15 @@ urlpatterns = [
 
     # Streams
     path('stream/', views.stream, name='stream'),
-    
+
+    # GET stream of posts visible to this author
+    path("api/authors/<uuid:author_id>/stream/", views.api_author_stream, name="api_author_stream"),
+
+    # GET list of follow requests
+    path("api/authors/<uuid:author_id>/follow_requests/", views.api_follow_requests, name="api_follow_requests"),
+
     # swagger documentation
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/schema/swagger-ui/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
     path('api/schema/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
-
 ]
