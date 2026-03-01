@@ -13,16 +13,19 @@ from django.db.models import Q
 from django.urls import reverse
 
 import base64 # to handle images
+import urllib.parse
+import requests
 
 # for api views
 import json
 from django.views.decorators.http import require_http_methods       # to automatically reject (405 error) for unaccepted methods
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework.decorators import api_view
+from rest_framework.authentication import SessionAuthentication, BasicAuthentication
+from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
 from .serializers import AuthorSerializer, PostCreateSerializer
 from rest_framework.response import Response
-
 
 
 
@@ -816,3 +819,243 @@ def stream(request):
         'posts': posts,
         'current_author': current_author
     })
+
+@extend_schema(
+    summary="Get, edit, or delete a specific entry",
+    description="""
+    """
+    ,
+    responses={
+        200: OpenApiResponse(
+            description="Entry retrieved or updated successfully.",
+            examples=[
+                OpenApiExample(
+                    name="Single entry response",
+                    value={
+                        "type": "entry",
+                        "id": "a1b2c3d4-0000-0000-0000-000000000000",
+                        "title": "Hello World",
+                        "content": "This is my first entry.",
+                        "contentType": "text/plain",
+                        "visibility": "PUBLIC",
+                        "author": "28742cc5-2786-4c45-836d-b3d69f385d84",
+                        "created_at": "2026-02-28T12:00:00Z"
+                    }
+                ),
+                OpenApiExample(
+                    name="Entry deleted response",
+                    value={"message": "Entry deleted"}
+                ),
+                OpenApiExample(
+                    name="Entry updated response",
+                    value={
+                        "message": "Entry updated",
+                        "id": "a1b2c3d4-0000-0000-0000-000000000000"
+                    }
+                )
+            ]
+        ),
+        403: OpenApiResponse(description="You are not authorized to edit or delete this entry."),
+        404: OpenApiResponse(
+            description="Entry not found or already deleted.",
+            examples=[
+                OpenApiExample(
+                    name="Already deleted",
+                    value={"error": "Cannot update a deleted entry"}
+                )
+            ]
+        )
+    },
+    examples=[
+        OpenApiExample(
+            name="Edit entry body",
+            request_only=True,
+            value={
+                "title": "Updated Title",
+                "content": "Updated content.",
+                "visibility": "PUBLIC"
+            }
+        )
+    ]
+)
+@api_view(["GET", "PUT", "DELETE"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_following(request, id, fqid):
+    """
+    GET    /api/authors/{id}/following/{fqid} - get the authors that the selected author is following
+    PUT    /api/authors/{id}/following/{fqid} - add an author to following (directly, skip requests)
+    DELETE /api/authors/{id}/following/{fqid} - remove an author from following
+    """
+    author = get_object_or_404(Author, id=id)
+
+    if not request.user.is_authenticated:
+            return JsonResponse({"error": "Forbidden"}, status=403)
+
+    if request.method == "GET":
+        following = get_object_or_404(Author, url=urllib.parse.unquote_plus(fqid))
+        
+    elif request.method == "PUT":
+        url = urllib.parse.unquote_plus(fqid)
+        response = requests.get(url)
+        if response.status_code==200:
+            data = response.json()
+            id = data["id"]
+            if 
+            serializer = AuthorSerializer(response.json())
+            if not serializer.is_valid():
+                return Response({"error": "Could not obtain the author to add to following (fqid author)"}, status=400) 
+        serializer.save()
+        serializer.
+        following = Author.objects.get_or_create(Author, )
+
+    elif request.method == "DELETE":
+        following = get_object_or_404(Author, url=urllib.parse.unquote_plus(fqid))
+
+
+@api_view(["GET", "PUT", "DELETE"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_followers(request, id):
+    """
+    GET    /api/authors/{id}/followers/{fqid} - get the authors that the selected author is followers
+    PUT    /api/authors/{id}/followers/{fqid} - add an author to followers
+    DELETE /api/authors/{id}/followers/{fqid} - remove an author from followers
+    """
+    author = get_object_or_404(Author, id=id)
+
+
+@extend_schema(
+    summary="Post a follow request or entry to inbox",
+    description="""**When to use**: When a node wants to inform about a post or friend request.  
+    **Why use it**: This is the standard, federated way to create posts.  
+    **How to use**: POST to `/api/authors/<uuid>/inbox/` with form data following examples.""",
+    responses={
+        200: OpenApiResponse(
+            description="Follow request or entry saved successfully",
+            examples=[
+                OpenApiExample(
+                    name="Follow request response",
+                    value={"message": "Friend request added"}
+                ),
+                OpenApiExample(
+                    name="Entry response",
+                    value={"message": "Post added"}
+                )
+            ]
+        ),
+        400: OpenApiResponse(
+            description="The object author does not match the inbox author",
+            examples=[
+                OpenApiExample(
+                    name="Mismatching object author",
+                    value={"error": "Wrong inbox or object"}
+                ),
+                OpenApiExample(
+                    name="Invalid JSON",
+                    value={"error": "Invalid JSON"}
+                ),
+            ]
+        ),
+        401: OpenApiResponse(description="Not authenticated"),
+        404: OpenApiResponse(description="Inbox's author not found")
+    },
+    examples=[
+        OpenApiExample(
+            name="Follow request body",
+            request_only=True,
+            value = {
+                "type": "follow",      
+                "actor":{
+                    "type":"author",
+                    "id":"http://darkorchid/api/authors/<id>",
+                    "host":"http://darkorchid/api/",
+                    "displayName":"Amy",
+                    "url": "http://darkorchid/authors/<id>",
+                    "github": "http://github.com/amy",
+                    "profileImage": "http://darkorchid/api/authors/<id>/entries/<post_id>/image",
+                },
+                "object":{
+                    "type":"author",
+                    "id":"http://darkorchid/api/authors/<id>",
+                    "host":"http://darkorchid/api/",
+                    "displayName":"Jane",
+                    "url":"http://darkorchid/authors/<id>",
+                    "github": "http://github.com/jane",
+                    "profileImage": "http://darkorchid/api/authors/<id>/entries/<post_id>/image"
+                }
+            }                
+        ),
+        OpenApiExample(
+            name="Entry body",
+            request_only=True,
+            value={
+                {
+                    "type":"entry",
+                    "title":"An entry title about things",
+                    "id":"http://darkorchid/api/authors/<id>/entries/<post_id>",
+                    "url": "http://darkorchid/authors/<id>/entries/<post_id>",
+                    "contentType":"text/plain",
+                    "content":"Lorem ipsum",
+                    "author":{
+                        "type":"author",
+                        "id":"http://darkorchid/api/authors/<id>",
+                        "host":"http://darkorchid/api/",
+                        "displayName":"Amy",
+                        "url":"http://darkorchid/authors/<id>",
+                        "github": "http://github.com/amy",
+                        "profileImage": "http://darkorchid/<id>/authors/222/entries/<post_id>/image"
+                    },
+                    "published":"2025-03-09T13:07:04+00:00",
+                    "visibility":"PUBLIC"
+                }
+            }
+        )
+    ]
+)
+@api_view(["POST"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_inbox(request, id):
+    """
+    GET    /api/authors/{id}/inbox - send a post or a follow request
+    
+    """
+    author = get_object_or_404(Author, id=id)
+    
+    try:
+        body = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+    
+    type = body.get("type")
+    actor_json = body.get("actor")
+    object_json = body.get("object")
+
+    if type == "follow":
+        if author.id!=object_json.get(id):
+            return JsonResponse({"error": "Wrong inbox or object"}, status=400)
+        author.inbox.incoming_follow_requests.add(Author.objects.get_or_create(actor_json.get("id")))
+        author.save()
+        return JsonResponse({"message": "Friend request added"})
+
+    if type == "entry":
+        post = Post.objects.get_or_create(id=object_json.get("id"))
+        serializer = PostCreateSerializer(post, data=object_json)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400) 
+        serializer.save()
+        try:
+            actor = Author.following.get(id=actor_json.get("id"))
+            post = Post.objects.get(id=object_json.get("id"))
+            author.inbox.posts.add(post)
+            author.save()
+        except:
+            pass
+
+        return JsonResponse({"message": "Post saved"})
+    
+    
+
+
+
