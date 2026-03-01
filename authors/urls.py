@@ -74,6 +74,9 @@ urlpatterns = [
     # GET stream of posts visible to this author
     path("api/authors/<uuid:author_id>/stream/", views.api_author_stream, name="api_author_stream"),
 
+    # GET list of follow requests
+    path("api/authors/<uuid:author_id>/follow_requests/", views.api_follow_requests, name="api_follow_requests"),
+
     # swagger documentation
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/schema/swagger-ui/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),

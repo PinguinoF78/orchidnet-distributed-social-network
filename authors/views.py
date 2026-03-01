@@ -21,12 +21,14 @@ import base64 # to handle images
 import json
 from django.views.decorators.http import require_http_methods       # to automatically reject (405 error) for unaccepted methods
 from django.views.decorators.csrf import csrf_exempt
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
 from .serializers import AuthorSerializer, PostCreateSerializer, PostSerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
+from rest_framework.authentication import SessionAuthentication, BasicAuthentication
+from rest_framework.permissions import IsAuthenticated
 
 # ────────────────────────────────────────────────────────────────
 # HTML / Browser views  (non-API)
@@ -829,3 +831,100 @@ class EntryDeleteView(APIView):
             return Response(status=status.HTTP_204_NO_CONTENT)
         except Entry.DoesNotExist:
             return Response(status=status.HTTP_404_NOT_FOUND)
+        
+        
+
+@extend_schema(
+    summary="List incoming follow requests",
+    description=""" 
+    **When to use:**  Use this endpoint when you want to see which authors are requesting to follow the authenticated author.  
+    **Why use it:**  This allows the user to approve or deny follow requests and manage friend relationships.  
+    **How to use it:**  Send a GET request to `/api/authors/{author_id}/follow_requests`. Only the authenticated author can access this endpoint.  
+    
+    **Response:**  Returns a JSON object with a `type` of `"follow_requests"` and an `items` list containing follow request objects.Each follow request object includes the `actor` (the author who wants to follow) and `object` (the authenticated author).  
+    """,
+    responses={
+        200: OpenApiResponse(
+            description="List of follow requests retrieved successfully",
+            examples=[
+                OpenApiExample(
+                    name="Single follow request",
+                    value={
+                        "type": "follow_requests",
+                        "items": [
+                            {
+                                "type": "follow",
+                                "summary": "Greg Johnson wants to follow Lara Croft",
+                                "actor": {
+                                    "type": "author",
+                                    "id": "http://socialdistribution/api/authors/111",
+                                    "host": "http://socialdistribution/api/",
+                                    "displayName": "Greg Johnson",
+                                    "github": "http://github.com/gjohnson",
+                                    "profileImage": "https://i.imgur.com/k7XVwpB.jpeg",
+                                    "web": "http://socialdistribution/authors/greg"
+                                },
+                                "object": {
+                                    "type": "author",
+                                    "id": "http://nodeb/api/authors/222",
+                                    "host": "http://nodeb/api/",
+                                    "displayName": "Lara Croft",
+                                    "github": "http://github.com/laracroft",
+                                    "profileImage": "http://nodeb/api/authors/222/entries/217/image",
+                                    "web": "http://nodeb/authors/222"
+                                }
+                            }
+                        ]
+                    }
+                )
+            ]
+        ),
+        403: OpenApiResponse(
+            description="Forbidden. Only the logged in author may view their incoming follow requests.",
+            examples=[
+                OpenApiExample(
+                    name="Forbidden error",
+                    value={"error": "Forbidden"}
+                )
+            ]
+        ),
+        404: OpenApiResponse(
+            description="Author not found.",
+            examples=[
+                OpenApiExample(
+                    name="Author not found",
+                    value={"error": "Not found."}
+                )
+            ]
+        )
+    }
+)
+# API views follow request
+@api_view(['GET'])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_follow_requests(request, author_id):
+    """
+    GET /api/authors/{author_id}/follow_requests
+    Retrieves all authors who have requested to follow this author.
+    """
+    author = get_object_or_404(Author, id=author_id)
+
+    # Only the author themselves can view their incoming requests
+    if request.user != author.user:
+        return Response({"error": "Forbidden"}, status=403)
+
+    # Get or create the inbox for the author
+    inbox, _ = Inbox.objects.get_or_create(author=author)
+
+    # Loop directly over incoming_follow_requests to match API specs
+    follow_requests = []
+    for actor in inbox.incoming_follow_requests.all():
+        follow_requests.append({
+            "type": "follow",
+            "summary": f"{actor.displayName} wants to follow {author.displayName}",
+            "actor": AuthorSerializer(actor).data,
+            "object": AuthorSerializer(author).data
+        })
+
+    return Response({"type": "follow_requests", "items": follow_requests})
