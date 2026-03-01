@@ -13,9 +13,9 @@ class Author(models.Model):
     description = models.TextField(blank=True) # Field for additional identity info (for personalization)
     github = models.URLField(blank=True)
     profileImage = models.URLField(blank=True)
-    host = models.URLField() # our node (e.g., http://127.0.0.1:8000/)
-    url = models.URLField(unique=True, blank=True) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>)
-    api_url = models.URLField(unique=True, blank=True)
+    host = models.URLField() # our node (e.g., http://127.0.0.1:8000/api/)
+    url = models.URLField(unique=True, blank=True) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>/)
+    api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>/)
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True)
     
     followers = models.ManyToManyField("self", symmetrical=False, related_name='following', blank=True)
@@ -87,8 +87,8 @@ class Post(models.Model):
     )
     content_type = models.CharField(max_length=18, null=True)
     type = models.CharField(choices = Type.choices, default = Type.TEXT)
-    url = models.URLField(unique=True, blank=True)
-    api_url = models.URLField(unique=True, blank=True)
+    url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/authors/<uuid>/entries/<post_id>/)
+    api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>/entries/<post_id>/)
 
     def save(self, *args, **kwargs):
         """
@@ -104,10 +104,10 @@ class Post(models.Model):
         Overall, this method ensures that each post has a unique & accessible URL.
         """
         if not self.url:
-            self.url = f"{self.author.url}posts/{self.id}/"
+            self.url = f"{self.author.url}entries/{self.id}/"
         
         if not self.api_url:
-            self.api_url = f"{self.author.api_url}posts/{self.id}/"
+            self.api_url = f"{self.author.api_url}entries/{self.id}/"
 
         super().save(*args, **kwargs)
 
