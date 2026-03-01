@@ -14,17 +14,19 @@ from django.urls import reverse
 
 import base64 # to handle images
 
- # for api views
+# for api views
 import json
 from django.views.decorators.http import require_http_methods       # to automatically reject (405 error) for unaccepted methods
 from django.views.decorators.csrf import csrf_exempt
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from .serializers import AuthorSerializer, PostCreateSerializer, PostSerializer
+from .serializers import AuthorSerializer, PostCreateSerializer, PostSerializer, EntrySerializer
 from rest_framework.response import Response
-
 from rest_framework.views import APIView
-from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.authentication import SessionAuthentication, BasicAuthentication
+from rest_framework.permissions import IsAuthenticated
+
 
 def author_profile(request, id):
     """
@@ -176,7 +178,7 @@ def signup(request):
 
 def home(request):
     """
-    Displays the stream with newest posts first.
+    Displays the with newest posts first.
     Posts are populated based on visibility to user. Allows unauthenticated users to view public posts.
     The stream is the primary content consumption interface in a social network.
     Authors expect to see the most recent content first so they can stay up-to-date.
@@ -470,8 +472,47 @@ def post_detail(request, id, post_id):
     
     raise Http404("Post not found.")
 
+@login_required
+def stream(request):
+    """
+    Displays the authenticated author's stream with newest posts first.
+    The stream is the primary content consumption interface in a social network.
+    Authors expect to see the most recent content first so they can stay up-to-date.
 
+    This view aggregates posts visible to the logged-in author and sorts them newest-first using created_at descending order.
 
+    Key responsibilities:
+    - Prevent deleted posts from appearing (data integrity)
+    - Enforce visibility rules (security and privacy)
+    - Sort newest-first
+    - Render posts in browser-accessible format (not API)
+    """
+
+    # Logged-in user is guaranteed to exist because of @login_required; used to determine what content they are allowed to see
+    current_author = request.user.author
+
+    # filter(is_deleted=False): deleted posts must never appear in the stream unless explicitly requested by admins, to preserve expected social network behavior & prevent showing "ghost" posts
+    # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st
+    posts = Post.objects.filter(
+        is_deleted=False
+    ).filter(
+        visibility=Post.Visibility.PUBLIC
+    ).order_by('-created_at')
+
+    # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
+    md = MarkdownIt('commonmark', {'breaks': True, 'html': True})
+
+    for p in posts:
+        if p.type == Post.Type.COMMONMARK:
+            p.content = md.render(p.content)
+
+    # separate template because the stream is conceptually different from viewing posts of 1 author; it aggregates posts from multiple authors & represents a timeline
+    return render(request, 'streams/stream.html', {
+        'posts': posts,
+        'current_author': current_author
+    })
+
+# ────────────────────────────────────────────────────────────────
 # API views
 
 @extend_schema(
@@ -550,136 +591,22 @@ def api_authors_list(request):
     return JsonResponse({"type": "authors", "authors": serializer.data})
 
 
-# @api_view(["POST"])
-# # @login_required
-# def api_create_post(request, id):
-#     """
-#     Creates a new post for a given author via API.
-#     POST /authors/{id}/posts/
-
-#     To test this, using curl in terminal (after commenting out login required):
-#         curl -X POST http://127.0.0.1:8000/api/authors/{uuid}/posts/ 
-#         -F "title=..." 
-#         -F "content=..." 
-#         -F "visibility=PUBLIC" 
-#         -F "type=TEXT"
-
-#     Handles form/url-encoded content types for now
-#     TODO: add json handling (application/json Content Type), create tests
-#     """
-#     author = get_object_or_404(Author, id=id)
-
-#     # if request.user != author.user:
-#     #     return HttpResponseForbidden("You cannot create posts for another author.")
-
-#     # request.POST only handles form encoded data, not JSON
-#     title = request.POST.get('title', '').strip()
-#     content = request.POST.get('content', '').strip()
-#     visibility = request.POST.get('visibility', Post.Visibility.PUBLIC)
-#     type = request.POST.get('type', Post.Type.TEXT)
-
-#     if not title or not content:
-#         return JsonResponse({"error": "Missing fields"}, status=400)
-
-#     post = Post.objects.create(
-#         author=author,
-#         title=title,
-#         content=content,
-#         visibility=visibility,
-#         type=type,
-#         img_content_type="text/plain"
-#     )
-
-#     return JsonResponse({
-#         "message": "Post created",
-#         "id": str(post.id)
-#     }, status=201)
-
-
-# @api_view(["PUT"])
-# @login_required
-# def api_edit_post(request, id, post_id):
-#     """
-#     Edits an existing post for a given author via API.
-#     PUT /authors/{id}/posts/{post_id}/
-#     """
-
-
-# @csrf_exempt    # https://stackoverflow.com/questions/51710145/what-is-csrf-exempt-in-django
-# @api_view(["DELETE"])
-# # @login_required
-# def api_delete_post(request, id, post_id):
-#     """
-#     Deletes an existing post for a given author via API
-#     DELETE /authors/{id}/posts/{post_id}/
-
-#     curl -X DELETE http://127.0.0.1:8000/authors/{uuid}/posts/{post_id}/
-#     -b session_id=...
-
-#     TODO: create tests
-#     """
-#     author = get_object_or_404(Author, id=id)
-#     post = get_object_or_404(Post, id=post_id, author=author)
-
-#     # if request.user != author.user:
-#     #     return HttpResponseForbidden("You cannot delete this post.")
-    
-#     if post.is_deleted:
-#         return JsonResponse(
-#             {"error": "Cannot update a deleted post"},
-#             status=404
-#         )
-
-#     post.is_deleted = True
-#     post.save()
-
-#     return JsonResponse({"message": "Post deleted"})
-
 
 @extend_schema(
-    summary="Get or update a single author by ID",
-    description="""
-    GET: Returns a single author's public profile as JSON.
+    methods=["GET"],
+    summary="Get a single author by ID",
+    description="""GET: Returns a single author's public profile as JSON.
 
     When to use GET: When you need to look up a specific author's identity info by UUID.
 
     How to use GET: Send a GET request with the author's UUID in the URL. No authentication required.
 
-    PUT: Updates the author's profile fields.
-
-    When to use PUT: When an author wants to update their displayName, github, or profileImage via the API.
-
-    How to use PUT: Send a PUT request with a JSON body containing the fields to update. Must be authenticated as the author.
-
-    Why NOT to use PUT: Do not use PUT to change the author's UUID or host — these are permanent.
-
     Pagination: Not applicable — returns a single object.
     """,
-    request={
-        'application/json': {
-            'type': 'object',
-            'properties': {
-                'displayName': {
-                    'type': 'string',
-                    'example': 'Jane Doe',
-                    'description': 'The display name of the author. Can be updated.'
-                },
-                'github': {
-                    'type': 'string',
-                    'example': 'http://github.com/janedoe',
-                    'description': 'GitHub profile URL of the author. Can be updated.'
-                },
-                'profileImage': {
-                    'type': 'string',
-                    'example': 'https://i.imgur.com/k7XVwpB.jpeg',
-                    'description': 'URL of the author profile image. Can be updated.'
-                },
-            }
-        }
-    },
     responses={
         200: OpenApiResponse(
-            description="Author found and returned, or updated successfully.",
+            response=AuthorSerializer,
+            description="Author found and returned.",
             examples=[
                 OpenApiExample(
                     name="Author response",
@@ -695,11 +622,67 @@ def api_authors_list(request):
                 )
             ]
         ),
+        404: OpenApiResponse(description="Author not found.")
+    }
+)
+@extend_schema(
+    methods=["PUT"],
+    summary="Update a single author by ID",
+    description="""PUT: Updates the author's profile fields.
+
+    When to use PUT: When an author wants to update their displayName, github, or profileImage via the API.
+
+    How to use PUT: Send a PUT request with a JSON body containing the fields to update. Must be authenticated as the author.
+
+    Why NOT to use PUT: Do not use PUT to change the author's UUID or host — these are permanent.
+
+    Pagination: Not applicable — returns a single object.
+    """,
+    request={
+        'application/json': {
+            'type': 'object',
+            'properties': {
+                'displayName': {
+                    'type': 'string',
+                    'example': 'Mysterio',
+                    'description': 'The display name of the author. Can be updated.'
+                },
+                'github': {
+                    'type': 'string',
+                    'example': 'http://github.com/mysterio',
+                    'description': 'GitHub profile URL of the author. Can be updated.'
+                },
+                'profileImage': {
+                    'type': 'string',
+                    'example': 'https://i.imgur.com/k7XVwpB.jpeg',
+                    'description': 'URL of the author profile image. Can be updated.'
+                },
+            }
+        }
+    },
+    responses={
+        200: OpenApiResponse(
+            response=AuthorSerializer,
+            description="Author updated successfully.",
+            examples=[
+                OpenApiExample(
+                    name="Updated author response",
+                    value={
+                        "type": "author",
+                        "id": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee",
+                        "host": "http://127.0.0.1:8000/api/",
+                        "displayName": "Jane Doe",
+                        "github": "http://github.com/janedoe",
+                        "profileImage": "https://i.imgur.com/k7XVwpB.jpeg",
+                        "web": "http://127.0.0.1:8000/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee"
+                    }
+                )
+            ]
+        ),
         403: OpenApiResponse(description="You are not authorized to update this author."),
         404: OpenApiResponse(description="Author not found.")
     }
 )
-@api_view(["GET", "PUT"])
 def api_author_profile(request, id):
     """
     GET /api/authors/{id}/ — get author
@@ -726,7 +709,6 @@ def api_author_profile(request, id):
         author.profileImage = body.get('profileImage', author.profileImage)
         author.save()
 
-        # using AuthorSerializer instead of manual dict
         serializer = AuthorSerializer(author)
         return JsonResponse(serializer.data)
 
@@ -764,12 +746,13 @@ def api_author_profile(request, id):
                         "type": "entries",
                         "entries": [
                             {
-                                "id": "a1b2c3d4-0000-0000-0000-000000000000",
+                                "type": "entry",
+                                "id": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/a1b2c3d4-0000-0000-0000-000000000000",
                                 "title": "Hello World",
-                                "content": "This is my first entry.",
-                                "type": "TEXT",
+                                "content": "This is my first entry to the world :D.",
+                                "contentType": "text/plain",
                                 "visibility": "PUBLIC",
-                                "author": "http://127.0.0.1:8000/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee",
+                                "author": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee",
                                 "created_at": "2026-02-28T12:00:00Z"
                             }
                         ]
@@ -923,31 +906,17 @@ def api_entries(request, id):
 
 
 @extend_schema(
-    summary="Get, edit, or delete a specific entry",
-    description="""
-    A single endpoint handling GET, PUT, and DELETE for a specific entry.
-    The HTTP method determines the action.
-
-    GET: Retrieves full details of a single entry.
-    - Visibility rules apply: FRIENDS entries only visible to friends, UNLISTED to anyone with the link.
-
-    PUT: Edits an existing entry.
-    - Only the author can edit their own entry.
-    - Send a JSON body with fields to update.
-    - Can update title, content, and visibility.
-
-    DELETE: Soft-deletes an entry.
-    - Entry remains in database with is_deleted=True.
-    - Removed from all inboxes and hidden from UI and API.
-    - Cannot be undone via API. Node admins can still see deleted entries.
-
-    Why NOT to use PUT to delete: Use DELETE instead.
+    methods=["GET"],
+    summary="Get a specific entry",
+    description="""Retrieves full details of a single entry.
+    Visibility rules apply: FRIENDS entries only visible to friends, UNLISTED to anyone with the link.
 
     Pagination: Not applicable — single entry.
     """,
     responses={
         200: OpenApiResponse(
-            description="Entry retrieved or updated successfully.",
+            response=PostSerializer,
+            description="Entry retrieved successfully.",
             examples=[
                 OpenApiExample(
                     name="Single entry response",
@@ -956,16 +925,42 @@ def api_entries(request, id):
                         "id": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/a1b2c3d4-0000-0000-0000-000000000000",
                         "title": "Hello World",
                         "content": "This is my first entry to the world :D",
-                        "contentType": "text",
+                        "contentType": "text/plain",
                         "visibility": "PUBLIC",
                         "author": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee",
                         "created_at": "2026-02-28T12:00:00Z"
                     }
-                ),
-                OpenApiExample(
-                    name="Entry deleted response",
-                    value={"message": "Entry deleted"}
-                ),
+                )
+            ]
+        ),
+        403: OpenApiResponse(description="You are not authorized to view this entry."),
+        404: OpenApiResponse(description="Entry not found or already deleted.")
+    }
+)
+@extend_schema(
+    methods=["PUT"],
+    summary="Edit a specific entry",
+    description="""Edits an existing entry. Only the author can edit their own entry.
+    Send a JSON body with fields to update. Can update title, content, and visibility.
+
+    Why NOT to use PUT to delete: Use DELETE instead.
+
+    Pagination: Not applicable — single entry.
+    """,
+    request={
+        'application/json': {
+            'type': 'object',
+            'properties': {
+                'title': {'type': 'string', 'example': 'Updated Title'},
+                'content': {'type': 'string', 'example': 'Updated content.'},
+                'visibility': {'type': 'string', 'example': 'PUBLIC'},
+            }
+        }
+    },
+    responses={
+        200: OpenApiResponse(
+            description="Entry updated successfully.",
+            examples=[
                 OpenApiExample(
                     name="Entry updated response",
                     value={
@@ -975,16 +970,8 @@ def api_entries(request, id):
                 )
             ]
         ),
-        403: OpenApiResponse(description="You are not authorized to edit or delete this entry."),
-        404: OpenApiResponse(
-            description="Entry not found or already deleted.",
-            examples=[
-                OpenApiExample(
-                    name="Already deleted",
-                    value={"error": "Cannot update a deleted entry"}
-                )
-            ]
-        )
+        403: OpenApiResponse(description="You are not authorized to edit this entry."),
+        404: OpenApiResponse(description="Entry not found or already deleted.")
     },
     examples=[
         OpenApiExample(
@@ -997,6 +984,30 @@ def api_entries(request, id):
             }
         )
     ]
+)
+@extend_schema(
+    methods=["DELETE"],
+    summary="Delete a specific entry",
+    description="""Soft-deletes an entry.
+    Entry remains in database with is_deleted=True.
+    Removed from all inboxes and hidden from UI and API.
+    Cannot be undone via API. Node admins can still see deleted entries.
+
+    Pagination: Not applicable — single entry.
+    """,
+    responses={
+        200: OpenApiResponse(
+            description="Entry deleted successfully.",
+            examples=[
+                OpenApiExample(
+                    name="Entry deleted response",
+                    value={"message": "Entry deleted"}
+                )
+            ]
+        ),
+        403: OpenApiResponse(description="You are not authorized to delete this entry."),
+        404: OpenApiResponse(description="Entry not found or already deleted.")
+    }
 )
 @api_view(["GET", "PUT", "DELETE"])
 def api_entry_detail(request, id, post_id):
@@ -1063,20 +1074,13 @@ def api_entry_detail(request, id, post_id):
         return JsonResponse({"message": "Entry deleted"})
 
 @login_required
-def stream(request):
+def api_author_stream(request, author_id):
     """
-    Displays the authenticated author's stream with newest posts first.
-    The stream is the primary content consumption interface in a social network.
-    Authors expect to see the most recent content first so they can stay up-to-date.
-
-    This view aggregates posts visible to the logged-in author and sorts them newest-first using created_at descending order.
-
-    Key responsibilities:
-    - Prevent deleted posts from appearing (data integrity)
-    - Enforce visibility rules (security and privacy)
-    - Sort newest-first
-    - Render posts in browser-accessible format (not API)
+    API endpoint to retrieve a specific author's visible stream (posts they can see).
+    Returns posts sorted newest-first (created_at descending).
+    Currently only includes public posts; inbox/follower-based posts to be added later.
     """
+    author = get_object_or_404(Author, id=author_id)
 
     # Logged-in user is guaranteed to exist because of @login_required; used to determine what content they are allowed to see
     current_author = request.user.author
@@ -1088,18 +1092,88 @@ def stream(request):
               .filter(visibility=Post.Visibility.PUBLIC)
               .exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
 
-    # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
-    md = MarkdownIt('commonmark', {'breaks': True, 'html': True})
+    serializer = PostSerializer(posts, many=True)
+    return Response(serializer.data)
 
-    for p in posts:
-        if p.type == Post.Type.COMMONMARK:
-            p.content = md.render(p.content)
 
-    # separate template because the stream is conceptually different from viewing posts of 1 author; it aggregates posts from multiple authors & represents a timeline
-    return render(request, 'streams/stream.html', {
-        'posts': posts,
-        'current_author': current_author
-    })
+@extend_schema(
+    summary="List incoming follow requests",
+    description=""" 
+    **When to use:**  Use this endpoint when you want to see which authors are requesting to follow the authenticated author.  
+    **Why use it:**  This allows the user to approve or deny follow requests and manage friend relationships.  
+    **How to use it:**  Send a GET request to `/api/authors/{author_id}/follow_requests`. Only the authenticated author can access this endpoint.  
+    
+    **Response:**  Returns a JSON object with a `type` of `"follow_requests"` and an `items` list containing follow request objects. Each follow request object includes the `actor` (the author who wants to follow) and `object` (the authenticated author).  
+    """,
+    responses={
+        200: OpenApiResponse(
+            description="List of follow requests retrieved successfully.",
+            examples=[
+                OpenApiExample(
+                    name="Follow requests response",
+                    value={
+                        "type": "follow_requests",
+                        "items": [
+                            {
+                                "type": "follow",
+                                "summary": "Greg Johnson wants to follow Lara Croft",
+                                "actor": {
+                                    "type": "author",
+                                    "id": "http://socialdistribution/api/authors/111",
+                                    "host": "http://socialdistribution/api/",
+                                    "displayName": "Greg Johnson",
+                                    "github": "http://github.com/gjohnson",
+                                    "profileImage": "https://i.imgur.com/k7XVwpB.jpeg",
+                                    "web": "http://socialdistribution/authors/greg"
+                                },
+                                "object": {
+                                    "type": "author",
+                                    "id": "http://nodeb/api/authors/222",
+                                    "host": "http://nodeb/api/",
+                                    "displayName": "Lara Croft",
+                                    "github": "http://github.com/laracroft",
+                                    "profileImage": "http://nodeb/api/authors/222/entries/217/image",
+                                    "web": "http://nodeb/authors/222"
+                                }
+                            }
+                        ]
+                    }
+                )
+            ]
+        ),
+        403: OpenApiResponse(description="Forbidden. Only the logged in author may view their incoming follow requests."),
+        404: OpenApiResponse(description="Author not found.")
+    }
+)
+# API views follow request
+@api_view(['GET'])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_follow_requests(request, author_id):
+    """
+    GET /api/authors/{author_id}/follow_requests
+    Retrieves all authors who have requested to follow this author.
+    """
+    author = get_object_or_404(Author, id=author_id)
+
+    # Only the author themselves can view their incoming requests
+    if request.user != author.user:
+        return Response({"error": "Forbidden"}, status=403)
+
+    # Get or create the inbox for the author
+    inbox, _ = Inbox.objects.get_or_create(author=author)
+
+    # Loop directly over incoming_follow_requests to match API specs
+    follow_requests = []
+    for actor in inbox.incoming_follow_requests.all():
+        follow_requests.append({
+            "type": "follow",
+            "summary": f"{actor.displayName} wants to follow {author.displayName}",
+            "actor": AuthorSerializer(actor).data,
+            "object": AuthorSerializer(author).data
+        })
+
+    return Response({"type": "follow_requests", "items": follow_requests})
 
 class StreamView(APIView):
     """
@@ -1127,3 +1201,4 @@ class EntryDeleteView(APIView):
             return Response(status=status.HTTP_204_NO_CONTENT)
         except Entry.DoesNotExist:
             return Response(status=status.HTTP_404_NOT_FOUND)
+        

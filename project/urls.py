@@ -34,3 +34,4 @@ urlpatterns = [
     # Sets up a URL endpoint in a Django project to display interactive API documentation using the Redoc interface
     path('api/schema/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
 ]
+

@@ -22,3 +22,8 @@ The authors claiming copyright, if they wish to be known, can list their names h
 * Saachi Gupta
 * Vagdevi Ponugupati
 * Tanjil Rafi
+
+Link to our live docs:
+http://127.0.0.1:8000/api/schema/swagger-ui/
+
+Note: API documentation auto-generated with drf-spectacular, augmented with examples and explanations.
