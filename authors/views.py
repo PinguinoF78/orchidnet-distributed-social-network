@@ -11,9 +11,6 @@ from django.views.decorators.http import require_http_methods
 from markdown_it import MarkdownIt
 from django.db.models import Q
 from django.urls import reverse
-from rest_framework.decorators import api_view
-from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample, OpenApiResponse
-from drf_spectacular.types import OpenApiTypes
 
 import base64 # to handle images
 
@@ -21,6 +18,10 @@ import base64 # to handle images
 import json
 from django.views.decorators.http import require_http_methods       # to automatically reject (405 error) for unaccepted methods
 from django.views.decorators.csrf import csrf_exempt
+from rest_framework.decorators import api_view
+from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
+from .serializers import AuthorSerializer, PostCreateSerializer, PostSerializer
+from rest_framework.response import Response
 
 
 
@@ -158,7 +159,8 @@ def signup(request):
         form = UserCreationForm(request.POST)
         if form.is_valid():
             user = form.save()
-            author = Author.objects.create(displayName = user.username, user = user, host=request.get_host()) # uses username as default displayName
+            host = request.scheme + "://" + request.get_host() + "/"
+            author = Author.objects.create(displayName=user.username, user=user, host=host)
             Inbox.objects.create(author=author) 
             login(request, user)
             return redirect('home')
@@ -332,8 +334,7 @@ def post_list(request, id):
 
 @extend_schema(
     summary="Get image entry as binary",
-    description="""
-    Returns the image content of an entry as binary data instead of base64.
+    description="""Returns the image content of an entry as binary data instead of base64.
     
     When to use: Use this to display an image entry directly in an HTML img tag.
     
@@ -468,25 +469,81 @@ def post_detail(request, id, post_id):
 
 
 # API views
+
+@extend_schema(
+    summary="List all authors on this node (paginated)",
+    description="""**When to use**: Discover all authors hosted on this node, for federation or author directories.  
+    **Why use it**: Other nodes use this to discover authors for federation.  
+    **How to use**: Send a GET request to `/api/authors/`. Use `page` and `size` query params to paginate.  
+    **Why not use UI**: This is the machine-readable/API version; use the browser authors list for human viewing.""",
+    parameters=[
+        OpenApiParameter(
+            name="page",
+            type=int,
+            location=OpenApiParameter.QUERY,
+            description="Page number to retrieve.",
+            required=False,
+            examples=[OpenApiExample(name="Page 2", value=2)]
+        ),
+        OpenApiParameter(
+            name="size",
+            type=int,
+            location=OpenApiParameter.QUERY,
+            description="Number of authors per page.",
+            required=False,
+            examples=[OpenApiExample(name="5 per page", value=5)]
+        )
+    ],
+    responses={
+        200: OpenApiResponse(
+            response=AuthorSerializer(many=True),
+            description="Paginated list of authors on this node.",
+            examples=[
+                OpenApiExample(
+                    name="Successful response",
+                    value={
+                        "type": "authors",
+                        "authors": [
+                            {
+                                "type": "author",
+                                "id": "http://nodeaaaa/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee",
+                                "host": "http://nodeaaaa/api/",
+                                "displayName": "Cristy",
+                                "github": "https://github.com/PinguinoF78",
+                                "profileImage": "https://picsum.photos/200",
+                                "web": "http://nodeaaaa/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee"
+                            }
+                        ]
+                    }
+                )
+            ]
+        )
+    },
+    examples=[
+        OpenApiExample(
+            name="Curl request example",
+            value="curl http://127.0.0.1:8000/api/authors?page=1&size=5",
+            request_only=True
+        )
+    ]
+)
 @api_view(["GET"])
-def api_author_profile(request, id):
-    """
-    Gets one author by ID and returns their info as JSON.
-    GET /authors/{id}/
-    """
-    author = get_object_or_404(Author, id=id)
+def api_authors_list(request):
+    authors = Author.objects.all()
 
-    data = {
-        "type": "author",
-        "id": str(author.id),
-        "displayName": author.displayName,
-        "github": author.github,
-        "profileImage": author.profileImage,
-        "host": author.host,
-        "url": author.url,
-    }
+    # Pagination
+    try:
+        page = int(request.GET.get('page', 1))
+        size = int(request.GET.get('size', 10))
+    except ValueError:
+        return JsonResponse({"error": "Invalid page or size"}, status=400)
 
-    return JsonResponse(data)
+    start = (page - 1) * size
+    end = start + size
+    paginated = authors[start:end]
+
+    serializer = AuthorSerializer(paginated, many=True)
+    return JsonResponse({"type": "authors", "authors": serializer.data})
 
 
 # @api_view(["POST"])
@@ -574,74 +631,6 @@ def api_author_profile(request, id):
 
 #     return JsonResponse({"message": "Post deleted"})
 
-from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample, OpenApiResponse
-from drf_spectacular.types import OpenApiTypes
-
-
-@extend_schema(
-    summary="List all authors on this node",
-    description="""
-    Returns a list of all authors hosted on this node as JSON.
-
-    When to use: Use this to discover all authors on this node, for federation, or to build author directories.
-
-    How to use: Send a GET request. No authentication required.
-
-    Why to use: Other nodes use this to discover authors for federation.
-
-    Why NOT to use: Do not use this to get a single author — use GET /api/authors/{id}/ instead.
-
-    Pagination: Not currently paginated. All authors returned in a single response.
-    """,
-    responses={
-        200: OpenApiResponse(
-            description="List of all authors on this node.",
-            examples=[
-                OpenApiExample(
-                    name="Authors list",
-                    value={
-                        "type": "authors",
-                        "authors": [
-                            {
-                                "type": "author",
-                                "id": "http://nodeaaaa/api/authors/111",
-                                "displayName": "Greg Johnson",
-                                "github": "http://github.com/gjohnson",
-                                "profileImage": "https://i.imgur.com/k7XVwpB.jpeg",
-                                "host": "http://nodeaaaa/api/",
-                                "url": "http://nodeaaaa/authors/111"
-                            }
-                        ]
-                    }
-                )
-            ]
-        )
-    }
-)
-@api_view(["GET"])
-def api_authors_list(request):
-    """
-    GET /api/authors/
-    Returns all authors on this node as JSON.
-    """
-    authors = Author.objects.all()
-    data = {
-        "type": "authors",
-        "authors": [
-            {
-                "type": "author",
-                "id": str(a.id),
-                "displayName": a.displayName,
-                "github": a.github,
-                "profileImage": a.profileImage,
-                "host": a.host,
-                "url": a.url,
-            }
-            for a in authors
-        ]
-    }
-    return JsonResponse(data)
-
 
 @extend_schema(
     summary="Get or update a single author by ID",
@@ -692,12 +681,12 @@ def api_authors_list(request):
                     name="Author response",
                     value={
                         "type": "author",
-                        "id": "http://nodeaaaa/api/authors/111",
-                        "displayName": "Jane Doe",
-                        "github": "http://github.com/janedoe",
-                        "profileImage": "https://i.imgur.com/k7XVwpB.jpeg",
-                        "host": "http://nodeaaaa/api/",
-                        "url": "http://nodeaaaa/authors/111"
+                        "id": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee",
+                        "host": "http://127.0.0.1:8000/api/",
+                        "displayName": "Cristy",
+                        "github": "https://github.com/PinguinoF78",
+                        "profileImage": "https://picsum.photos/200",
+                        "web": "http://127.0.0.1:8000/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee"
                     }
                 )
             ]
@@ -715,16 +704,9 @@ def api_author_profile(request, id):
     author = get_object_or_404(Author, id=id)
 
     if request.method == "GET":
-        data = {
-            "type": "author",
-            "id": str(author.id),
-            "displayName": author.displayName,
-            "github": author.github,
-            "profileImage": author.profileImage,
-            "host": author.host,
-            "url": author.url,
-        }
-        return JsonResponse(data)
+        # using AuthorSerializer instead of manual dict
+        serializer = AuthorSerializer(author)
+        return JsonResponse(serializer.data)
 
     elif request.method == "PUT":
         if not request.user.is_authenticated or request.user != author.user:
@@ -740,69 +722,95 @@ def api_author_profile(request, id):
         author.profileImage = body.get('profileImage', author.profileImage)
         author.save()
 
-        return JsonResponse({
-            "type": "author",
-            "id": str(author.id),
-            "displayName": author.displayName,
-            "github": author.github,
-            "profileImage": author.profileImage,
-            "host": author.host,
-            "url": author.url,
-        })
+        # using AuthorSerializer instead of manual dict
+        serializer = AuthorSerializer(author)
+        return JsonResponse(serializer.data)
 
 
 @extend_schema(
-    summary="List or create entries for an author",
-    description="""
-    GET: Returns a list of entries for the given author.
-
-    When to use GET: To retrieve all visible entries for a specific author.
-
-    How to use GET: Send a GET request with the author UUID in the path.
-    - Unauthenticated: only PUBLIC entries.
-    - Authenticated as the author: all non-deleted entries.
-    - Authenticated as a follower: PUBLIC + UNLISTED entries.
-    - Authenticated as a friend: all entries.
-
-    POST: Creates a new entry for the given author.
-
-    When to use POST: To programmatically create an entry for an author.
-
-    How to use POST: Send a POST with multipart/form-data containing title, content, visibility, and type.
-
-    Why NOT to use POST: Do not use POST to edit or delete — use PUT or DELETE on /api/authors/{id}/entries/{entry_id}/.
-
-    Pagination: Not currently paginated.
-    """,
-    responses={
-        200: OpenApiResponse(
-            description="List of entries.",
+    methods=["GET"],
+    summary="List all entries for an author",
+    description="""**When to use**: When you need to retrieve all visible entries for a specific author.  
+    **Why use it**: Returns entries filtered by your relationship to the author — public only, or more depending on if you follow or are friends with them.  
+    **How to use**: Send a GET request to `/api/authors/<uuid>/entries/`. Authentication optional but affects visibility.  
+    **Why not use UI**: This is the machine-readable/API version; use the browser post list for human viewing.""",
+    parameters=[
+        OpenApiParameter(
+            name="id",
+            type=str,
+            location=OpenApiParameter.PATH,
+            description="The UUID of the author whose entries you want to list.",
+            required=True,
             examples=[
                 OpenApiExample(
-                    name="Entries list",
+                    name="Valid UUID example",
+                    value="c7d84ea2-27bb-44ba-8e9c-07bc149a88ee"
+                )
+            ]
+        )
+    ],
+    responses={
+        200: OpenApiResponse(
+            response=PostSerializer(many=True),
+            description="List of entries visible to the requester.",
+            examples=[
+                OpenApiExample(
+                    name="Successful response",
                     value={
                         "type": "entries",
                         "entries": [
                             {
-                                "type": "entry",
                                 "id": "a1b2c3d4-0000-0000-0000-000000000000",
                                 "title": "Hello World",
                                 "content": "This is my first entry.",
-                                "contentType": "text/plain",
+                                "type": "TEXT",
                                 "visibility": "PUBLIC",
-                                "author": "28742cc5-2786-4c45-836d-b3d69f385d84",
+                                "author": "http://127.0.0.1:8000/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee",
                                 "created_at": "2026-02-28T12:00:00Z"
                             }
                         ]
                     }
                 )
             ]
-        ),
+        )
+    },
+    examples=[
+        OpenApiExample(
+            name="Curl request example",
+            value="curl http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/",
+            request_only=True
+        )
+    ]
+)
+@extend_schema(
+    methods=["POST"],
+    summary="Create a new entry for an author",
+    description="""**When to use**: When you need to programmatically create an entry for an author.  
+    **Why use it**: Allows automated or federated clients to publish entries without using the browser UI.  
+    **How to use**: Send a POST request to `/api/authors/<uuid>/entries/` with title, content, visibility, and type in the body.  
+    **Why not use for edits/deletes**: Use PUT or DELETE on `/api/authors/<uuid>/entries/<entry_id>/` instead.""",
+    parameters=[
+        OpenApiParameter(
+            name="id",
+            type=str,
+            location=OpenApiParameter.PATH,
+            description="The UUID of the author creating the entry.",
+            required=True,
+            examples=[
+                OpenApiExample(
+                    name="Valid UUID example",
+                    value="c7d84ea2-27bb-44ba-8e9c-07bc149a88ee"
+                )
+            ]
+        )
+    ],
+    request=PostCreateSerializer,
+    responses={
         201: OpenApiResponse(
             description="Entry created successfully.",
             examples=[
                 OpenApiExample(
-                    name="Entry created",
+                    name="Successful creation",
                     value={
                         "message": "Entry created",
                         "id": "a1b2c3d4-0000-0000-0000-000000000000"
@@ -810,32 +818,29 @@ def api_author_profile(request, id):
                 )
             ]
         ),
-        400: OpenApiResponse(
-            description="Missing required fields.",
-            examples=[
-                OpenApiExample(
-                    name="Missing fields",
-                    value={"error": "Missing fields"}
-                )
-            ]
-        )
+        400: OpenApiResponse(description="Missing required fields.")
     },
     examples=[
         OpenApiExample(
-            name="Create plain text entry",
-            request_only=True,
-            value={"title": "Hello", "content": "World", "visibility": "PUBLIC", "type": "TEXT"}
+            name="Curl request example",
+            value='curl -X POST http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/ -H "Content-Type: application/json" -d \'{"title": "Hello", "content": "World", "visibility": "PUBLIC", "type": "TEXT"}\'',
+            request_only=True
         ),
         OpenApiExample(
-            name="Create markdown entry",
-            request_only=True,
-            value={"title": "Markdown", "content": "# Hi\n\n**bold**", "visibility": "FRIENDS", "type": "COMMONMARK"}
+            name="Plain text entry",
+            value={"title": "Hello", "content": "World", "visibility": "PUBLIC", "type": "TEXT"},
+            request_only=True
         ),
         OpenApiExample(
-            name="Create unlisted entry",
-            request_only=True,
-            value={"title": "Secret", "content": "Only via link.", "visibility": "UNLISTED", "type": "TEXT"}
+            name="Markdown entry",
+            value={"title": "Markdown Post", "content": "# Hi\n\n**bold**", "visibility": "FRIENDS", "type": "COMMONMARK"},
+            request_only=True
         ),
+        OpenApiExample(
+            name="Unlisted entry",
+            value={"title": "Secret", "content": "Only via link.", "visibility": "UNLISTED", "type": "TEXT"},
+            request_only=True
+        )
     ]
 )
 @api_view(["GET", "POST"])
@@ -863,17 +868,28 @@ def api_entries(request, id):
         else:
             posts = Post.objects.filter(author=author, is_deleted=False, visibility=Post.Visibility.PUBLIC).order_by('-created_at')
 
+        try:
+            page = int(request.GET.get('page', 1))
+            size = int(request.GET.get('size', 10))
+        except ValueError:
+            return JsonResponse({"error": "Invalid page or size"}, status=400)
+
+        start = (page - 1) * size
+        end = start + size
+        posts = posts[start:end]
+
         data = {
             "type": "entries",
             "entries": [
                 {
                     "type": "entry",
-                    "id": str(p.id),
+                    # fixed, it was str(p.id) — now returns full API URL to match spec format
+                    "id": f"{author.host}api/authors/{author.id}/entries/{p.id}",
                     "title": p.title,
                     "content": p.content,
                     "contentType": p.content_type,
                     "visibility": p.visibility,
-                    "author": str(p.author.id),
+                    "author": f"{author.host}api/authors/{author.id}",
                     "created_at": p.created_at.isoformat(),
                 }
                 for p in posts
@@ -933,12 +949,12 @@ def api_entries(request, id):
                     name="Single entry response",
                     value={
                         "type": "entry",
-                        "id": "a1b2c3d4-0000-0000-0000-000000000000",
+                        "id": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/a1b2c3d4-0000-0000-0000-000000000000",
                         "title": "Hello World",
-                        "content": "This is my first entry.",
-                        "contentType": "text/plain",
+                        "content": "This is my first entry to the world :D",
+                        "contentType": "text",
                         "visibility": "PUBLIC",
-                        "author": "28742cc5-2786-4c45-836d-b3d69f385d84",
+                        "author": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee",
                         "created_at": "2026-02-28T12:00:00Z"
                     }
                 ),
@@ -998,12 +1014,13 @@ def api_entry_detail(request, id, post_id):
 
         data = {
             "type": "entry",
-            "id": str(post.id),
+            # fixed, same as before, it was str(post.id), now returns full API URL to match spec format
+            "id": f"{author.host}api/authors/{author.id}/entries/{post.id}",
             "title": post.title,
             "content": post.content,
             "contentType": post.content_type,
             "visibility": post.visibility,
-            "author": str(post.author.id),
+            "author": f"{post.author.host}api/authors/{post.author.id}",
             "created_at": post.created_at.isoformat(),
         }
         return JsonResponse(data)
