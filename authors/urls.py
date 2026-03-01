@@ -52,7 +52,7 @@ urlpatterns = [
     path('api/authors/<uuid:id>/', views.api_author_profile, name='api_author_profile'),
 
     # GET list of all authors on node
-    # path('api/authors/', views.api_authors_list, name='api_authors_list'),
+    path('api/authors/', views.api_authors_list, name='api_authors_list'),
 
     # POST create new post
     path('api/authors/<uuid:id>/posts/', views.api_create_post, name='api_create_post'),
@@ -66,13 +66,14 @@ urlpatterns = [
     path('api/authors/<uuid:id>/posts/<uuid:post_id>/delete/', views.api_delete_post, name='api_delete_post'),
 
     # Image
-    path('api/authors/<uuid:id>/entries/<uuid:post_id>/image', views.post_file, name='api_post_file'),
+    # path('api/authors/<uuid:id>/entries/<uuid:post_id>/image', views.post_file, name='api_post_file'),
 
     # Streams
     path('stream/', views.stream, name='stream'),
 
     # GET stream of posts visible to this author
     path("api/authors/<uuid:author_id>/stream/", views.api_author_stream, name="api_author_stream"),
+    path("api/authors/<uuid:author_id>/stream", views.api_author_stream, name="api_author_stream_noslash"),
 
     # swagger documentation
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),

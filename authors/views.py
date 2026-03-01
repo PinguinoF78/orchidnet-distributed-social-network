@@ -556,6 +556,12 @@ def stream(request):
 )
 
 @api_view(["GET"])
+def api_authors_list(request):
+    authors = Author.objects.all()
+    serializer = AuthorSerializer(authors, many=True)
+    return Response({"type": "authors", "items": serializer.data})
+
+@api_view(["GET", "PUT"])
 def api_author_profile(request, id):
     """
     Gets one author by ID and returns their info as JSON.
