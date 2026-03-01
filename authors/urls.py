@@ -48,22 +48,16 @@ urlpatterns = [
     path('', views.home, name='home'),
 
     # API Endpoints
+    path('api/authors/', views.api_authors_list, name='api_authors_list'),
+    
     # GET single author
     path('api/authors/<uuid:id>/', views.api_author_profile, name='api_author_profile'),
 
-    # GET list of all authors on node
-    # path('api/authors/', views.api_authors_list, name='api_authors_list'),
+    # POST create new post -> should be entry as described in reqs
+    path('api/authors/<uuid:id>/entries/', views.api_entries, name='api_entries'),
 
-    # POST create new post
-    path('api/authors/<uuid:id>/posts/', views.api_create_post, name='api_create_post'),
-    # path('api/authors/<uuid:id>/entries/', views.api_entries, name='api_entries'),
-
-    # PUT edit existing post
-    path('api/authors/<uuid:id>/posts/<uuid:post_id>/edit/', views.api_edit_post, name='api_edit_post'),
-    # path('api/authors/<uuid:id>/entries/<uuid:post_id>/', views.api_entry_detail, name='api_entry_detail'),
-
-    # DELETE post
-    path('api/authors/<uuid:id>/posts/<uuid:post_id>/delete/', views.api_delete_post, name='api_delete_post'),
+    # PUT + DELETE for RESTful practice
+    path('api/authors/<uuid:id>/entries/<uuid:post_id>/', views.api_entry_detail, name='api_entry_detail'),
 
     # Image
     path('api/authors/<uuid:id>/entries/<uuid:post_id>/image', views.post_file, name='api_post_file'),
