@@ -3,13 +3,23 @@ from .models import Author, Post
 
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
+    id = serializers.SerializerMethodField()
+    web = serializers.SerializerMethodField()
 
     class Meta:
         model = Author
-        fields = ['type', 'id', 'displayName', 'github', 'profileImage', 'host', 'url']
+        fields = ['type', 'id', 'displayName', 'github', 'profileImage', 'host', 'web']
 
     def get_type(self, obj):
         return "author"
+
+    def get_id(self, obj):
+        # Full API URL: http://node/api/authors/<uuid>
+        return f"{obj.host}api/authors/{obj.id}"
+
+    def get_web(self, obj):
+        # Browser-facing HTML profile URL
+        return obj.url  # assuming obj.url already stores the /authors/<uuid> browser URL
 
 class PostCreateSerializer(serializers.ModelSerializer):
     class Meta:
