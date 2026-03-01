@@ -1,5 +1,5 @@
 from django.shortcuts import render, get_object_or_404, redirect
-from .models import Author, Post, Inbox
+from .models import Author, Post, Inbox, Entry
 from .forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -23,7 +23,8 @@ from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse
 from .serializers import AuthorSerializer, PostCreateSerializer, PostSerializer
 from rest_framework.response import Response
 
-
+from rest_framework.views import APIView
+from rest_framework.response import Response
 
 def author_profile(request, id):
     """
@@ -50,12 +51,15 @@ def author_profile(request, id):
     else: 
     # fixed the crash fro unauthenticated users by adding an additional check for authentication before trying to access 
     # request.user.author; now unauthenticated users can view the public profile page without crashing
-        posts  = (Post.objects.filter(is_deleted=False)
-                              .filter(visibility=Post.Visibility.PUBLIC)
-                              .filter(author_id__exact=author.id))
+        public_posts  = (Post.objects.filter(
+                                            is_deleted=False,
+                                            visibility=Post.Visibility.PUBLIC,
+                                            author_id__exact=author.id))
         if request.user.is_authenticated and hasattr(request.user, 'author'):
-            posts = posts | (request.user.author.inbox.posts.all()).distinct()
-        posts = posts.order_by('-created_at')
+            inbox_posts = request.user.author.inbox.posts.filter(is_deleted=False)
+            posts = public_posts.union(inbox_posts).order_by('-created_at')
+        else:
+            posts = public_posts.order_by('-created_at')
         
         return render(request, 'authors/profile.html', {
             'author': author,
@@ -1096,3 +1100,30 @@ def stream(request):
         'posts': posts,
         'current_author': current_author
     })
+
+class StreamView(APIView):
+    """
+    US 08.14: Stream shows all entries the node knows about, 
+    but MUST NOT show entries that have been deleted.
+    """
+    def get(self, request):
+        queryset = Entry.objects.exclude(visibility='DELETED').order_by('-published')
+    
+        serializer = EntrySerializer(queryset, many=True)
+        return Response({
+            "type": "entries",
+            "src": serializer.data
+        }, status=status.HTTP_200_OK)
+    
+class EntryDeleteView(APIView):
+    """
+    US 08.14: Deleted entries stay in DB but are removed from UI/API.
+    """
+    def delete(self, request, entry_id):
+        try:
+            entry = Entry.objects.get(id=entry_id)
+            entry.visibility = 'DELETED'
+            entry.save()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        except Entry.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
