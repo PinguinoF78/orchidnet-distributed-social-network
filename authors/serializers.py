@@ -22,9 +22,11 @@ class AuthorSerializer(serializers.ModelSerializer):
         return obj.url  # assuming obj.url already stores the /authors/<uuid> browser URL
 
 class PostCreateSerializer(serializers.ModelSerializer):
+    contentType = serializers.CharField(source="content_type")
+
     class Meta:
         model = Post
-        fields = ['title', 'content', 'type', 'visibility']
+        fields = ['title', 'content', 'contentType', 'type', 'visibility']
 
 class PostSerializer(serializers.ModelSerializer):
     """
