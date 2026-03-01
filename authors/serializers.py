@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Author, Post
+from .models import Author, Post, Entry
 
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
@@ -53,3 +53,12 @@ class PostSerializer(serializers.ModelSerializer):
         This allows federation across nodes where database IDs have no meaning.
         """
         return obj.author.url
+    
+class EntrySerializer(serializers.ModelSerializer):
+    author = AuthorSerializer(read_only=True)
+    type = serializers.CharField(default="entry", read_only=True)
+
+    class Meta:
+        model = Entry
+        # US 08.11 & 08.14: Include visibility and relational fields
+        fields = ['type', 'title', 'id', 'author', 'content', 'contentType', 'published', 'visibility']
