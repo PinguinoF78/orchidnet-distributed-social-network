@@ -61,4 +61,6 @@ urlpatterns = [
 
     # Streams
     path('stream/', views.stream, name='stream'),
+
+    path("api/authors/<uuid:author_id>/stream/", views.api_author_stream, name="api_author_stream"),
 ]

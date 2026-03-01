@@ -20,7 +20,7 @@ from django.views.decorators.http import require_http_methods       # to automat
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework.decorators import api_view
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from .serializers import AuthorSerializer, PostCreateSerializer
+from .serializers import AuthorSerializer, PostCreateSerializer, PostSerializer
 from rest_framework.response import Response
 
 
@@ -816,3 +816,52 @@ def stream(request):
         'posts': posts,
         'current_author': current_author
     })
+
+# API: Get a single author’s stream
+@extend_schema(
+    summary="Get an author's stream (posts visible to them)",
+    description="""**User Story**: US 03.02 - Stream page sorted newest first (API version)  
+    **When to use**: When fetching the timeline/feed for a specific author via API (e.g., mobile app, external node).  
+    **How to use**: GET `/api/authors/<author_id>/stream/`.  
+    **Why use it**: Provides the same sorted stream logic as the browser UI but in JSON format.  
+    **Why not use UI**: For programmatic access or federation.  
+    **Note**: Currently returns public posts only (inbox/follow logic pending full follow implementation). No pagination yet.""",
+    responses={
+        200: OpenApiResponse(
+            description="List of visible posts",
+            examples=[
+                OpenApiExample(
+                    name="Example stream response",
+                    value=[
+                        {
+                            "id": "550e8400-e29b-41d4-a716-446655440000",
+                            "title": "Hello World",
+                            "content": "This is a public post",
+                            "type": "TEXT",
+                            "visibility": "PUBLIC",
+                            "created_at": "2026-02-28T12:00:00Z"
+                        }
+                    ]
+                )
+            ]
+        ),
+        404: OpenApiResponse(description="Author not found")
+    }
+)
+@api_view(['GET'])
+def api_author_stream(request, author_id):
+    """
+    API endpoint to retrieve a specific author's visible stream (posts they can see).
+    Returns posts sorted newest-first (created_at descending).
+    Currently only includes public posts; inbox/follower-based posts to be added later.
+    """
+    author = get_object_or_404(Author, id=author_id)
+
+    # Same logic as the browser stream view, but JSON-only
+    posts = Post.objects.filter(
+        is_deleted=False,
+        visibility=Post.Visibility.PUBLIC
+    ).order_by('-created_at')
+
+    serializer = PostSerializer(posts, many=True)
+    return Response(serializer.data)
