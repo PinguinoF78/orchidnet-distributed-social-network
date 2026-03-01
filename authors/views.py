@@ -182,6 +182,7 @@ def home(request):
         # filter(is_deleted=False): deleted posts must never appear in the stream unless explicitly requested by admins, to preserve expected social network behavior & prevent showing "ghost" posts
         # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st  
         current_author = request.user.author
+        
         posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
     else:
         # select public posts that aren't deleted and order them by descending created_at
@@ -207,12 +208,39 @@ def friend_requests(request):
         return render(request, 'requests.html', {"friend_requests": user_author.inbox.incoming_follow_requests.all()})
     elif request.method == "POST":
         request_author = Author.objects.get(id=request.POST["id"])
+
+
         if request.POST["action"] == "accept":
             if request_author in user_author.following.all():
                 user_author.following.remove(request_author)
                 user_author.friends.add(request_author)
-            else:
+
+                # Add friend's unlisted and friends posts to inbox if not already present
+                friend_posts = user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
+                posts = friend_posts.union(user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED))
+
+                for post in posts:
+                    if post not in request_author.inbox.posts.all():
+                        request_author.inbox.posts.add(post)
+
+                # Since the users are both friends now, existing posts must also be sent to user's inbox
+                friend_posts = request_author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
+                posts = friend_posts.union(request_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED))
+
+                for post in posts:
+                    if post not in user_author.inbox.posts.all():
+                        user_author.inbox.posts.add(post)
+
+            else:   # request author becomes a follower and can view unlisted posts
                 user_author.followers.add(request_author)
+
+                # Add their unlisted posts to request_author inbox if not already present
+                unlisted_posts = user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED)
+                
+                for post in unlisted_posts:
+                    if post not in request_author.inbox.posts.all():
+                        request_author.inbox.posts.add(post)
+
 
         user_author.inbox.incoming_follow_requests.remove(request_author)
         user_author.save()
@@ -227,6 +255,7 @@ def follow(request, id):
         recipient.inbox.incoming_follow_requests.add(actor)
         # actor.following.add(recipient)
         # actor.save()
+
         recipient.save()
         return redirect('author_profile', id=recipient.id)
 
@@ -279,7 +308,7 @@ def create_post(request, id):
 
 # We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc. Can filter posts by visibility.
 @require_http_methods(["GET"])
-def post_list(request, id):      # TODO: will need to check for logins once that is implemented
+def post_list(request, id): 
     """
     Allows an author to view a list of their non-deleted posts.
     """
@@ -320,13 +349,30 @@ def edit_post(request, id, post_id):
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         content = request.POST.get('content', '').strip()
-        visibility = request.POST.get('visibility', post.visibility)
+        new_visibility = request.POST.get('visibility', post.visibility)
 
         if title and content:
+            old_visibility = post.visibility
             post.title = title
             post.content = content
-            post.visibility = visibility
+            post.visibility = new_visibility
             post.save()
+
+            # Remove from inboxes if visibility is restricted
+            if old_visibility != new_visibility:
+                # Remove from all inboxes first
+                for user in Author.objects.all():
+                    if post in user.inbox.posts.all():
+                        user.inbox.posts.remove(post)
+
+            # Add to inboxes based on new visibility
+            if new_visibility == Post.Visibility.UNLISTED:
+                for follower in author.followers.all() | author.friends.all():
+                    follower.inbox.posts.add(post)
+            elif new_visibility == Post.Visibility.FRIENDS:
+                for friend in author.friends.all():
+                    friend.inbox.posts.add(post)
+
             return redirect('post_list', id=author.id)
 
     return render(request, 'posts/edit_post.html', {'author': author, 'post': post, 'visibility_choices': Post.Visibility.choices})
@@ -347,6 +393,12 @@ def delete_post(request, id, post_id):
     if request.method == 'POST':
         post.is_deleted = True      # maintains the deleted entry in the database, but no longer shown on posts list
         post.save()
+
+        # Remove from all inboxes
+        for user in Author.objects.all():
+            if post in user.inbox.posts.all():
+                user.inbox.posts.remove(post)
+            
         return redirect('post_list', id=author.id)
 
     return render(request, 'posts/delete_post.html', {'author': author, 'post': post})
@@ -374,8 +426,15 @@ def post_detail(request, id, post_id):
     if post.visibility == Post.Visibility.PUBLIC:
         return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
     
+    # no login required to access the unlisted link
     if post.visibility == Post.Visibility.UNLISTED:
         return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+    
+    # user must be a friend to access FRIENDS posts
+    if post.visibility == Post.Visibility.FRIENDS:
+        if request.user.is_authenticated and request.user.author in author.friends.all():
+            return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+        raise Http404("Post not found. Not a friend of this user.")
     
     raise Http404("Post not found.")
 
