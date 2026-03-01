@@ -37,6 +37,9 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    'rest_framework', # required for spectacular
+    'drf_spectacular', # swagger generator
+    'drf_spectacular_sidecar',
     "authors",
 ]
 
@@ -119,3 +122,31 @@ STATIC_URL = "static/"
 
 
 LOGIN_URL = "login"
+
+# Swagger / OpenAPI configuration
+'''
+References: 
+    - https://www.django-rest-framework.org/topics/documenting-your-api/
+    - https://medium.com/@codealfi/creating-a-swagger-documentation-for-your-django-api-using-django-spectacular-6623ff219acd
+    - https://dev.to/kihuni/how-to-use-swagger-ui-with-django-4l4a
+    - https://www.speakeasy.com/openapi/frameworks/django
+'''
+REST_FRAMEWORK = {
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'DarkOrchid Distributed Social Network API',
+    'DESCRIPTION': 'API documentation for CMPUT 404 Project: Distributed Social Network',
+    'VERSION': '1.0.0',
+
+    # Allows Swagger UI to work correctly
+    'SERVE_INCLUDE_SCHEMA': False,
+
+    'COMPONENT_SPLIT_REQUEST': True, # provides a more accurate representation of our API in the generated schema by splitting components (serializers) into separate request & response parts
+
+    # Optional but useful
+    'SWAGGER_UI_SETTINGS': {
+        'deepLinking': True, # enables the ability to use URL fragments to link directly to specific API operations or tags
+    },
+}

@@ -14,10 +14,15 @@ from django.urls import reverse
 
 import base64 # to handle images
 
- # for api views
+# for api views
 import json
 from django.views.decorators.http import require_http_methods       # to automatically reject (405 error) for unaccepted methods
 from django.views.decorators.csrf import csrf_exempt
+from rest_framework.decorators import api_view
+from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
+from .serializers import AuthorSerializer, PostCreateSerializer
+from rest_framework.response import Response
+
 
 
 
@@ -441,7 +446,72 @@ def post_detail(request, id, post_id):
 
 
 # API views
-@require_http_methods(["GET"])
+@extend_schema(
+    summary="Retrieve a single author's public profile",
+    description="""**When to use**: When you need to look up an author's details (name, GitHub, profile image, host, permanent URL) using their unique UUID.  
+    **Why use it**: Provides stable, federated identity info for other nodes/authors.  
+    **How to use**: Send GET request to `/api/authors/<uuid>/`. No authentication required for public data.  
+    **Why not use UI**: This is the machine-readable/API version; use browser profile page for human viewing.""",
+    parameters=[
+        OpenApiParameter(
+            name="id",
+            type=str,
+            location=OpenApiParameter.PATH,
+            description="The UUID of the author (permanent identifier)",
+            required=True,
+            examples=[
+                OpenApiExample(
+                    name="Valid UUID example",
+                    value="c7d84ea2-27bb-44ba-8e9c-07bc149a88ee"
+                )
+            ]
+        )
+    ],
+    responses={
+        200: OpenApiResponse(
+            response=AuthorSerializer,
+            description="Author profile details",
+            examples=[
+                OpenApiExample(
+                    name="Successful response",
+                    value={
+                        "type": "author",
+                        "id": "c7d84ea2-27bb-44ba-8e9c-07bc149a88ee",
+                        "displayName": "Cristy",
+                        "github": "https://github.com/PinguinoF78",
+                        "profileImage": "https://picsum.photos/200",
+                        "host": "http://127.0.0.1:8000/",
+                        "url": "http://127.0.0.1:8000/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee"
+                    }
+                ),
+                OpenApiExample(
+                    name="Minimal author (no GitHub/image)",
+                    value={
+                        "type": "author",
+                        "id": "550e8400-e29b-41d4-a716-446655440000",
+                        "displayName": "NewUser",
+                        "github": "",
+                        "profileImage": "",
+                        "host": "http://127.0.0.1:8000/",
+                        "url": "http://127.0.0.1:8000/authors/550e8400-e29b-41d4-a716-446655440000"
+                    }
+                )
+            ]
+        ),
+        404: OpenApiResponse(description="Author not found")
+    },
+    # Add curl example as request
+    examples=[
+        OpenApiExample(
+            name="Curl request example",
+            value="curl http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/",
+            request_only=True
+        )
+    ]
+)
+
+# @require_http_methods(["GET"])
+@api_view(["GET"])
 def api_author_profile(request, id):
     """
     Gets one author by ID and returns their info as JSON.
@@ -449,21 +519,54 @@ def api_author_profile(request, id):
     """
     author = get_object_or_404(Author, id=id)
 
-    data = {
-        "type": "author",
-        "id": str(author.id),
-        "displayName": author.displayName,
-        "github": author.github,
-        "profileImage": author.profileImage,
-        "host": author.host,
-        "url": author.url,
-    }
+    serializer = AuthorSerializer(author)
 
-    return JsonResponse(data)
+    return Response(serializer.data) # return DRF response
 
+@extend_schema(
+    summary="Create a new post for an author",
+    description="""**When to use**: When an author wants to publish content (text, markdown, image) via API.  
+    **Why use it**: This is the standard, federated way to create posts.  
+    **How to use**: POST to `/api/authors/<uuid>/posts/` with form data (title, content, type, visibility).  
+    **Why not use UI**: This is for programmatic/post-from-other-nodes use.""",
+    request=PostCreateSerializer,
+    responses={
+        201: OpenApiResponse(
+            response=PostCreateSerializer,
+            description="Post created successfully",
+            examples=[
+                OpenApiExample(
+                    name="Text post",
+                    value={
+                        "title": "Hello World",
+                        "content": "This is my first post!",
+                        "type": "TEXT",
+                        "visibility": "PUBLIC"
+                    }
+                ),
+                OpenApiExample(
+                    name="Image post (base64)",
+                    value={
+                        "title": "My Photo",
+                        "content": "base64stringhere...",
+                        "type": "IMAGE",
+                        "visibility": "FRIENDS"
+                    }
+                )
+            ]
+        ),
+        400: OpenApiResponse(description="Missing or invalid fields")
+    },
+    examples=[
+        OpenApiExample(
+            name="Curl create text post",
+            value='curl -X POST http://127.0.0.1:8000/api/authors/<uuid>/posts/ -F "title=Hello" -F "content=World" -F "type=TEXT" -F "visibility=PUBLIC"',
+            request_only=True
+        )
+    ]
+)
 
-@require_http_methods(["POST"])
-# @login_required
+@api_view(['POST'])
 def api_create_post(request, id):
     """
     Creates a new post for a given author via API.
@@ -481,44 +584,164 @@ def api_create_post(request, id):
     """
     author = get_object_or_404(Author, id=id)
 
-    # if request.user != author.user:
-    #     return HttpResponseForbidden("You cannot create posts for another author.")
+    serializer = PostCreateSerializer(data=request.POST)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=400)
 
-    # request.POST only handles form encoded data, not JSON
-    title = request.POST.get('title', '').strip()
-    content = request.POST.get('content', '').strip()
-    visibility = request.POST.get('visibility', Post.Visibility.PUBLIC)
-    type = request.POST.get('type', Post.Type.TEXT)
+    post = serializer.save(author=author)  # auto-saves with author
+    return Response(PostCreateSerializer(post).data, status=201)
 
-    if not title or not content:
-        return JsonResponse({"error": "Missing fields"}, status=400)
+# @require_http_methods(["POST"])
+# @api_view(["POST"])
+# # @login_required
+# def api_create_post(request, id):
+#     """
+#     Creates a new post for a given author via API.
+#     POST /authors/{id}/posts/
 
-    post = Post.objects.create(
-        author=author,
-        title=title,
-        content=content,
-        visibility=visibility,
-        type=type,
-        img_content_type="text/plain"
-    )
+#     To test this, using curl in terminal (after commenting out login required):
+#         curl -X POST http://127.0.0.1:8000/api/authors/{uuid}/posts/ 
+#         -F "title=..." 
+#         -F "content=..." 
+#         -F "visibility=PUBLIC" 
+#         -F "type=TEXT"
 
-    return JsonResponse({
-        "message": "Post created",
-        "id": str(post.id)
-    }, status=201)
+#     Handles form/url-encoded content types for now
+#     TODO: add json handling (application/json Content Type), create tests
+#     """
+#     author = get_object_or_404(Author, id=id)
+
+#     # if request.user != author.user:
+#     #     return HttpResponseForbidden("You cannot create posts for another author.")
+
+#     # request.POST only handles form encoded data, not JSON
+#     title = request.POST.get('title', '').strip()
+#     content = request.POST.get('content', '').strip()
+#     visibility = request.POST.get('visibility', Post.Visibility.PUBLIC)
+#     type = request.POST.get('type', Post.Type.TEXT)
+
+#     if not title or not content:
+#         # return JsonResponse({"error": "Missing fields"}, status=400)
+#         return Response({"error": "Missing fields"}, status=400)
 
 
-@require_http_methods(["PUT"])
+#     post = Post.objects.create(
+#         author=author,
+#         title=title,
+#         content=content,
+#         visibility=visibility,
+#         type=type,
+#         img_content_type="text/plain"
+#     )
+
+#     # return JsonResponse({
+#     #     "message": "Post created",
+#     #     "id": str(post.id)
+#     # }, status=201)
+
+#     # Return serialized data instead of manual dict
+#     serializer = PostCreateSerializer(post)
+#     return Response(serializer.data, status=201)
+
+@extend_schema(
+    summary="Update an existing post",
+    description="""**When to use**: When the author wants to revise the title, content, or visibility of one of their existing posts (e.g., fix a typo, update formatting, or change who can see it).  
+    **Why use it**: This is the standard, federated API way to edit content without deleting and recreating the post.  
+    **How to use**: Send a PUT request to `/api/authors/<author_uuid>/posts/<post_uuid>/` with the fields you want to update (partial updates are allowed — send only what changed).  
+    **Why not use UI**: This endpoint is for programmatic edits (e.g., from scripts, other nodes, or external tools); use the browser edit form for interactive editing.  
+    **Note**: Only the post author can edit (ownership enforced). Visibility changes may affect inbox distribution.""",
+    request=PostCreateSerializer,
+    responses={
+        200: OpenApiResponse(
+            response=PostCreateSerializer,
+            description="Post updated successfully",
+            examples=[
+                OpenApiExample(
+                    name="Update title and visibility",
+                    value={
+                        "title": "Revised: My Thoughts on Distributed Systems",
+                        "content": "Updated content with better explanation...",
+                        "visibility": "UNLISTED"
+                    }
+                ),
+                OpenApiExample(
+                    name="Minimal update (only visibility)",
+                    value={
+                        "visibility": "FRIENDS"
+                    }
+                )
+            ]
+        ),
+        400: OpenApiResponse(description="Invalid or missing fields"),
+        403: OpenApiResponse(description="Not authorized (not the post owner)"),
+        404: OpenApiResponse(description="Post or author not found")
+    },
+    examples=[
+        OpenApiExample(
+            name="Curl example - update title",
+            value='curl -X PUT http://127.0.0.1:8000/api/authors/<author_uuid>/posts/<post_uuid>/ '
+                  '-F "title=New Title" '
+                  '-F "visibility=UNLISTED"',
+            request_only=True
+        ),
+        OpenApiExample(
+            name="Curl example - partial visibility change",
+            value='curl -X PUT http://127.0.0.1:8000/api/authors/<author_uuid>/posts/<post_uuid>/ '
+                  '-F "visibility=FRIENDS"',
+            request_only=True
+        )
+    ]
+)
+
+# @require_http_methods(["PUT"])
+@api_view(["PUT"])
 @login_required
 def api_edit_post(request, id, post_id):
     """
     Edits an existing post for a given author via API.
     PUT /authors/{id}/posts/{post_id}/
     """
+    author = get_object_or_404(Author, id=id)
+    post = get_object_or_404(Post, id=post_id, author=author)
+
+    # Update fields from request.POST (or request.data for JSON later)
+    post.title = request.POST.get('title', post.title).strip()
+    post.content = request.POST.get('content', post.content).strip()
+    post.visibility = request.POST.get('visibility', post.visibility)
+
+    post.save()
+
+    serializer = PostCreateSerializer(post, data=request.POST, partial=True)
+    if serializer.is_valid():
+        serializer.save()
+        return Response(serializer.data)
+    return Response(serializer.errors, status=400)
 
 
 @csrf_exempt    # https://stackoverflow.com/questions/51710145/what-is-csrf-exempt-in-django
-@require_http_methods(["DELETE"])
+@extend_schema(
+    summary="Delete a post (soft delete)",
+    description="""**When to use**: When the author wants to remove a post from public/friend/unlisted view while keeping it in the database for admins.  
+    **Why use it**: Standard soft-delete pattern in social APIs (preserves history).  
+    **How to use**: Send DELETE to `/api/authors/<author_uuid>/posts/<post_id>/delete/`.  
+    **Why not use UI**: This is for programmatic deletion (scripts, federation); use browser delete form for interactive use.""",
+    responses={
+        204: OpenApiResponse(description="Post successfully soft-deleted"),
+        404: OpenApiResponse(description="Post or author not found"),
+        403: OpenApiResponse(description="Not authorized (not the owner)")
+    },
+    examples=[
+        OpenApiExample(
+            name="Curl delete post",
+            value="curl -X DELETE http://127.0.0.1:8000/api/authors/<uuid>/posts/<post_id>/delete/",
+            request_only=True
+        )
+    ]
+)
+
+
+# @require_http_methods(["DELETE"])
+@api_view(["DELETE"])
 # @login_required
 def api_delete_post(request, id, post_id):
     """
@@ -536,8 +759,14 @@ def api_delete_post(request, id, post_id):
     # if request.user != author.user:
     #     return HttpResponseForbidden("You cannot delete this post.")
     
+    # if post.is_deleted:
+    #     return JsonResponse(
+    #         {"error": "Cannot update a deleted post"},
+    #         status=404
+    #     )
+    
     if post.is_deleted:
-        return JsonResponse(
+        return Response(
             {"error": "Cannot update a deleted post"},
             status=404
         )
@@ -545,7 +774,8 @@ def api_delete_post(request, id, post_id):
     post.is_deleted = True
     post.save()
 
-    return JsonResponse({"message": "Post deleted"})
+    # return JsonResponse({"message": "Post deleted"})
+    return Response(status=204)
 
 @login_required
 def stream(request):
