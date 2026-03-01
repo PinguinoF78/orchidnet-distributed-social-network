@@ -59,6 +59,20 @@ urlpatterns = [
     # DELETE post
     path('api/authors/<uuid:id>/posts/<uuid:post_id>/delete/', views.api_delete_post, name='api_delete_post'),
 
+    # GET, PUT, DELETE to handle following
+    path('api/authors/<uuid:id>/following/<path:fqid>/', views.api_following, name='api_following'),
+
+    # GET, PUT, DELETE to handle followers
+    path('api/authors/<uuid:id>/followers/<path:fqid>/', views.api_followers, name='api_followers'),
+
+    path('api/authors/<uuid:id>/following/', views.api_following_list, name='api_following_list'),
+
+    path('api/authors/<uuid:id>/followers/', views.api_followers_list, name='api_followers_list'),
+
+    # POST inbox
+    path('api/authors/<uuid:id>/inbox/', views.api_inbox, name='api_inbox'),
+
+
     # Streams
     path('stream/', views.stream, name='stream'),
 ]
