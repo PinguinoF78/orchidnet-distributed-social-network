@@ -820,11 +820,127 @@ def stream(request):
         'current_author': current_author
     })
 
+@extend_schema(
+    summary="Get a list authors that the selected author is following",
+    description="""**When to use**: When the author wants a list of authors they are following.  
+    **Why use it**: Allows the use of third-party ui while communicating with our server.
+    **How to use**: Send GET \"/api/authors/<id>/following/<url_encoded_fqid>/\"."""
+    ,
+    responses={
+        200: OpenApiResponse(description="Operation successfull", examples=[
+                OpenApiExample(
+                    name="list of following",
+                    value={"type": "following", 
+                           "following": [{"type":"author",
+                                          "id": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb",
+                                          "host": "http://darkorchid/api/",
+                                          "displayName": "Amy",
+                                          "github": "http://github.com/amy",
+                                          "profileImage": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/entries/1a083be8-e6ca-458e-a0b0-3abf5e012aec/image",
+                                          "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"},
+                                         {"type":"author",
+                                          "id": "http://darkorchid/api/authors/3a083be8-e6ca-458e-a0b0-3abf5e012aef",
+                                          "host": "http://darkorchid/api/",
+                                          "displayName": "Jane",
+                                          "github": "http://github.com/jane",
+                                          "profileImage": "http://darkorchid/api/authors/3a083be8-e6ca-458e-a0b0-3abf5e012aef/entries/5a083be8-e6ca-458e-a0b0-3abf5e012aee/image",
+                                          "web": "http://darkorchid/authors/3a083be8-e6ca-458e-a0b0-3abf5e012aef"}
+                                        ]})]),
+        403: OpenApiResponse(description="You are not authorized"),
+        404: OpenApiResponse(description="Author does not exist")
+    },
+    examples=[
+        OpenApiExample(
+            name="get a list of following",
+            value="curl -u \"username:password\" -X GET http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/",
+            request_only=True
+        )
+    ]
+)
+@api_view(["GET"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_following_list(request, id):
-    pass
+    """
+    GET a list of authors that the selected author is following
+    """
+    author = get_object_or_404(Author, id=id)
+    if not (hasattr(request.user, "author") and request.user.author==author):
+        return JsonResponse({"error": "not authorized"}, status=403)
+    
+    following_list = author.following.all()
+    data = []
+    for following in following_list:
+        data.append({"type":"author",
+                     "id":following.api_url,
+                     "host": following.host,
+                     "displayName":following.displayName,
+                     "github": following.github,
+                     "profileImage": following.profileImage,
+                     "web": following.url})
+        
+    return JsonResponse(data={"type": "following", "following": data}, status=200)
 
+@extend_schema(
+    summary="Get a list of the selected author's followers",
+    description="""**When to use**: When the author wants a list of followers.  
+    **Why use it**: Allows the use of third-party ui while communicating with our server.
+    **How to use**: Send GET \"/api/authors/<id>/followers/<url_encoded_fqid>/\"."""
+    ,
+    responses={
+        200: OpenApiResponse(description="Operation successfull", examples=[
+                OpenApiExample(
+                    name="list of followers",
+                    value={"type": "followers", 
+                           "followers": [{"type":"author",
+                                          "id": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb",
+                                          "host": "http://darkorchid/api/",
+                                          "displayName": "Amy",
+                                          "github": "http://github.com/amy",
+                                          "profileImage": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/entries/1a083be8-e6ca-458e-a0b0-3abf5e012aec/image",
+                                          "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"},
+                                         {"type":"author",
+                                          "id": "http://darkorchid/api/authors/3a083be8-e6ca-458e-a0b0-3abf5e012aef",
+                                          "host": "http://darkorchid/api/",
+                                          "displayName": "Jane",
+                                          "github": "http://github.com/jane",
+                                          "profileImage": "http://darkorchid/api/authors/3a083be8-e6ca-458e-a0b0-3abf5e012aef/entries/5a083be8-e6ca-458e-a0b0-3abf5e012aee/image",
+                                          "web": "http://darkorchid/authors/3a083be8-e6ca-458e-a0b0-3abf5e012aef"}
+                                        ]})]),
+        403: OpenApiResponse(description="You are not authorized"),
+        404: OpenApiResponse(description="Author does not exist")
+    },
+    examples=[
+        OpenApiExample(
+            name="get a list of followers",
+            value="curl -u \"username:password\" -X GET http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/followers/",
+            request_only=True
+        )
+    ]
+)
+@api_view(["GET"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_followers_list(request, id):
-    pass
+    """
+    GET a list of the selected author's followers
+    """
+    author = get_object_or_404(Author, id=id)
+    if not (hasattr(request.user, "author") and request.user.author==author):
+        return JsonResponse({"error": "not authorized"}, status=403)
+    
+    followers_list = author.followers.all()
+    data = []
+    for followers in followers_list:
+        data.append({"type":"author",
+                     "id":followers.api_url,
+                     "host": followers.host,
+                     "displayName":followers.displayName,
+                     "github": followers.github,
+                     "profileImage": followers.profileImage,
+                     "web": followers.url})
+        
+    return JsonResponse(data={"type": "followers", "followers": data}, status=200)
 
 @extend_schema(
     summary="Check, add or delete an author in following",
@@ -833,7 +949,15 @@ def api_followers_list(request, id):
     **How to use**: Send GET, PUT, or DELETE to \"/api/authors/<id>/following/<url_encoded_fqid>/\"."""
     ,
     responses={
-        200: OpenApiResponse(description="Operation successfull"),
+        200: OpenApiResponse(description="Operation successfull", example=OpenApiExample(
+                        name="GET specific author in following",
+                        value={"type":"author",
+                               "id": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb",
+                               "host": "http://darkorchid/api/",
+                               "displayName": "Amy",
+                               "github": "http://github.com/amy",
+                               "profileImage": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/entries/1a083be8-e6ca-458e-a0b0-3abf5e012aec/image",
+                               "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"})),
         400: OpenApiResponse(description="Error with the urlencode fqid"),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="Operation not successfull")
@@ -874,7 +998,13 @@ def api_following(request, id, fqid):
     if request.method == "GET":
         try:
             author_to_check = (author.following.all() | author.friends.all()).get(api_url=api_url)
-            return JsonResponse({"message": "is following fqid author"}, status=200)
+            return JsonResponse({"type":"author",
+                     "id":author_to_check.api_url,
+                     "host": author_to_check.host,
+                     "displayName":author_to_check.displayName,
+                     "github": author_to_check.github,
+                     "profileImage": author_to_check.profileImage,
+                     "web": author_to_check.url}, status=200)
         except:
             return JsonResponse({"error": "not following fqid author"}, status=404)
 
@@ -925,7 +1055,15 @@ def api_following(request, id, fqid):
     **How to use**: Send GET, PUT, or DELETE to \"/api/authors/<id>/followers/<url_encoded_fqid>/\"."""
     ,
     responses={
-        200: OpenApiResponse(description="Operation successfull"),
+        200: OpenApiResponse(description="Operation successfull", example=OpenApiExample(
+                        name="GET specific author in followers",
+                        value={"type":"author",
+                               "id": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb",
+                               "host": "http://darkorchid/api/",
+                               "displayName": "Amy",
+                               "github": "http://github.com/amy",
+                               "profileImage": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/entries/1a083be8-e6ca-458e-a0b0-3abf5e012aec/image",
+                               "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"})),
         400: OpenApiResponse(description="Error with the urlencode fqid"),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="Operation not successfull")
@@ -966,7 +1104,13 @@ def api_followers(request, id, fqid):
     if request.method == "GET":
         try:
             author_to_check = (author.followers.all() | author.friends.all()).get(api_url=api_url)
-            return JsonResponse({"message": f"{author_to_check.displayName} is a follower of {author.displayName}"}, status=200)
+            return JsonResponse({"type":"author",
+                     "id":author_to_check.api_url,
+                     "host": author_to_check.host,
+                     "displayName":author_to_check.displayName,
+                     "github": author_to_check.github,
+                     "profileImage": author_to_check.profileImage,
+                     "web": author_to_check.url}, status=200)
         except:
             return JsonResponse({"error": "not in followers"}, status=404)
 
@@ -1038,7 +1182,6 @@ def api_followers(request, id, fqid):
     examples=[
         OpenApiExample(
             name="Follow request body",
-            request_only=True,
             value = {
                 "type": "follow",      
                 "actor":{
@@ -1063,7 +1206,6 @@ def api_followers(request, id, fqid):
         ),
         OpenApiExample(
             name="Entry body",
-            request_only=True,
             value = {
                 "type":"entry",
                 "title":"An entry title about things",
