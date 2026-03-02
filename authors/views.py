@@ -683,6 +683,7 @@ def api_authors_list(request):
         404: OpenApiResponse(description="Author not found.")
     }
 )
+@api_view(["GET", "PUT"])
 def api_author_profile(request, id):
     """
     GET /api/authors/{id}/ — get author
