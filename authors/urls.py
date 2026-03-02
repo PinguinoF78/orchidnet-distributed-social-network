@@ -70,7 +70,7 @@ urlpatterns = [
     path('api/authors/<uuid:id>/followers/', views.api_followers_list, name='api_followers_list'),
 
     # POST inbox
-    path('api/authors/<uuid:id>/inbox/', views.api_inbox, name='api_inbox'),
+    path('api/authors/<uuid:id>/inbox', views.api_inbox, name='api_inbox'),
 
 
     # Streams

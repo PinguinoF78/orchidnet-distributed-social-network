@@ -158,7 +158,7 @@ def signup(request):
         form = UserCreationForm(request.POST)
         if form.is_valid():
             user = form.save()
-            author = Author.objects.create(displayName = user.username, user = user, host=f"https://{request.get_host()}/api/") # uses username as default displayName
+            author = Author.objects.create(displayName = user.username, user = user, host=f"http://{request.get_host()}/api/") # uses username as default displayName
             Inbox.objects.create(author=author) 
             login(request, user)
             return redirect('home')
@@ -868,7 +868,7 @@ def api_following_list(request, id):
     if not (hasattr(request.user, "author") and request.user.author==author):
         return JsonResponse({"error": "not authorized"}, status=403)
     
-    following_list = author.following.all()
+    following_list = author.following.all() | author.friends.all()
     data = []
     for following in following_list:
         data.append({"type":"author",
@@ -929,7 +929,7 @@ def api_followers_list(request, id):
     if not (hasattr(request.user, "author") and request.user.author==author):
         return JsonResponse({"error": "not authorized"}, status=403)
     
-    followers_list = author.followers.all()
+    followers_list = author.followers.all() | author.friends.all()
     data = []
     for followers in followers_list:
         data.append({"type":"author",
@@ -949,7 +949,7 @@ def api_followers_list(request, id):
     **How to use**: Send GET, PUT, or DELETE to \"/api/authors/<id>/following/<url_encoded_fqid>/\"."""
     ,
     responses={
-        200: OpenApiResponse(description="Operation successfull", example=OpenApiExample(
+        200: OpenApiResponse(description="Operation successfull", examples=OpenApiExample(
                         name="GET specific author in following",
                         value={"type":"author",
                                "id": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb",
@@ -965,17 +965,17 @@ def api_followers_list(request, id):
     examples=[
         OpenApiExample(
             name="check if following fqid author",
-            value="curl -u \"username:password\" -X GET http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/https%3A%2F%2F127.0.0.1%3A8000%2Fapi%2Fauthors%2Ff3e32f7d-2411-47ce-ae4b-3db74103a599%2F",
+            value="curl -u \"username:password\" -X GET http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/http%3A%2F%2F127.0.0.1%3A8000%2Fapi%2Fauthors%2Ff3e32f7d-2411-47ce-ae4b-3db74103a599%2F",
             request_only=True
         ),
         OpenApiExample(
             name="send a friend request to fqid author",
-            value="curl -u \"username:password\" -X PUT http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/https%3A%2F%2F127.0.0.1%3A8000%2Fapi%2Fauthors%2Ff3e32f7d-2411-47ce-ae4b-3db74103a599%2F",
+            value="curl -u \"username:password\" -X PUT http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/http%3A%2F%2F127.0.0.1%3A8000%2Fapi%2Fauthors%2Ff3e32f7d-2411-47ce-ae4b-3db74103a599%2F",
             request_only=True
         ),
         OpenApiExample(
             name="unfollow fqid author",
-            value="curl -u \"username:password\" -X DELETE http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/https%3A%2F%2F127.0.0.1%3A8000%2Fapi%2Fauthors%2Ff3e32f7d-2411-47ce-ae4b-3db74103a599%2F",
+            value="curl -u \"username:password\" -X DELETE http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/http%3A%2F%2F127.0.0.1%3A8000%2Fapi%2Fauthors%2Ff3e32f7d-2411-47ce-ae4b-3db74103a599%2F",
             request_only=True
         )
     ]
@@ -1038,15 +1038,19 @@ def api_following(request, id, fqid):
 
     elif request.method == "DELETE":
         try:
-            author_to_delete = (author.following.all() | author.friends.all()).get(api_url=api_url)
-            if author.friends.filter(api_url=api_url).exists():
+            author_to_delete = Author.objects.get(api_url=api_url)
+            if author_to_delete.inbox.incoming_follow_requests.filter(api_url=author.api_url).exists():
+                author_to_delete.inbox.incoming_follow_requests.remove(author)
+            elif author.friends.filter(api_url=api_url).exists():
                 author.friends.remove(author_to_delete)
                 author.followers.add(author_to_delete)
             elif author.following.filter(api_url=api_url).exists():
                 author.following.remove(author_to_delete)
-            return JsonResponse({"message": "fqid author is unfollowed"}, status=200)
+            else:
+                return JsonResponse({"error": "not following fqid author"}, status=404)
+            return JsonResponse({"message": "fqid author is unfollowed or request revoked"}, status=200)
         except:
-            return JsonResponse({"error": "not following fqid author"}, status=404)
+            return JsonResponse({"error": "ERROR not following fqid author"}, status=404)
 
 @extend_schema(
     summary="Check, add or delete an author in followers",
@@ -1055,7 +1059,7 @@ def api_following(request, id, fqid):
     **How to use**: Send GET, PUT, or DELETE to \"/api/authors/<id>/followers/<url_encoded_fqid>/\"."""
     ,
     responses={
-        200: OpenApiResponse(description="Operation successfull", example=OpenApiExample(
+        200: OpenApiResponse(description="Operation successfull", examples=OpenApiExample(
                         name="GET specific author in followers",
                         value={"type":"author",
                                "id": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb",
@@ -1071,17 +1075,17 @@ def api_following(request, id, fqid):
     examples=[
         OpenApiExample(
             name="check if fqid author is a follower",
-            value="curl -u \"username:password\" -X GET http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/https%3A%2F%2F127.0.0.1%3A8000%2Fapi%2Fauthors%2Ff3e32f7d-2411-47ce-ae4b-3db74103a599%2F",
+            value="curl -u \"username:password\" -X GET http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/http%3A%2F%2F127.0.0.1%3A8000%2Fapi%2Fauthors%2Ff3e32f7d-2411-47ce-ae4b-3db74103a599%2F",
             request_only=True
         ),
         OpenApiExample(
             name="decline fqid author's friend request",
-            value="curl -u \"username:password\" -X PUT http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/https%3A%2F%2F127.0.0.1%3A8000%2Fapi%2Fauthors%2Ff3e32f7d-2411-47ce-ae4b-3db74103a599%2F",
+            value="curl -u \"username:password\" -X PUT http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/http%3A%2F%2F127.0.0.1%3A8000%2Fapi%2Fauthors%2Ff3e32f7d-2411-47ce-ae4b-3db74103a599%2F",
             request_only=True
         ),
         OpenApiExample(
             name="remove fqid author from followers",
-            value="curl -u \"username:password\" -X DELETE http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/https%3A%2F%2F127.0.0.1%3A8000%2Fapi%2Fauthors%2Ff3e32f7d-2411-47ce-ae4b-3db74103a599%2F",
+            value="curl -u \"username:password\" -X DELETE http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/http%3A%2F%2F127.0.0.1%3A8000%2Fapi%2Fauthors%2Ff3e32f7d-2411-47ce-ae4b-3db74103a599%2F",
             request_only=True
         )
     ]
@@ -1123,7 +1127,6 @@ def api_followers(request, id, fqid):
                 author.friends.add(author_to_add)
             else:
                 author.followers.add(author_to_add)
-            author.save()
             return JsonResponse({"message": "accepted fqid author's request"}, status=200)
         else:
             return JsonResponse({"error": "fqid author has not requested to follow"}, status=404)
@@ -1131,7 +1134,7 @@ def api_followers(request, id, fqid):
     elif request.method == "DELETE":
         try:
             author_to_delete = Author.objects.get(api_url=api_url)
-            if not author.inbox.incoming_follow_requests.filter(api_url=api_url).exists():
+            if author.inbox.incoming_follow_requests.filter(api_url=api_url).exists():
                 author.inbox.incoming_follow_requests.remove(author_to_delete)
             elif author.friends.filter(api_url=api_url).exists():
                 author.friends.remove(author_to_delete)

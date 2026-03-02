@@ -35,10 +35,10 @@ class Author(models.Model):
         Overall, this method ensures that each author has a unique & accessible URL.
         """
         if not self.url:
-            self.url = f"{self.host[0:-4]}authors/{self.id}/"
+            self.url = f"{self.host[0:-4]}authors/{self.id}"
         
         if not self.api_url:
-            self.api_url = f"{self.host}authors/{self.id}/"
+            self.api_url = f"{self.host}authors/{self.id}"
 
         super().save(*args, **kwargs)
 
@@ -104,10 +104,10 @@ class Post(models.Model):
         Overall, this method ensures that each post has a unique & accessible URL.
         """
         if not self.url:
-            self.url = f"{self.author.url}entries/{self.id}/"
+            self.url = f"{self.author.url}/entries/{self.id}"
         
         if not self.api_url:
-            self.api_url = f"{self.author.api_url}entries/{self.id}/"
+            self.api_url = f"{self.author.api_url}/entries/{self.id}"
 
         super().save(*args, **kwargs)
 
