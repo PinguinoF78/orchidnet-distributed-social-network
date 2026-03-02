@@ -100,7 +100,7 @@ class APIFollowAndStreamTests(TestCase):
         now = timezone.now()
 
         Post.objects.create(
-            author=self.author_a,
+            author=self.author_b,
             title="Old Public",
             content="old",
             content_type="text/plain",
@@ -110,7 +110,7 @@ class APIFollowAndStreamTests(TestCase):
         )
 
         Post.objects.create(
-            author=self.author_a,
+            author=self.author_b,
             title="New Public",
             content="new",
             content_type="text/plain",
@@ -120,7 +120,7 @@ class APIFollowAndStreamTests(TestCase):
         )
 
         Post.objects.create(
-            author=self.author_a,
+            author=self.author_b,
             title="Unlisted Hidden",
             content="nope",
             content_type="text/plain",
@@ -130,7 +130,7 @@ class APIFollowAndStreamTests(TestCase):
         )
 
         Post.objects.create(
-            author=self.author_a,
+            author=self.author_b,
             title="Deleted Hidden",
             content="nope",
             content_type="text/plain",

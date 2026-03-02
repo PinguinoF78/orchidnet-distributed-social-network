@@ -1172,7 +1172,7 @@ def api_author_stream(request, author_id):
               .exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
 
     serializer = PostSerializer(posts, many=True)
-    return Response({"type": "posts", "items": serializer.data}, status=200)
+    return JsonResponse({"type": "posts", "items": serializer.data}, status=200)
 
 
 @extend_schema(
@@ -1404,7 +1404,7 @@ def api_followers_list(request, id):
     return JsonResponse(data={"type": "followers", "followers": data}, status=200)
 
 @extend_schema(
-    summary="Check, add or delete an author in following",
+    summary="GET: Check if following author, PUT: send follow request, DELETE: unfollow an author",
     description="""**When to use**: When the author wants check, follow (send request), or unfollow another author.  
     **Why use it**: Allows the use of third-party ui while communicating with our server.
     **How to use**: Send GET, PUT, or DELETE to \"/api/authors/<id>/following/<url_encoded_fqid>/\"."""
@@ -1454,7 +1454,7 @@ def api_following(request, id, fqid):
     if not (hasattr(request.user, "author") and request.user.author==author):
         return JsonResponse({"error": "not authorized"}, status=403)
     
-    api_url = urllib.parse.unquote_plus(fqid)
+    api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
 
     if request.method == "GET":
         try:
@@ -1514,7 +1514,7 @@ def api_following(request, id, fqid):
             return JsonResponse({"error": "ERROR not following fqid author"}, status=404)
 
 @extend_schema(
-    summary="Check, add or delete an author in followers",
+    summary="GET: Check if an author in followers, PUT: accept follow request, DELETE: decline follow request/remove follower",
     description="""**When to use**: When the author wants check if another author is a follower, accept follow request, or deny request/remove another author from followers.  
     **Why use it**: Allows the use of third-party ui while communicating with our server.
     **How to use**: Send GET, PUT, or DELETE to \"/api/authors/<id>/followers/<url_encoded_fqid>/\"."""
@@ -1564,7 +1564,7 @@ def api_followers(request, id, fqid):
     if not (hasattr(request.user, "author") and request.user.author==author):
         return JsonResponse({"error": "not authorized"}, status=403)
 
-    api_url = urllib.parse.unquote_plus(fqid)
+    api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
 
     if request.method == "GET":
         try:
@@ -1580,9 +1580,9 @@ def api_followers(request, id, fqid):
             return JsonResponse({"error": "not in followers"}, status=404)
 
     elif request.method == "PUT":
-        if author.inbox.incoming_follow_request.filter(api_url=api_url).exists():
+        if author.inbox.incoming_follow_requests.filter(api_url=api_url).exists():
             author_to_add = Author.objects.get(api_url=api_url)
-            author.inbox.incoming_follow_request.remove(author_to_add)
+            author.inbox.incoming_follow_requests.remove(author_to_add)
             if author.following.filter(api_url=api_url).exists():
                 author.following.remove(author_to_add)
                 author.friends.add(author_to_add)
