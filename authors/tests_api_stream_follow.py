@@ -1,9 +1,12 @@
-"""API tests covering:
-  - Stream: GET /api/authors/<author_id>/stream
-  - Follow requests: GET /api/authors/<author_id>/follow_requests (or /follow-requests)
-  - Followers: GET/PUT/DELETE /api/authors/<author_id>/followers(/<fqid>)
-  - Following: GET/PUT/DELETE /api/authors/<author_id>/following(/<fqid>)
-  - Inbox: POST /api/authors/<author_id>/inbox
+# The following API test code was written with assistance from OpenAI (ChatGPT).
+# Prompt used: “Review the project files and help me debug test
+# import issues and to structure endpoint tests.”
+# Date: 2026-03-02
+
+
+"""
+API tests for stream, follow requests, 
+followers, following, and inbox endpoints.
 """
 
 
@@ -24,7 +27,7 @@ class APIFollowAndStreamTests(TestCase):
     def setUp(self):
         self.client = Client()
 
-        # Use an API-ish host so branches that generate api_url from host behave nicely.
+        # using an API host so branches that generate api_url from host behave consistently
         self.user_a = User.objects.create_user(username="api_alice", password="pass123")
         self.author_a = Author.objects.create(
             user=self.user_a,
@@ -46,10 +49,7 @@ class APIFollowAndStreamTests(TestCase):
     # helpers
 
     def _first_existing(self, method: str, paths, *, data=None, content_type=None):
-        """
-        Try a few candidate URLs and return the first non-404 response.
-        If all are 404, skip the test (endpoint not implemented yet).
-        """
+        
         for p in paths:
             resp = getattr(self.client, method)(p, data=data, content_type=content_type)
             if resp.status_code != 404:
@@ -57,12 +57,7 @@ class APIFollowAndStreamTests(TestCase):
         self.skipTest(f"Endpoint not implemented yet (all 404): {paths}")
 
     def _extract_post_list(self, payload):
-        """
-        Different branches return different shapes:
-          - list: [ {...}, {...} ]
-          - dict with items/src/posts/entries
-        Normalize to a list of dicts.
-        """
+    
         if isinstance(payload, list):
             return payload
         if isinstance(payload, dict):
@@ -72,11 +67,9 @@ class APIFollowAndStreamTests(TestCase):
         self.fail(f"Unrecognized JSON shape for list response: {type(payload)} {payload}")
 
     def _ensure_inbox_model(self):
-        """
-        Some branches have Inbox model; some don't.
-        """
+        
         try:
-            from .models import Inbox  # type: ignore
+            from .models import Inbox 
             return Inbox
         except Exception:
             return None
@@ -142,13 +135,13 @@ class APIFollowAndStreamTests(TestCase):
         self.assertNotIn("Unlisted Hidden", titles)
         self.assertNotIn("Deleted Hidden", titles)
 
-        # Newest first (relative check)
+        # newest first 
         self.assertLess(titles.index("New Public"), titles.index("Old Public"))
 
     # follow requests lists
 
     def test_api_follow_requests_list_auth_and_shape(self):
-        # Candidate endpoints 
+        
         paths = [
             f"/api/authors/{self.author_a.id}/follow_requests/",
             f"/api/authors/{self.author_a.id}/follow-requests/",
@@ -156,8 +149,7 @@ class APIFollowAndStreamTests(TestCase):
             f"/api/authors/{self.author_a.id}/follow-requests",
         ]
 
-        # If it exists, it should usually require auth for the same author.
-        # First try without auth; if it’s 401/403 we’ll log in and continue.
+    
         _, resp0 = self._first_existing("get", paths)
         if resp0.status_code in (401, 403):
             self.client.force_login(self.user_a)
@@ -178,18 +170,10 @@ class APIFollowAndStreamTests(TestCase):
         else:
             self.fail(f"Unexpected follow_requests response type: {type(data)}")
 
-    # -------------------------
     # FOLLOWERS / FOLLOWING / INBOX
-    # -------------------------
 
     def test_api_following_followers_and_inbox_flow_smoke(self):
-        """
-        Minimal end-to-end smoke:
-          - PUT following/<fqid> should create a follow request (or equivalent)
-          - follower can accept via PUT followers/<fqid>
-        This auto-skips if the endpoints aren’t present yet.
-        """
-        # Only attempt if the project has api_url (fqid needs it)
+     
         if not hasattr(self.author_a, "api_url") or not hasattr(self.author_b, "api_url"):
             self.skipTest("Author.api_url not present on this branch (follow API not ready).")
 
@@ -200,12 +184,11 @@ class APIFollowAndStreamTests(TestCase):
             f"/api/authors/{self.author_b.id}/inbox",
         ]
 
-        # If any of these are missing, skip (not implemented yet)
+        # If any of these are missing, skip if not implemented yet
         self._first_existing("get", following_list_paths)
         self._first_existing("get", followers_list_paths)
         self._first_existing("post", inbox_paths, data=json.dumps({}), content_type="application/json")
 
-        # Use URL-encoded fqid
         fqid_b = quote_plus(str(self.author_b.api_url))
         fqid_a = quote_plus(str(self.author_a.api_url))
 
@@ -218,18 +201,15 @@ class APIFollowAndStreamTests(TestCase):
             f"/api/authors/{self.author_b.id}/followers/{fqid_a}",
         ]
 
-        # Actor (A) sends follow request (PUT following/<fqid>)
         self.client.force_login(self.user_a)
         _, put_follow = self._first_existing("put", following_item_paths)
         self.assertIn(put_follow.status_code, (200, 201, 204))
 
-        # Target (B) accepts via PUT followers/<fqid>
         self.client.logout()
         self.client.force_login(self.user_b)
         _, put_accept = self._first_existing("put", followers_item_paths)
         self.assertIn(put_accept.status_code, (200, 201, 204))
 
-        # Optional: verify the relationship exists if the model fields exist
         if hasattr(self.author_b, "followers"):
             self.author_b.refresh_from_db()
             self.assertTrue(

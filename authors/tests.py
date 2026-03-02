@@ -1,7 +1,4 @@
 from django.test import TestCase
-
-# Create your tests here.
-
 import base64
 from datetime import timedelta
 
@@ -15,12 +12,10 @@ from .models import Author, Post
 
 
 class UserStoryTests(TestCase):
-    """Tests that exercise the web views and the minimal API endpoints."""
 
     def setUp(self):
         self.client = Client()
 
-        # Two local authors
         self.user_a = User.objects.create_user(username="alice", password="pass123")
         self.author_a = Author.objects.create(
             user=self.user_a,
@@ -39,7 +34,7 @@ class UserStoryTests(TestCase):
             profileImage="",
         )
 
-    # Helpers
+    # helpers
 
     def _make_post(
         self,
@@ -67,7 +62,7 @@ class UserStoryTests(TestCase):
             post.refresh_from_db()
         return post
 
-    # 0.02 — Node can host multiple authors (list authors)
+    # 0.02 — node can host multiple authors
 
     def test_US_0_02_authors_list_shows_multiple_authors(self):
         url = reverse("authors_list")
@@ -78,7 +73,7 @@ class UserStoryTests(TestCase):
         self.assertIn("Alice", html)
         self.assertIn("Bob", html)
 
-    # 01.05 — Profile shows PUBLIC posts, newest first
+    # 01.05 — profile shows public posts, newest first
 
     def test_US_01_05_profile_shows_public_posts_newest_first(self):
         now = timezone.now()
@@ -106,20 +101,20 @@ class UserStoryTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         html = resp.content.decode("utf-8")
 
-        # Only PUBLIC posts show up
+        # public posts show up
         self.assertIn(old_pub.title, html)
         self.assertIn(new_pub.title, html)
         self.assertNotIn("Unlisted Should Not Appear", html)
 
-        # Newest first
+        # newest first
         self.assertLess(html.index(new_pub.title), html.index(old_pub.title))
 
-    # 02.11 — Manage posts via browser (create/edit/delete)
+    # 02.11 — manage posts via browser
 
     def test_US_02_11_create_edit_delete_post_via_browser(self):
         self.client.login(username="alice", password="pass123")
 
-        # Create (TEXT)
+        # create TEXT
         create_url = reverse("create_post", kwargs={"id": self.author_a.id})
         resp = self.client.post(
             create_url,
@@ -135,7 +130,7 @@ class UserStoryTests(TestCase):
         post = Post.objects.get(author=self.author_a, title="Initial")
         self.assertFalse(post.is_deleted)
 
-        # Edit
+        # edit
         edit_url = reverse(
             "edit_post", kwargs={"id": self.author_a.id, "post_id": post.id}
         )
@@ -154,7 +149,7 @@ class UserStoryTests(TestCase):
         self.assertEqual(post.content, "new content")
         self.assertEqual(post.visibility, Post.Visibility.UNLISTED)
 
-        # Delete (soft delete)
+        # delete
         delete_url = reverse(
             "delete_post", kwargs={"id": self.author_a.id, "post_id": post.id}
         )
@@ -164,13 +159,13 @@ class UserStoryTests(TestCase):
         self.assertTrue(post.is_deleted)
         self.assertTrue(Post.objects.filter(id=post.id).exists())
 
-        # Not shown in own post list after deletion
+        # not shown in own post list after deletion
         list_url = reverse("post_list", kwargs={"id": self.author_a.id})
         list_resp = self.client.get(list_url)
         self.assertEqual(list_resp.status_code, 200)
         self.assertNotIn("Updated", list_resp.content.decode("utf-8"))
 
-    # 02.07 — Image posts can be created (stored as base64)
+    # 02.07 — Image posts can be created 
 
     def test_US_02_07_create_image_post_stores_base64(self):
         self.client.login(username="alice", password="pass123")
@@ -184,7 +179,7 @@ class UserStoryTests(TestCase):
             data={
                 "title": "My Image",
                 "visibility": Post.Visibility.PUBLIC,
-                "type": Post.Type.IMAGE,  # triggers image branch in view
+                "type": Post.Type.IMAGE, 
                 "img": upload,
             },
             follow=True,
@@ -198,7 +193,7 @@ class UserStoryTests(TestCase):
         decoded = base64.b64decode(post.content.encode("utf-8"))
         self.assertEqual(decoded, img_bytes)
 
-    # 03.01 — Public post listing behavior (anonymous sees only PUBLIC)
+    # 03.01 — public post listing behavior 
 
     def test_US_03_01_public_post_list_shows_only_public(self):
         now = timezone.now()
@@ -230,7 +225,7 @@ class UserStoryTests(TestCase):
         self.assertNotIn("Unlisted Hidden", html)
         self.assertNotIn("Friends Hidden", html)
 
-    # 03.01.01 — Logged-in author sees all of their own non-deleted posts
+    # 03.01.01 — Logged in author sees all of their own not deleted posts
 
     def test_US_03_01_01_author_sees_all_own_posts_in_list(self):
         self._make_post(author=self.author_a, title="P", visibility=Post.Visibility.PUBLIC)
@@ -252,9 +247,9 @@ class UserStoryTests(TestCase):
         self.assertIn("P", html)
         self.assertIn("U", html)
         self.assertIn("F", html)
-        self.assertNotIn("<h3>D</h3>", html)  # deleted post title excluded
+        self.assertNotIn("<h3>D</h3>", html)  
 
-    # 03.01.02 / 03.01.03 — UNLISTED is not on list but is accessible by direct link
+    # 03.01.02 / 03.01.03 — unlisted is not on list but is accessible by direct link
 
     def test_US_03_01_02_unlisted_hidden_from_list_but_accessible_by_link(self):
         post = self._make_post(
@@ -274,7 +269,8 @@ class UserStoryTests(TestCase):
         detail_resp = self.client.get(detail_url)
         self.assertEqual(detail_resp.status_code, 200)
 
-    # 03.01.04 — Posts API returns a 'posts' object with a list of posts
+    # 04.03 — friends only posts which not accessible unless you're the author
+    # 04.08 — non friends cannot access friends only posts
 
     def test_US_04_03_04_08_friends_only_hidden_from_non_author(self):
         post = self._make_post(
@@ -294,13 +290,13 @@ class UserStoryTests(TestCase):
         other_resp = self.client.get(detail_url)
         self.assertEqual(other_resp.status_code, 404)
 
-        # Owner: allowed
+        # owner is allowed
         self.client.logout()
         self.client.login(username="alice", password="pass123")
         owner_resp = self.client.get(detail_url)
         self.assertEqual(owner_resp.status_code, 200)
 
-    # 04.10 — Author can always view their own not deleted posts regardless of visibility
+    # 04.10 — author can always view their own not deleted posts regardless of visibility
 
     def test_US_04_10_author_can_view_own_posts_regardless_of_visibility(self):
         pub = self._make_post(author=self.author_a, title="P", visibility=Post.Visibility.PUBLIC)
@@ -315,7 +311,7 @@ class UserStoryTests(TestCase):
             resp = self.client.get(url)
             self.assertEqual(resp.status_code, 200)
 
-    # 08.11 — Soft delete keeps data but hides it from normal views
+    # 08.11 — delete keeps data but hides it from normal views
 
     def test_US_08_11_soft_delete_keeps_row_in_db(self):
         self.client.login(username="alice", password="pass123")
@@ -336,7 +332,6 @@ class UserStoryTests(TestCase):
 
 
 class APISurfaceTests(TestCase):
-    """Direct tests of the API endpoints that exist"""
 
     def setUp(self):
         self.client = Client()
