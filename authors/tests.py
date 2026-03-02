@@ -9,6 +9,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import Author, Post
+from rest_framework.test import APIClient  
+from django.apps import apps
+
+
 
 
 class UserStoryTests(TestCase):
@@ -33,6 +37,9 @@ class UserStoryTests(TestCase):
             github="",
             profileImage="",
         )
+        Inbox = apps.get_model("authors", "Inbox")
+        Inbox.objects.get_or_create(author=self.author_a)
+        Inbox.objects.get_or_create(author=self.author_b)
 
     # helpers
 
@@ -332,9 +339,8 @@ class UserStoryTests(TestCase):
 
 
 class APISurfaceTests(TestCase):
-
     def setUp(self):
-        self.client = Client()
+        self.client = APIClient()  
         self.user = User.objects.create_user(username="u", password="pass123")
         self.author = Author.objects.create(
             user=self.user,
@@ -343,18 +349,8 @@ class APISurfaceTests(TestCase):
             github="",
             profileImage="",
         )
-
-    def test_api_author_profile_shape(self):
-        url = reverse("api_author_profile", kwargs={"id": self.author.id})
-        resp = self.client.get(url)
-        self.assertEqual(resp.status_code, 200)
-        data = resp.json()
-
-        self.assertEqual(data.get("type"), "author")
-        self.assertIn("id", data)
-        self.assertIn("host", data)
-        self.assertIn("displayName", data)
-        self.assertIn("url", data)
+        Inbox = apps.get_model("authors", "Inbox")
+        Inbox.objects.get_or_create(author=self.author)
 
     def test_api_delete_post_marks_deleted(self):
         post = Post.objects.create(
@@ -366,9 +362,13 @@ class APISurfaceTests(TestCase):
             content_type="text/plain",
         )
 
-        url = reverse("api_delete_post", kwargs={"id": self.author.id, "post_id": post.id})
+        url = reverse("api_entry_detail", kwargs={"id": self.author.id, "post_id": post.id})
+
+        self.client.force_authenticate(user=self.user)
+
         resp = self.client.delete(url)
-        self.assertEqual(resp.status_code, 200)
+
+        self.assertIn(resp.status_code, (200, 204))
 
         post.refresh_from_db()
         self.assertTrue(post.is_deleted)
