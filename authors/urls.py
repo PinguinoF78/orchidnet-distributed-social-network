@@ -76,6 +76,8 @@ urlpatterns = [
     # POST inbox
     path('api/authors/<uuid:id>/inbox', views.api_inbox, name='api_inbox'),
 
+    # GET image entry file
+    path('api/authors/<uuid:id>/posts/<uuid:post_id>/image', views.post_file, name='post_file'),
 
     # Streams
     path('stream/', views.stream, name='stream'),
