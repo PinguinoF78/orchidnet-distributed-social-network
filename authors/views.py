@@ -316,7 +316,7 @@ def create_post(request, id):
                 for friend in author.friends.all():
                     friend.inbox.posts.add(post)
 
-            return redirect('post_list', id=author.id)
+            return redirect('home')
         
     return render(request, 'posts/create_post.html', {'author': author, 'visibility_choices': Post.Visibility.choices, 'type_choices': Post.Type.choices})
 
