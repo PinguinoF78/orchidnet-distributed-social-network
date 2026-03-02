@@ -920,12 +920,12 @@ def api_entries(request, id):
                 {
                     "type": "entry",
                     # fixed, it was str(p.id) — now returns full API URL to match spec format
-                    "id": f"{author.host}api/authors/{author.id}/entries/{p.id}",
+                    "id": f"{author.host}authors/{author.id}/entries/{p.id}",
                     "title": p.title,
                     "content": p.content,
                     "contentType": p.content_type,
                     "visibility": p.visibility,
-                    "author": f"{author.host}api/authors/{author.id}",
+                    "author": f"{author.host}authors/{author.id}",
                     "created_at": p.created_at.isoformat(),
                 }
                 for p in posts
@@ -1079,12 +1079,12 @@ def api_entry_detail(request, id, post_id):
         data = {
             "type": "entry",
             # fixed, same as before, it was str(post.id), now returns full API URL to match spec format
-            "id": f"{author.host}api/authors/{author.id}/entries/{post.id}",
+            "id": f"{author.host}authors/{author.id}/entries/{post.id}",
             "title": post.title,
             "content": post.content,
             "contentType": post.content_type,
             "visibility": post.visibility,
-            "author": f"{post.author.host}api/authors/{post.author.id}",
+            "author": f"{post.author.host}authors/{post.author.id}",
             "created_at": post.created_at.isoformat(),
         }
         return JsonResponse(data)
