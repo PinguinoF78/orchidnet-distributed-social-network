@@ -572,9 +572,10 @@ def stream(request):
         )
     ]
 )
-@api_view(["GET"])
+
+@api_view(["GET", "PUT"])
 def api_authors_list(request):
-    authors = Author.objects.all()
+    authors = Author.objects.all().order_by("id")
 
     # Pagination
     try:
@@ -588,9 +589,55 @@ def api_authors_list(request):
     paginated = authors[start:end]
 
     serializer = AuthorSerializer(paginated, many=True)
-    return JsonResponse({"type": "authors", "authors": serializer.data})
+    return JsonResponse({"type": "authors", "items": serializer.data}, status=200)
 
+@api_view(["GET", "POST"])
+def api_author_posts(request, id):
+    author = get_object_or_404(Author, id=id)
 
+    if request.method == "GET":
+        # tests expect {"items": [...]}
+        posts = (
+            Post.objects.filter(author=author, is_deleted=False)
+            .exclude(visibility=Post.Visibility.UNLISTED)
+            .order_by("-created_at")
+        )
+        return Response({"type": "posts", "items": PostSerializer(posts, many=True).data}, status=200)
+
+    if not request.user.is_authenticated or author.user_id != request.user.id:
+        return Response({"detail": "Forbidden"}, status=403)
+
+    serializer = PostCreateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    post = serializer.save(author=author)
+    return Response(PostSerializer(post).data, status=201)
+
+@api_view(["GET", "PUT", "DELETE"])
+def api_post_detail(request, id, post_id):
+    author = get_object_or_404(Author, id=id)
+    post = get_object_or_404(Post, id=post_id, author=author)
+
+    # Deleted posts visible only to admins
+    if post.is_deleted and not (request.user.is_authenticated and request.user.is_staff):
+        return Response({"detail": "Not found"}, status=404)
+
+    if request.method == "GET":
+        return Response(PostSerializer(post).data, status=200)
+
+    # PUT/DELETE must be owner
+    if not request.user.is_authenticated or author.user_id != request.user.id:
+        return Response({"detail": "Forbidden"}, status=403)
+
+    if request.method == "PUT":
+        serializer = PostCreateSerializer(post, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(PostSerializer(post).data, status=200)
+
+    # DELETE = soft delete
+    post.is_deleted = True
+    post.save(update_fields=["is_deleted"])
+    return Response(status=204)
 
 @extend_schema(
     methods=["GET"],
@@ -1094,7 +1141,7 @@ def api_author_stream(request, author_id):
               .exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
 
     serializer = PostSerializer(posts, many=True)
-    return Response(serializer.data)
+    return Response({"type": "posts", "items": serializer.data}, status=200)
 
 
 @extend_schema(

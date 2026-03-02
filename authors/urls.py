@@ -53,20 +53,22 @@ urlpatterns = [
     # GET single author
     path('api/authors/<uuid:id>/', views.api_author_profile, name='api_author_profile'),
 
-    # POST create new post -> should be entry as described in reqs
-    path('api/authors/<uuid:id>/entries/', views.api_entries, name='api_entries'),
+    # POST create new post
+    path("api/authors/<uuid:id>/posts/", views.api_author_posts, name="api_author_posts"),
+    # path('api/authors/<uuid:id>/entries/', views.api_entries, name='api_entries'),
 
     # PUT + DELETE for RESTful practice
     path('api/authors/<uuid:id>/entries/<uuid:post_id>/', views.api_entry_detail, name='api_entry_detail'),
-
+    path("api/authors/<uuid:id>/posts/<uuid:post_id>/", views.api_post_detail, name="api_post_detail"),
     # Image
-    path('api/authors/<uuid:id>/entries/<uuid:post_id>/image', views.post_file, name='api_post_file'),
+    # path('api/authors/<uuid:id>/entries/<uuid:post_id>/image', views.post_file, name='api_post_file'),
 
     # Streams
     path('stream/', views.stream, name='stream'),
 
     # GET stream of posts visible to this author
     path("api/authors/<uuid:author_id>/stream/", views.api_author_stream, name="api_author_stream"),
+    path("api/authors/<uuid:author_id>/stream", views.api_author_stream, name="api_author_stream_noslash"),
 
     # GET list of follow requests
     path("api/authors/<uuid:author_id>/follow_requests/", views.api_follow_requests, name="api_follow_requests"),

@@ -8,7 +8,7 @@ class AuthorSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Author
-        fields = ['type', 'id', 'displayName', 'github', 'profileImage', 'host', 'web']
+        fields = ['type', 'id', 'displayName', 'description', 'github', 'profileImage', 'host', 'web']
 
     def get_type(self, obj):
         return "author"
@@ -22,9 +22,11 @@ class AuthorSerializer(serializers.ModelSerializer):
         return obj.url  # assuming obj.url already stores the /authors/<uuid> browser URL
 
 class PostCreateSerializer(serializers.ModelSerializer):
+    contentType = serializers.CharField(source="content_type")
+
     class Meta:
         model = Post
-        fields = ['title', 'content', 'type', 'visibility']
+        fields = ['title', 'content', 'contentType', 'type', 'visibility']
 
 class PostSerializer(serializers.ModelSerializer):
     """
@@ -41,10 +43,11 @@ class PostSerializer(serializers.ModelSerializer):
     """
 
     author = serializers.SerializerMethodField()
+    contentType = serializers.CharField(source="content_type")
 
     class Meta:
         model = Post
-        fields = ["id", "title", "content", "type", "visibility", "author", "created_at"]
+        fields = ["id", "title", "content", "contentType",  "type", "visibility", "author", "created_at"]
 
     def get_author(self, obj):
         """
