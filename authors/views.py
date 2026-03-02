@@ -42,7 +42,8 @@ def author_profile(request, id):
     """
     author = get_object_or_404(Author, id=id)
 
-    if hasattr(request.user, "author") and request.user.author==author:
+    if request.user.is_authenticated and hasattr(request.user, "author") and request.user.author==author:
+        # User's profile
         posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
 
         return render(request, 'authors/profile.html', {
@@ -52,22 +53,37 @@ def author_profile(request, id):
         })
     
     else: 
-    # fixed the crash fro unauthenticated users by adding an additional check for authentication before trying to access 
+    # fixed the crash for unauthenticated users by adding an additional check for authentication before trying to access 
     # request.user.author; now unauthenticated users can view the public profile page without crashing
         public_posts  = (Post.objects.filter(
                                             is_deleted=False,
                                             visibility=Post.Visibility.PUBLIC,
                                             author_id__exact=author.id))
         if request.user.is_authenticated and hasattr(request.user, 'author'):
+            # logged in
             inbox_posts = request.user.author.inbox.posts.filter(is_deleted=False)
             posts = public_posts.union(inbox_posts).order_by('-created_at')
+            authenticated = True
+            if request.user.author.following.filter(id=author.id).exists():
+                follow_button_label = "Following"
+            elif request.user.author.friends.filter(id=author.id).exists():
+                follow_button_label = "Friends"
+            elif author.inbox.incoming_follow_requests.filter(id=request.user.author.id).exists():
+                follow_button_label = "Requested to Follow"
+            else:
+                follow_button_label = "Follow"
         else:
+            # not logged in
             posts = public_posts.order_by('-created_at')
+            authenticated = False
+            follow_button_label = "Follow"
         
         return render(request, 'authors/profile.html', {
             'author': author,
             'posts': posts,
-            'is_user': False
+            'is_user': False,
+            "authenticated": authenticated,
+            'follow_button_label': follow_button_label
         })
 
 

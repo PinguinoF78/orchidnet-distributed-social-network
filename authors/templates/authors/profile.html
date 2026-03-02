@@ -54,6 +54,7 @@
 
     </style>
 {% endblock %}
+{% comment %}
 {% block scripts %}
     <script>
         'use strict';
@@ -71,6 +72,7 @@
         }
     </script>
 {% endblock %}
+{% endcomment %}
 
 {% block page %}
     
@@ -138,10 +140,21 @@
             </a>
         </p>
     {% else %}
-    <form id="follow-form" method="post" action="{% url 'follow' author.id %}">
-        {% csrf_token %}
-        <button id="follow-btn" type="submit">Follow</button>
-    </form>
+        {% if authenticated %}
+            <form id="follow-form" method="post" action="{% url 'follow' author.id %}">
+                {% csrf_token %}
+                {% if follow_button_label == "Follow" %}
+                    <button id="follow-btn" type="submit">{{follow_button_label}}</button>
+                {% else %}
+                    <button disabled id="follow-btn" type="submit">{{follow_button_label}}</button>
+                {% endif %}
+            </form>
+        {% else %} 
+            <form method="get" action="{% url 'signup' %}">
+                {% csrf_token %}
+                <button id="follow-btn" type="submit">{{follow_button_label}}</button>
+            </form>
+        {% endif %}
     {% endif %}
 
     <h2>Posts</h2>
