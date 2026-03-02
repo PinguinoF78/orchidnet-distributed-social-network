@@ -42,7 +42,8 @@ def author_profile(request, id):
     """
     author = get_object_or_404(Author, id=id)
 
-    if hasattr(request.user, "author") and request.user.author==author:
+    if request.user.is_authenticated and hasattr(request.user, "author") and request.user.author==author:
+        # User's profile
         posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
 
         return render(request, 'authors/profile.html', {
@@ -52,22 +53,37 @@ def author_profile(request, id):
         })
     
     else: 
-    # fixed the crash fro unauthenticated users by adding an additional check for authentication before trying to access 
+    # fixed the crash for unauthenticated users by adding an additional check for authentication before trying to access 
     # request.user.author; now unauthenticated users can view the public profile page without crashing
         public_posts  = (Post.objects.filter(
                                             is_deleted=False,
                                             visibility=Post.Visibility.PUBLIC,
                                             author_id__exact=author.id))
         if request.user.is_authenticated and hasattr(request.user, 'author'):
+            # logged in
             inbox_posts = request.user.author.inbox.posts.filter(is_deleted=False)
             posts = public_posts.union(inbox_posts).order_by('-created_at')
+            authenticated = True
+            if request.user.author.following.filter(id=author.id).exists():
+                follow_button_label = "Following"
+            elif request.user.author.friends.filter(id=author.id).exists():
+                follow_button_label = "Friends"
+            elif author.inbox.incoming_follow_requests.filter(id=request.user.author.id).exists():
+                follow_button_label = "Requested to Follow"
+            else:
+                follow_button_label = "Follow"
         else:
+            # not logged in
             posts = public_posts.order_by('-created_at')
+            authenticated = False
+            follow_button_label = "Follow"
         
         return render(request, 'authors/profile.html', {
             'author': author,
             'posts': posts,
-            'is_user': False
+            'is_user': False,
+            "authenticated": authenticated,
+            'follow_button_label': follow_button_label
         })
 
 
@@ -317,7 +333,7 @@ def create_post(request, id):
                 for friend in author.friends.all():
                     friend.inbox.posts.add(post)
 
-            return redirect('home')
+            return redirect('post_detail', author.id, post.id)
         
     return render(request, 'posts/create_post.html', {'author': author, 'visibility_choices': Post.Visibility.choices, 'type_choices': Post.Type.choices})
 
@@ -386,10 +402,18 @@ def edit_post(request, id, post_id):
         content = request.POST.get('content', '').strip()
         new_visibility = request.POST.get('visibility', post.visibility)
 
+        if post.type == Post.Type.IMAGE:
+            image = request.FILES['img']
+            content_type = image.content_type
+            content = base64.b64encode(image.read()).decode('utf-8')
+        else:
+            content_type = post.content_type
+
         if title and content:
             old_visibility = post.visibility
             post.title = title
             post.content = content
+            post.content_type = content_type
             post.visibility = new_visibility
             post.save()
 
@@ -408,7 +432,7 @@ def edit_post(request, id, post_id):
                 for friend in author.friends.all():
                     friend.inbox.posts.add(post)
 
-            return redirect('post_list', id=author.id)
+            return redirect('post_detail', author.id, post.id)
 
     return render(request, 'posts/edit_post.html', {'author': author, 'post': post, 'visibility_choices': Post.Visibility.choices})
 
@@ -444,6 +468,12 @@ def post_detail(request, id, post_id):
     """
     author = get_object_or_404(Author, id=id)
     post = get_object_or_404(Post, id=post_id, author=author)
+
+    # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
+    md = MarkdownIt('commonmark', {'breaks': True, 'html': True})
+
+    if post.type == Post.Type.COMMONMARK:
+        post.content = md.render(post.content)
 
     # deleted posts are only visible to node admins (is_admin)
     if post.is_deleted:

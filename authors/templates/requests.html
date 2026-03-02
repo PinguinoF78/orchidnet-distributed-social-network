@@ -2,7 +2,14 @@
 {% load static %}
 
 {% block css %}
-<link rel="stylesheet" type="text/css" href='{% static "stylesheets/home.css" %}'>
+<style>
+    .page { max-width: 900px; height: 100%; margin: 0 auto; padding: 20px; }
+    .page button {
+        border: 0; border-radius: 5px; background: darkorchid; color: white; font-size: medium; cursor:pointer; padding: 0 1ex; }
+    .page button:hover { 
+        background: purple;
+    }
+</style>
 {% endblock %}
 <title>Friend Requests</title>
 {% block page %}
@@ -11,7 +18,7 @@
     {% for author in friend_requests  %}
         <div class="card">
             {% comment %} <img src="{{ author.profileImage }}" alt="picture" style="width: 40px; height: 4px; border-radius: 2px;"> {% endcomment %}
-            <span class="name">{{author.displayName}}</span>
+            <h3 class="name">{{author.displayName}}</h3>
             <form method="post" action="{% url 'friend_requests' %}">
                 {% csrf_token %}
                 <input hidden type="text" name="id" value="{{ author.id }}">

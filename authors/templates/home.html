@@ -3,6 +3,9 @@
 
 {% block css %}
     <link rel="stylesheet" type="text/css" href='{% static "stylesheets/home.css" %}'>
+    <style>
+        img { width: 100%; }
+    </style>
 {% endblock %}
 {% block title %}
 <title>Homepage</title>
@@ -32,8 +35,7 @@
                 <div class="post-content">
                     {% if post.type == 'IMAGE' %}
                     <img src="data:{{ post.content_type }};base64,{{ post.content }}" 
-                        alt="{{ post.title }}" 
-                        style="max-width: 100%; height: auto; border-radius: 8px;">
+                        alt="{{ post.title }}">
                     {% else %}
                         <!-- safe filter: Markdown was converted to HTML in view, so safe rendering is required -->
                         {% if post.type == 'COMMONMARK' %}

@@ -5,17 +5,20 @@
 
 {% block css %}
 <style>
-    body { 
-            font-family: Arial, sans-serif; 
-            max-width: 800px; 
-            margin: 0 auto; 
-            padding: 60px; 
-            background-color: #f9f9f9;
-        }
+    .page { 
+        max-width: 800px; 
+        margin: 0 auto; 
+        padding: 60px; 
+        background-color: #f9f9f9;
+    }
+    img {
+        width: 100%;
+    }
 </style>
 {%endblock%}
 
 {% block page %}
+<div class="page">
     <h1>{{ post.title }}</h1>
 
     <p>
@@ -35,10 +38,13 @@
     <!-- CONTENT -->
     <div>
         {% if post.type == "IMAGE" %}
-            <img src="{{ post.content }}" alt="Post image" style="max-width: 500px;">
-
+            <img src="data:{{ post.content_type }};base64,{{ post.content }}" alt="{{post.title}}">
         {% else %}
-            <p>{{ post.content }}</p>
+            {% if post.type == 'COMMONMARK' %}
+                <div>{{ post.content|safe }}</div>
+            {% else %}
+                <p>{{ post.content|linebreaksbr }}</p>
+            {% endif %}
         {% endif %}
     </div>
 
@@ -49,4 +55,5 @@
       <a href="{% url 'delete_post' author.id post.id %}">Delete</a>
     </p>
   {% endif %}
+</div>
 {%endblock%}
