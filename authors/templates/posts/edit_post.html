@@ -1,22 +1,46 @@
-<h2>Edit Post</h2>
+{% extends "base.html" %}
+{% block title %}
+    <title>Edit Post</title>
+{%endblock%}
 
-<form method="post">
-    {% csrf_token %}
-    <label for="title">Title:</label><br>
-    <input type="text" name="title" id="title" value="{{ post.title }}"><br><br>
+{% block css %}
+<style>
+    .page { 
+        max-width: 600px; 
+        margin: 0 auto; 
+        padding: 60px 160px; 
+    }
+</style>
+{%endblock%}
 
-    <label for="content">Content:</label><br>
-    <textarea name="content" id="content" rows="5">{{ post.content }}</textarea><br><br>
+{% block page %}
+<div class="page">
+    <h2>Edit Post</h2>
 
-    <select name="visibility">
-    {% for value, label in visibility_choices %}
-        <option value="{{ value }}" {% if value == post.visibility %}selected{% endif %}>{{ label }}</option>
-    {% endfor %}
-    </select>
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <p>Type: {{post.type}}</p>
+        <label for="title">Title:</label><br>
+        <input type="text" name="title" id="title" value="{{ post.title }}"><br><br>
+        
+        {% if post.type == "IMAGE" %}
+            <input type="file" id="image_input" accept="image/*" name="img"><br><br>
+        {% else %}
+            <label for="content">Content:</label><br>
+            <textarea name="content" id="content" rows="5">{{ post.content }}</textarea><br><br>
+        {% endif %}
 
-    <input type="submit" value="Save Changes">
-</form>
+        <select name="visibility">
+        {% for value, label in visibility_choices %}
+            <option value="{{ value }}" {% if value == post.visibility %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+        </select>
 
-<p>
-    <a href="{% url 'post_list' author.id %}">Back to Posts</a>
-</p>
+        <input type="submit" value="Save Changes">
+    </form>
+
+    <p>
+        <a href="{% url 'post_list' author.id %}">Back to Posts</a>
+    </p>
+</div>
+{%endblock%}

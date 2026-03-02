@@ -402,10 +402,18 @@ def edit_post(request, id, post_id):
         content = request.POST.get('content', '').strip()
         new_visibility = request.POST.get('visibility', post.visibility)
 
+        if post.type == Post.Type.IMAGE:
+            image = request.FILES['img']
+            content_type = image.content_type
+            content = base64.b64encode(image.read()).decode('utf-8')
+        else:
+            content_type = post.content_type
+
         if title and content:
             old_visibility = post.visibility
             post.title = title
             post.content = content
+            post.content_type = content_type
             post.visibility = new_visibility
             post.save()
 
@@ -424,7 +432,7 @@ def edit_post(request, id, post_id):
                 for friend in author.friends.all():
                     friend.inbox.posts.add(post)
 
-            return redirect('post_list', id=author.id)
+            return redirect('post_detail', author.id, post.id)
 
     return render(request, 'posts/edit_post.html', {'author': author, 'post': post, 'visibility_choices': Post.Visibility.choices})
 
