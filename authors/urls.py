@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from django.contrib.auth import views as auth_views
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, SpectacularRedocView
 
 urlpatterns = [
 
@@ -34,6 +35,10 @@ urlpatterns = [
     # Url to an image file
     path('authors/<uuid:id>/posts/<uuid:post_id>/image', views.post_file, name='post_file'),
 
+    path('friend_requests', views.friend_requests, name='friend_requests'),
+
+    path('authors/<uuid:id>/follow', views.follow, name='follow'),
+
     path('signup', views.signup, name='signup'),
 
     path('login',  auth_views.LoginView.as_view(next_page='home'), name='login'),
@@ -43,15 +48,47 @@ urlpatterns = [
     path('', views.home, name='home'),
 
     # API Endpoints
+    path('api/authors/', views.api_authors_list, name='api_authors_list'),
+    
     # GET single author
     path('api/authors/<uuid:id>/', views.api_author_profile, name='api_author_profile'),
 
     # POST create new post
-    path('api/authors/<uuid:id>/posts/', views.api_create_post, name='api_create_post'),
+    path("api/authors/<uuid:id>/posts/", views.api_author_posts, name="api_author_posts"),
+    # path('api/authors/<uuid:id>/entries/', views.api_entries, name='api_entries'),
 
-    # PUT edit existing post
-    path('api/authors/<uuid:id>/posts/<uuid:post_id>/edit/', views.api_edit_post, name='api_edit_post'),
+    # PUT + DELETE for RESTful practice
+    path('api/authors/<uuid:id>/entries/<uuid:post_id>/', views.api_entry_detail, name='api_entry_detail'),
+    path("api/authors/<uuid:id>/posts/<uuid:post_id>/", views.api_post_detail, name="api_post_detail"),
+    # Image
+    # path('api/authors/<uuid:id>/entries/<uuid:post_id>/image', views.post_file, name='api_post_file'),
 
-    # DELETE post
-    path('api/authors/<uuid:id>/posts/<uuid:post_id>/delete/', views.api_delete_post, name='api_delete_post'),
+    # GET, PUT, DELETE to handle following
+    path('api/authors/<uuid:id>/following/<path:fqid>/', views.api_following, name='api_following'),
+
+    # GET, PUT, DELETE to handle followers
+    path('api/authors/<uuid:id>/followers/<path:fqid>/', views.api_followers, name='api_followers'),
+
+    path('api/authors/<uuid:id>/following/', views.api_following_list, name='api_following_list'),
+
+    path('api/authors/<uuid:id>/followers/', views.api_followers_list, name='api_followers_list'),
+
+    # POST inbox
+    path('api/authors/<uuid:id>/inbox', views.api_inbox, name='api_inbox'),
+
+
+    # Streams
+    path('stream/', views.stream, name='stream'),
+
+    # GET stream of posts visible to this author
+    path("api/authors/<uuid:author_id>/stream/", views.api_author_stream, name="api_author_stream"),
+    path("api/authors/<uuid:author_id>/stream", views.api_author_stream, name="api_author_stream_noslash"),
+
+    # GET list of follow requests
+    path("api/authors/<uuid:author_id>/follow_requests/", views.api_follow_requests, name="api_follow_requests"),
+
+    # swagger documentation
+    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
+    path('api/schema/swagger-ui/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
+    path('api/schema/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
 ]

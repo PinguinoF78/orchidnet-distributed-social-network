@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block css %}
+<link rel="stylesheet" type="text/css" href='{% static "stylesheets/home.css" %}'>
+{% endblock %}
+<title>Friend Requests</title>
+{% block page %}
+<div class="page">
+{% if friend_requests %}
+    {% for author in friend_requests  %}
+        <div class="card">
+            {% comment %} <img src="{{ author.profileImage }}" alt="picture" style="width: 40px; height: 4px; border-radius: 2px;"> {% endcomment %}
+            <span class="name">{{author.displayName}}</span>
+            <form method="post" action="{% url 'friend_requests' %}">
+                {% csrf_token %}
+                <input hidden type="text" name="id" value="{{ author.id }}">
+                <button type="submit" name="action" value="accept">Accept</button>
+                <button type="submit" name="action" value="decline">Decline</button>
+            </form>
+        </div>
+    {% endfor %}
+{% else %}
+<p>No pending requests.</p>
+{% endif %}
+</div>
+{% endblock %}

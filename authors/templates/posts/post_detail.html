@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}
+    <title>{{ post.title }}</title>
+{%endblock%}
+
+{% block css %}
+<style>
+    body { 
+            font-family: Arial, sans-serif; 
+            max-width: 800px; 
+            margin: 0 auto; 
+            padding: 60px; 
+            background-color: #f9f9f9;
+        }
+</style>
+{%endblock%}
+
+{% block page %}
+    <h1>{{ post.title }}</h1>
+
+    <p>
+        <strong>Author:</strong> {{ author.displayName }}
+    </p>
+
+    <p>
+        <strong>Created:</strong> {{ post.created_at }}
+    </p>
+
+    <p>
+        <strong>Visibility:</strong> {{ post.visibility }}
+    </p>
+
+    <hr>
+
+    <!-- CONTENT -->
+    <div>
+        {% if post.type == "IMAGE" %}
+            <img src="{{ post.content }}" alt="Post image" style="max-width: 500px;">
+
+        {% else %}
+            <p>{{ post.content }}</p>
+        {% endif %}
+    </div>
+
+    {% if user.is_authenticated and user == author.user %}
+    <!-- Links for the logged-in author only -->
+    <p>
+      <a href="{% url 'edit_post' author.id post.id %}">Edit</a> |
+      <a href="{% url 'delete_post' author.id post.id %}">Delete</a>
+    </p>
+  {% endif %}
+{%endblock%}
