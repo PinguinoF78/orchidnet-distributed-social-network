@@ -317,7 +317,7 @@ def create_post(request, id):
                 for friend in author.friends.all():
                     friend.inbox.posts.add(post)
 
-            return redirect('home')
+            return redirect('post_detail', author.id, post.id)
         
     return render(request, 'posts/create_post.html', {'author': author, 'visibility_choices': Post.Visibility.choices, 'type_choices': Post.Type.choices})
 
@@ -444,6 +444,12 @@ def post_detail(request, id, post_id):
     """
     author = get_object_or_404(Author, id=id)
     post = get_object_or_404(Post, id=post_id, author=author)
+
+    # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
+    md = MarkdownIt('commonmark', {'breaks': True, 'html': True})
+
+    if post.type == Post.Type.COMMONMARK:
+        post.content = md.render(post.content)
 
     # deleted posts are only visible to node admins (is_admin)
     if post.is_deleted:
