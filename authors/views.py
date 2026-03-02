@@ -604,7 +604,7 @@ def stream(request):
     ]
 )
 
-@api_view(["GET", "PUT"])
+@api_view(["GET"])
 def api_authors_list(request):
     authors = Author.objects.all().order_by("id")
 
