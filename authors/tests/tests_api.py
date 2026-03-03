@@ -273,13 +273,12 @@ def test_api_soft_delete(client_a, author_a):
     )
     assert hidden.status_code == 404
 
-
-'''def test_api_stream_sorted_newest_first(client_a, author_a):
+def test_api_stream_sorted_newest_first(client_a, author_a, author_b):
     """
     US 03.02 - Stream newest first
     """
     old = Post.objects.create(
-        author=author_a,
+        author=author_b,
         title="Old",
         content="Old",
         content_type="text/plain",
@@ -287,9 +286,8 @@ def test_api_soft_delete(client_a, author_a):
         type=Post.Type.TEXT,
         created_at=timezone.now() - timezone.timedelta(minutes=10)
     )
-
     new = Post.objects.create(
-        author=author_a,
+        author=author_b,
         title="New",
         content="New",
         content_type="text/plain",
@@ -298,15 +296,15 @@ def test_api_soft_delete(client_a, author_a):
         created_at=timezone.now()
     )
 
-    response = client_a.get(
-        f"/api/authors/{author_a.id}/stream"
-    )
+    author_a.inbox.posts.add(old)
+    author_a.inbox.posts.add(new)
 
+    response = client_a.get(f"/api/authors/{author_a.id}/stream")
     assert response.status_code == 200
-    posts = response.json()["items"]
-
+    data = response.json()
+    posts = data["items"]
     assert posts[0]["title"] == "New"
-'''
+
 
 def test_api_public_visible_to_anonymous(client, author_a):
     """
@@ -350,7 +348,7 @@ def test_api_unlisted_not_in_author_posts(client_a, author_a):
 
     assert "Unlisted" not in titles
 
-'''
+
 def test_unlisted_not_in_stream(client_a, author_a):
     """
     US 04.02 - Unlisted not in stream
@@ -368,9 +366,9 @@ def test_unlisted_not_in_stream(client_a, author_a):
     titles = [p["title"] for p in response.json()["items"]]
 
     assert "Unlisted Stream" not in titles
-'''
 
-'''
+
+
 def test_public_visible_in_other_author_stream(client_b, author_a, author_b):
     """
     US 04.06 - Public visible in everyone’s stream
@@ -389,7 +387,7 @@ def test_public_visible_in_other_author_stream(client_b, author_a, author_b):
     titles = [p["title"] for p in response.json()["items"]]
 
     assert "Global Public" in titles
-'''
+
 
 def test_unlisted_accessible_by_link_anonymous(client, author_a):
     """
