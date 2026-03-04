@@ -15,10 +15,15 @@ class Author(models.Model):
     profileImage = models.URLField(blank=True, null=True)
     host = models.URLField() # our node (e.g., http://127.0.0.1:8000/)
     url = models.URLField(unique=True, blank=True, editable=False) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>)
+    github = models.URLField(blank=True)
+    profileImage = models.URLField(blank=True)
+    host = models.URLField() # our node (e.g., http://127.0.0.1:8000/api/)
+    url = models.URLField(unique=True, blank=True) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>/)
+    api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>/)
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True)
     
-    followers = models.ManyToManyField("self", symmetrical=False, related_name='following', blank=True, null=True)
-    friends = models.ManyToManyField("self", blank=True, null=True)
+    followers = models.ManyToManyField("self", symmetrical=False, related_name='following', blank=True)
+    friends = models.ManyToManyField("self", blank=True)
 
     def save(self, *args, **kwargs):
         """
@@ -34,8 +39,13 @@ class Author(models.Model):
         Overall, this method ensures that each author has a unique & accessible URL.
         """
         if not self.url:
-            self.url = f"{self.host}authors/{self.id}"
+            self.url = f"{self.host[0:-4]}authors/{self.id}"
+        
+        if not self.api_url:
+            self.api_url = f"{self.host}authors/{self.id}"
+
         super().save(*args, **kwargs)
+
 
     def __str__(self):
         """
@@ -81,6 +91,29 @@ class Post(models.Model):
     )
     content_type = models.CharField(max_length=18, null=True)
     type = models.CharField(choices = Type.choices, default = Type.TEXT)
+    url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/authors/<uuid>/entries/<post_id>/)
+    api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>/entries/<post_id>/)
+
+    def save(self, *args, **kwargs):
+        """
+        Override the save method to automatically generate the URL if it's not set.
+         - The URL is constructed using the author's url.
+         - Ensures that every post has a unique URL based on their ID and the author's URL.
+         - Calls the superclass's save method to save the instance to the database.
+         
+        This allows for consistent URL generation without requiring manual input.
+        This approach simplifies the management of posts & their associated URLs in a social distribution network.
+         - It also helps in maintaining a clear & organized structure for posts, making it easier to access & share them across different platforms.
+        
+        Overall, this method ensures that each post has a unique & accessible URL.
+        """
+        if not self.url:
+            self.url = f"{self.author.url}/entries/{self.id}"
+        
+        if not self.api_url:
+            self.api_url = f"{self.author.api_url}/entries/{self.id}"
+
+        super().save(*args, **kwargs)
 
     def is_visible_to(self, user):
         """
@@ -119,6 +152,14 @@ class Post(models.Model):
             return False
 
         return False
+    
+    def setType(self):
+        if self.content_type == "text/plain":
+            self.type = self.Type.TEXT
+        elif self.content_type == "text/markdown":
+            self.type = self.Type.COMMONMARK
+        else:
+            self.type = self.Type.IMAGE
 
     def __str__(self):
         """

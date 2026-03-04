@@ -4,7 +4,8 @@
     <head>
     <meta charset="UTF-8">
     <link rel="stylesheet" type="text/css" href='{% static "stylesheets/base.css" %}'>
-    {% block css %}{% endblock %}
+    {% block css %}
+    {% endblock %}
     </head>
     <body>
         {% block title %}{% endblock %}
@@ -16,6 +17,7 @@
                 {% if user.is_authenticated and user.author|default:False %}
                     <span><button><a href="{% url 'friend_requests' %}">Friend Requests</a></button></span>
                     <span><button><a href="{% url 'author_profile' user.author.id%}">My Profile</a></button></span>
+                    <span><button><a href="{% url 'authors_list'%}">Authors List</a></button></span>
                     <form method="post" action="{% url 'logout' %}">
                         {% csrf_token %}
                         <span><button type="submit">Logout</button></span>
@@ -28,5 +30,6 @@
             </nav>
     {% block page %}
     {% endblock %}
+    {% block scripts %}{% endblock %}
     </body>
 </html>
