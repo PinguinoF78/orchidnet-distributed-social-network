@@ -1,5 +1,5 @@
 from django.shortcuts import render, get_object_or_404, redirect
-from .models import Author, Post, Inbox, Entry
+from .models import Author, Post, Inbox, Entry, Comment, Like
 from .forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -479,29 +479,29 @@ def post_detail(request, id, post_id):
     if post.is_deleted:
         if not (request.user.is_authenticated and request.user.is_admin):
             raise Http404("Post not found.")
-        return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+        return render(request, 'posts/post_detail.html', helper_post_detail(request, author, post))
     
     if request.user.is_authenticated:
         try:
             if request.user.author == author:
-                return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+                return render(request, 'posts/post_detail.html', helper_post_detail(request, author, post))
         except Author.DoesNotExist:
             pass
             
     if post.visibility == Post.Visibility.PUBLIC:
-        return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+        return render(request, 'posts/post_detail.html', helper_post_detail(request, author, post))
     
     # no login required to access the unlisted link
     if post.visibility == Post.Visibility.UNLISTED:
-        return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+        return render(request, 'posts/post_detail.html', helper_post_detail(request, author, post))
     
     # user must be a friend to access FRIENDS posts
     if post.visibility == Post.Visibility.FRIENDS:
         if request.user.is_authenticated and request.user.author in author.friends.all():
-            return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+            return render(request, 'posts/post_detail.html', helper_post_detail(request, author, post))
         raise Http404("Post not found. Not a friend of this user.")
-    
-    raise Http404("Post not found.")
+
+    return render(request, 'posts/post_detail.html', helper_post_detail(request, author, post))
 
 @login_required
 def stream(request):
@@ -1740,3 +1740,98 @@ def api_inbox(request, id):
             return JsonResponse({"message": "Post saved"})
         except:
             return JsonResponse({"error": "Incorrect json"}, status=400)
+
+@login_required
+@require_http_methods(["POST"])        
+def post_comment(request, author_id, post_id):
+    """
+    Comment on post.
+    """
+    author = get_object_or_404(Author, id=author_id)
+    post = get_object_or_404(Post, id=post_id)
+
+    if post.visibility == Post.Visibility.FRIENDS:
+        if not request.user.is_authenticated or not hasattr(request.user, 'author') \
+        or request.user.author not in author.friends.all():
+            return HttpResponseForbidden("You must be friends to interact with this post.")
+        elif post.is_deleted:
+            return HttpResponseForbidden("This post no longer exists.")
+            
+    content = request.POST.get("content", "").strip()
+    if content:
+        Comment.objects.create(post=post, author=request.user.author, content=content)
+        
+    return redirect(reverse('post_detail', args=[author_id, post_id])) # got help from claude here, wanted to implement redirecting to the post detail
+            
+@login_required
+@require_http_methods(["POST"])
+def like_post(request, author_id, post_id):
+    """
+    Making toggle to like a post.
+    """
+    author = get_object_or_404(Author, id=author_id)
+    post = get_object_or_404(Post, id=post_id)
+
+    if post.visibility == Post.Visibility.FRIENDS:
+        if not request.user.is_authenticated or not hasattr(request.user, 'author') \
+        or request.user.author not in author.friends.all():
+            return HttpResponseForbidden("You must be friends to interact with this post.")
+        elif post.is_deleted:
+            return HttpResponseForbidden("This post no longer exists.")
+    
+    like, created = Like.objects.get_or_create(post=post, author=request.user.author)
+    if not created:
+        like.delete()
+        
+    return redirect(reverse('post_detail', args=[author_id, post_id]))
+
+@login_required
+@require_http_methods(["POST"])
+def like_comment(request, author_id, post_id, comment_id):
+    """
+    Making toggle to like a comment.
+    """
+    author = get_object_or_404(Author, id=author_id)
+    post = get_object_or_404(Post, id=post_id)
+    comment = get_object_or_404(Comment, id=comment_id)
+
+    if post.visibility == Post.Visibility.FRIENDS:
+        if not request.user.is_authenticated or not hasattr(request.user, 'author') \
+        or request.user.author not in author.friends.all():
+            return HttpResponseForbidden("You must be friends to interact with this post.")
+        elif post.is_deleted:
+            return HttpResponseForbidden("This post no longer exists.")
+    
+    like, created = Like.objects.get_or_create(comment=comment, author=request.user.author)
+    if not created:
+        like.delete()
+        
+    return redirect(reverse('post_detail', args=[author_id, post_id]))
+
+
+def helper_post_detail(request, author, post):
+    """
+    Helper function to render post detail page with comments and likes.
+    """
+    comments = list(Comment.objects.filter(post = post).select_related('author').order_by('published'))
+    
+    for comment in comments:
+        comment.likes_count = comment.likes.count()
+        
+    likes_count = post.likes.count()
+    user_liked = False
+    like_comment_ids = set()
+    
+    if request.user.is_authenticated and hasattr(request.user, 'author'):
+        user_liked = post.likes.filter(author = request.user.author, post = post).exists()
+        like_comment_ids = set(Like.objects.filter(author = request.user.author, comment__in = comments).values_list('comment_id', flat=True))
+        
+    return {
+        "author": author,
+        "post": post,
+        "likes_count": likes_count,
+        "comments": comments,
+        "user_liked": user_liked,
+        "like_comment_ids": like_comment_ids
+    }
+    

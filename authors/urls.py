@@ -88,6 +88,15 @@ urlpatterns = [
 
     # GET list of follow requests
     path("api/authors/<uuid:author_id>/follow_requests/", views.api_follow_requests, name="api_follow_requests"),
+    
+    # POST to toggle like on a post
+    path('authors/<uuid:author_id>/posts/<uuid:post_id>/like/', views.like_post, name='like_post'),
+
+    # POST to comment on a post
+    path('authors/<uuid:author_id>/posts/<uuid:post_id>/comment/', views.post_comment, name='post_comment'),
+
+    # POST to toggle like on a comment
+    path('authors/<uuid:author_id>/posts/<uuid:post_id>/comments/<uuid:comment_id>/like/', views.like_comment, name='like_comment'),
 
     # swagger documentation
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),

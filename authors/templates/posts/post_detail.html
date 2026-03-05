@@ -48,6 +48,63 @@
         {% endif %}
     </div>
 
+    <!-- likes -->
+    <div class="mt-3">
+        {% if likes_count == 1 %}
+            <span>1 person liked this</span>
+        {% elif likes_count > 1 %}
+            <span>{{ likes_count }} people liked this</span>
+        {% endif %}
+
+        {% if user.is_authenticated %}
+            <form method="post" action="{% url 'like_post' author.id post.id %}" style="display:inline">
+                {% csrf_token %}
+                <button type="submit">
+                    {% if user_liked %}unlike{% else %}like{% endif %}
+                </button>
+            </form>
+        {% endif %}
+    </div>
+
+    <!-- comments -->
+    <section>
+        <h5>Comments ({{ comments|length }})</h5>
+
+        {% for comment in comments %}
+            <div style="border-bottom: 1px solid #ddd; padding: 10px 0;">
+                <strong>{{ comment.author.displayName }}</strong>
+                <span style="color: grey; font-size: 0.85em; margin-left: 8px;">{{ comment.published|date:"M d, Y" }}</span>
+                <p>{{ comment.content }}</p>
+
+                {% if user.is_authenticated %}
+                    <form method="post" action="{% url 'like_comment' author.id post.id comment.id %}" style="display:inline">
+                        {% csrf_token %}
+                        <button type="submit">
+                            {% if comment.id in liked_comment_ids %}unlike{% else %}like{% endif %}
+                            {{ comment.likes_count }}
+                        </button>
+                    </form>
+                {% else %}
+                    <span>♡ {{ comment.likes_count }}</span>
+                {% endif %}
+            </div>
+        {% empty %}
+            <p style="color: grey;">No comments yet. Be the first!</p>
+        {% endfor %}
+
+        {% if user.is_authenticated %}
+            <form method="post" action="{% url 'post_comment' author.id post.id %}" style="margin-top: 16px;">
+                {% csrf_token %}
+                <textarea name="content" rows="3" style="width: 100%;" placeholder="Write a comment…" required></textarea>
+                <br>
+                <button type="submit" style="margin-top: 8px;">Post Comment</button>
+            </form>
+        {% else %}
+            <p><a href="{% url 'login' %}">Log in</a> to leave a comment.</p>
+        {% endif %}
+    </section>
+
+
     {% if user.is_authenticated and user == author.user %}
     <!-- Links for the logged-in author only -->
     <p>
