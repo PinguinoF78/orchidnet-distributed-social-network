@@ -47,7 +47,22 @@ urlpatterns = [
 
     path('', views.home, name='home'),
 
+    # ────────────────────────────────────────────────────────────────
+    # Relationship list views (US 06.08: display tracked relationships)
+    # ────────────────────────────────────────────────────────────────
+    # Own relationships – only accessible when logged in (my- prefix)
+    path('my-followers/', views.my_followers, name='my_followers'),
+    path('my-following/', views.my_following, name='my_following'),
+    path('my-friends/',    views.my_friends,    name='my_friends'),
+
+    # Public view of another author's followers / following (no friends)
+    path('followers/<uuid:id>/', views.my_followers, name='followers'),
+    path('following/<uuid:id>/', views.my_following, name='following'),
+    # No public path for friends, keep it private to owner only
+    
+    # ────────────────────────────────────────────────────────────────
     # API Endpoints
+    # ────────────────────────────────────────────────────────────────
     path('api/authors/', views.api_authors_list, name='api_authors_list'),
     
     # GET single author

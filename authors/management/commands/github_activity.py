@@ -18,6 +18,7 @@ class Command(BaseCommand):
         - Avoids duplicates by checking recent posts.
         - Can run for all authors or one specific author.
         - Uses GitHub public events API: https://api.github.com/users/{github_username}/events/public
+        - Shows status messages (e.g., for no new recent activity, etc.)
         """
         author_id = options.get('author_id')
 

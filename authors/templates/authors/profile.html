@@ -52,6 +52,20 @@
             white-space: pre-wrap;
         }
 
+        .relationships a {
+            padding: 10px 20px;
+            background: #f0f0f0;
+            border-radius: 8px;
+            transition: background 0.2s;
+        }
+        .relationships a:hover {
+            background: #e0e0e0;
+        }
+        .relationships strong {
+            font-size: 1.5em;
+            display: block;
+        }
+
     </style>
 {% endblock %}
 {% comment %}
@@ -104,11 +118,6 @@
         {% endif %}
         <p><strong>Hosted on:</strong> {{ author.host }}</p>
         <p><strong>Unique ID:</strong> {{ author.id }}</p>
-
-        <!-- This makes it easy for the author/anyone to copy-paste the exact link to share -->
-        <!-- <p><strong>Shareable Profile Link:</strong>
-            <a href="{{ author.url }}" target="_blank" rel="noopener noreferrer">{{ author.url }}</a>
-        </p> -->
         
         <!-- This makes it easy for the author/anyone to copy-paste the exact link to share -->
         <p><strong>Shareable Profile Link:</strong>
@@ -156,6 +165,32 @@
             </form>
         {% endif %}
     {% endif %}
+
+    <!-- TikTok-style relationships counts (US 06.08: display tracked relationships) -->
+    <div class="relationships" style="display: flex; justify-content: space-around; margin: 20px 0; font-size: 1.2em;">
+        <!-- Own profile: link to my- paths -->
+        {% if is_user %}
+            <a href="{% url 'my_following' %}" style="text-align: center; text-decoration: none; color: inherit;">
+                <strong>{{ following_count }}</strong><br>Following
+            </a>
+            <a href="{% url 'my_followers' %}" style="text-align: center; text-decoration: none; color: inherit;">
+                <strong>{{ followers_count }}</strong><br>Followers
+            </a>
+            <a href="{% url 'my_friends' %}" style="text-align: center; text-decoration: none; color: inherit;">
+                <strong>{{ friends_count }}</strong><br>Friends
+            </a>
+
+        {% else %}
+            <!-- Other profile: link to public paths, hide friends -->
+            <a href="{% url 'following' id=author.id %}" style="text-align: center; text-decoration: none; color: inherit;">
+                <strong>{{ following_count }}</strong><br>Following
+            </a>
+            <a href="{% url 'followers' id=author.id %}" style="text-align: center; text-decoration: none; color: inherit;">
+                <strong>{{ followers_count }}</strong><br>Followers
+            </a>
+            <!-- No friends link/count for non-owners -->
+        {% endif %}
+    </div>
 
     <h2>Posts</h2>
     {% if posts %}

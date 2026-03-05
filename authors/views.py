@@ -1,3 +1,6 @@
+# ────────────────────────────────────────────────────────────────
+# Imports
+# ────────────────────────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
 from .models import Author, Post, Inbox, Entry, Comment, Like
 from .forms import AuthorForm
@@ -29,6 +32,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 
+# ────────────────────────────────────────────────────────────────
+# HTML / Browser views (non-API)
+# ────────────────────────────────────────────────────────────────
 def author_profile(request, id):
     """
     Displays a single author's public profile page.
@@ -42,28 +48,42 @@ def author_profile(request, id):
     """
     author = get_object_or_404(Author, id=id)
 
-    if request.user.is_authenticated and hasattr(request.user, "author") and request.user.author==author:
-        # User's profile
-        posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+    # Calculate relationship counts (US 06.08: node tracks and displays relationships)
+    following_count = author.following.count()
+    followers_count = author.followers.count()
+    friends_count = author.friends.count() if request.user.is_authenticated and hasattr(request.user, 'author') and request.user.author == author else 0
 
-        return render(request, 'authors/profile.html', {
-            'author': author,
-            'posts': posts,
-            'is_user': True
-        })
+    # Common context (shared between owner and non-owner views)
+    context = {
+        'author': author,
+        'following_count': following_count,
+        'followers_count': followers_count,
+        'friends_count': friends_count,  # Will be 0 for non-owners -> hides in template
+        'is_user': False,  # Default: override below if needed
+    }
+
+    if request.user.is_authenticated and hasattr(request.user, "author") and request.user.author==author:
+        # User's own profile (full access)
+        posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+        context['posts'] = posts
+        context['is_user'] = True
+
+        return render(request, 'authors/profile.html', context)
     
     else: 
     # fixed the crash for unauthenticated users by adding an additional check for authentication before trying to access 
     # request.user.author; now unauthenticated users can view the public profile page without crashing
+        # Public / other user's profile
         public_posts  = (Post.objects.filter(
                                             is_deleted=False,
                                             visibility=Post.Visibility.PUBLIC,
                                             author_id__exact=author.id))
         if request.user.is_authenticated and hasattr(request.user, 'author'):
-            # logged in
+            # logged-in user viewing someone else
             inbox_posts = request.user.author.inbox.posts.filter(is_deleted=False)
             posts = public_posts.union(inbox_posts).order_by('-created_at')
             authenticated = True
+
             if request.user.author.following.filter(id=author.id).exists():
                 follow_button_label = "Following"
             elif request.user.author.friends.filter(id=author.id).exists():
@@ -78,13 +98,11 @@ def author_profile(request, id):
             authenticated = False
             follow_button_label = "Follow"
         
-        return render(request, 'authors/profile.html', {
-            'author': author,
-            'posts': posts,
-            'is_user': False,
-            "authenticated": authenticated,
-            'follow_button_label': follow_button_label
-        })
+        context['posts'] = posts
+        context['authenticated'] = authenticated
+        context['follow_button_label'] = follow_button_label
+
+        return render(request, 'authors/profile.html', context)
 
 
 def authors_list(request):
@@ -561,8 +579,78 @@ def stream(request):
         'current_author': current_author
     })
 
+@login_required
+def my_followers(request, id=None):
+    """
+    US 06.08: Display list of authors following me (followers).
+    Node tracks followers so author doesn't have to.
+    - If id is provided: show the target author's public followers list.
+    - If no id: show the logged-in user's own followers (accessed via /my-followers/).
+    """
+    if id:
+        # Viewing someone else's followers
+        author = get_object_or_404(Author, id=id)
+        title = f"{author.displayName}'s Followers"
+    else:
+        # Viewing own followers
+        author = request.user.author
+        title = "My Followers"
+
+    followers = author.followers.all()
+    print(f"Followers for {author.displayName}: {followers.count()}")  # add this line
+    return render(request, 'authors/followers.html', {
+        'followers': followers,
+        'title': title,
+        'author': author,  # Pass author so template can use displayName if needed
+    })
+
+@login_required
+def my_following(request, id=None):
+    """
+    US 06.08: Display list of authors I am following.
+    Node tracks following list automatically.
+    - If id provided: show target author's following list (public).
+    - No id: show logged-in user's own following (via /my-following/).
+    """
+    if id:
+        author = get_object_or_404(Author, id=id)
+        title = f"{author.displayName}'s Following"
+    else:
+        author = request.user.author
+        title = "My Following"
+
+    following = author.following.all()
+    return render(request, 'authors/following.html', {
+        'following': following,
+        'title': title,
+        'author': author,
+    })
+
+@login_required
+def my_friends(request, id=None):
+    """
+    US 06.08: Display list of my friends (mutual follow).
+    Node maintains friends list for visibility rules.
+    - Only accessible for the logged-in user (no public id param).
+    - Friends are private -> redirect or 404 if id provided.
+    """
+    if id:
+        # Friends are private -> deny access to others' friends list
+        return render(request, 'authors/error.html', {'message': 'Friends list is private.'}, status=403)
+
+    author = request.user.author
+    title = "My Friends"
+    friends = author.friends.all()
+
+    return render(request, 'authors/friends.html', {
+        'friends': friends,
+        'title': title,
+        'author': author,
+    })
+
 # ────────────────────────────────────────────────────────────────
 # API views
+# ────────────────────────────────────────────────────────────────
 
 @extend_schema(
     summary="List all authors on this node (paginated)",
