@@ -11,7 +11,7 @@
   {% elif post.type == "COMMONMARK" %}
   <p>{{ post.content|safe }}</p>
   {% else %}
-  <p><img src="{% url 'post_file' author.id post.id %}"></p>
+  <p><img src="{% url 'api_entry_image' author.id post.id %}"></p>
   {% endif %}
   {% if user.is_authenticated and user == author.user %}
     <!-- Links for the logged-in author only -->

@@ -410,15 +410,6 @@ def post_list(request, id):
         404: OpenApiResponse(description="Post is not an image.")
     }
 )
-@api_view(["GET"])
-def post_file(request, id, post_id):
-    # TODO: will need to be rewritten to use api
-    post = get_object_or_404(Post, id=post_id)
-    if post.type == Post.Type.IMAGE:
-        img = base64.b64decode(post.content.encode('utf-8'))
-        return HttpResponse(img, content_type=post.content_type)
-    else:
-        return HttpResponseNotFound("This post doesn't have an image file")
 
 @login_required
 def edit_post(request, id, post_id):
@@ -1257,6 +1248,25 @@ def api_entry_detail(request, id, post_id):
                 user.inbox.posts.remove(post)
 
         return JsonResponse({"message": "Entry deleted"})
+    
+@api_view(["GET"])
+def entry_image(request, id, post_id):
+    post = get_object_or_404(Post, id=post_id)
+    if post.type == Post.Type.IMAGE:
+        img = base64.b64decode(post.content.encode('utf-8'))
+        return HttpResponse(img, content_type=post.content_type)
+    else:
+        return JsonResponse("This post doesn't have an image file", status=404)
+    
+@api_view(["GET"])
+def entry_image_fqid(request, fqid):
+    api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
+    post = get_object_or_404(Post, api_url=api_url)
+    if post.type == Post.Type.IMAGE:
+        img = base64.b64decode(post.content.encode('utf-8'))
+        return HttpResponse(img, content_type=post.content_type)
+    else:
+        return JsonResponse("This post doesn't have an image file", status=404)
 
 @login_required
 def api_author_stream(request, author_id):

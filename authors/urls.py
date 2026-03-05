@@ -32,9 +32,6 @@ urlpatterns = [
     # Unlisted posts for people with this direct link URL pattern
     path('authors/<uuid:id>/posts/<uuid:post_id>/', views.post_detail, name='post_detail'),
 
-    # Url to an image file
-    path('authors/<uuid:id>/posts/<uuid:post_id>/image', views.post_file, name='post_file'),
-
     path('friend_requests', views.friend_requests, name='friend_requests'),
 
     path('authors/<uuid:id>/follow', views.follow, name='follow'),
@@ -75,8 +72,6 @@ urlpatterns = [
     # PUT + DELETE for RESTful practice
     path('api/authors/<uuid:id>/entries/<uuid:post_id>/', views.api_entry_detail, name='api_entry_detail'),
     path("api/authors/<uuid:id>/posts/<uuid:post_id>/", views.api_post_detail, name="api_post_detail"),
-    # Image
-    # path('api/authors/<uuid:id>/entries/<uuid:post_id>/image', views.post_file, name='api_post_file'),
 
     # GET, PUT, DELETE to handle following
     path('api/authors/<uuid:id>/following/<path:fqid>', views.api_following, name='api_following'),
@@ -84,15 +79,20 @@ urlpatterns = [
     # GET, PUT, DELETE to handle followers
     path('api/authors/<uuid:id>/followers/<path:fqid>', views.api_followers, name='api_followers'),
 
+    # GET list of following
     path('api/authors/<uuid:id>/following/', views.api_following_list, name='api_following_list'),
 
+    # Get list of followers
     path('api/authors/<uuid:id>/followers/', views.api_followers_list, name='api_followers_list'),
 
     # POST inbox
     path('api/authors/<uuid:id>/inbox', views.api_inbox, name='api_inbox'),
 
     # GET image entry file
-    path('api/authors/<uuid:id>/posts/<uuid:post_id>/image', views.post_file, name='post_file'),
+    path('api/authors/<uuid:id>/entries/<uuid:post_id>/image', views.entry_image, name='api_entry_image'),
+
+    # GET image entry file fqid ver.
+    path('api/authors/<uuid:id>/entries/<uuid:post_id>/image', views.entry_image_fqid, name='api_entry_image_fqid'),
 
     # Streams
     path('stream/', views.stream, name='stream'),
