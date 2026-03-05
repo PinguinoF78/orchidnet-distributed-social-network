@@ -1,0 +1,347 @@
+/* BloomWing Social – Purple-Dark Theme (Vertical Sidebar) */
+
+:root {
+    /* --bg-primary:    #0d001a; */
+    --bg-primary:    #250148;
+    --bg-secondary:  #1a0033;
+    --accent-orchid: #9932CC;
+    --accent-light:  #C084FC;
+    --cta-teal:      #00D4B4;
+    --text-primary:  #F0E6FF;
+    --text-secondary:#B0A0D0;
+    --border:        #4A148C;
+    --shadow:        rgba(153, 50, 204, 0.15);
+}
+
+body {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    margin: 0;
+    line-height: 1.6;
+    min-height: 100vh;
+}
+
+/* ───────────────── Sidebar ───────────────── */
+
+.sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 240px;
+    /* background: linear-gradient(to bottom, #14848c, #1f95a2); */
+    background: linear-gradient(to bottom, #4A148C, #7B1FA2);
+    color: white;
+    z-index: 1000;
+    overflow-y: auto;
+    box-shadow: 4px 0 15px rgba(0,0,0,0.6);
+    display: flex;
+    flex-direction: column;
+}
+
+/* NO SEPARATE HEADER - everything in ONE unified container */
+
+.sidebar > * {
+    padding: 20px;
+}
+
+.brand {
+    text-align: center;
+    margin-bottom: 24px;
+}
+
+.logo-text {
+    display: block;
+    color: white !important;
+    font-size: 1.5rem;
+    font-weight: 800;
+    text-decoration: none;
+    letter-spacing: 1px;
+    margin-bottom: 12px;
+    line-height: 1.2;
+}
+
+.logo-text:hover {
+    color: var(--cta-teal) !important;
+    text-shadow: 0 0 12px rgba(3,212,180,0.6);
+}
+
+.logo-image {
+    width: 80px;
+    height: 80px;
+    object-fit: contain;
+    border-radius: 50%;
+    border: 3px solid var(--accent-orchid);
+    box-shadow: 0 4px 16px rgba(153,50,204,0.6);
+    background: rgba(25,0,51,0.3);
+    display: block;
+    margin: 0 auto;
+}
+
+.logo-image:hover {
+    transform: scale(1.08);
+    box-shadow: 0 8px 24px rgba(3,212,180,0.6);
+}
+
+/* Nav - starts AFTER brand with proper spacing */
+
+.sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+}
+
+.sidebar-nav a,
+.sidebar-nav button {
+    color: white;
+    text-decoration: none;
+    padding: 14px 18px;
+    border-radius: 12px;
+    font-size: 1rem;
+    display: block;
+    transition: all 0.25s ease;
+    margin: 0;
+}
+
+.sidebar-nav a:hover,
+.sidebar-nav button:hover {
+    background: rgba(255,255,255,0.15);
+    color: var(--cta-teal);
+    transform: translateX(6px);
+    box-shadow: 0 4px 15px rgba(3,212,180,0.3);
+}
+
+/* Logout at bottom */
+
+.logout-form {
+    margin-top: auto;
+    padding-top: 20px;
+}
+
+/* ───────────────── Main content ───────────────── */
+
+.main-content {
+    margin-left: 240px;
+    padding: 40px 40px 80px;
+    min-height: 100vh;
+    background: var(--bg-primary);
+}
+
+/* Cards / Sections */
+
+.card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px;
+    margin: 32px 0;
+    box-shadow: 0 6px 25px var(--shadow);
+    transition: transform 0.25s, box-shadow 0.25s;
+}
+
+.card:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 12px 40px var(--shadow);
+}
+
+/* Headings */
+
+h1, h2 {
+    color: var(--accent-orchid);
+    margin-bottom: 1.2rem;
+}
+
+h1 {
+    font-size: 2.8rem;
+    text-shadow: 0 2px 6px rgba(153,50,204,0.4);
+}
+
+/* Links & Buttons */
+
+a {
+    color: var(--accent-light);
+    transition: color 0.2s;
+}
+
+a:hover {
+    color: var(--cta-teal);
+}
+
+button, input[type="submit"] {
+    background: var(--cta-teal) !important;      /* Bright teal base */
+    color: white;
+    border: none;
+    padding: 12px 24px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 500;
+    font-size: 1rem;
+    transition: all 0.25s;
+}
+
+button:hover, input[type="submit"]:hover {
+    background: var(--accent-light) !important;  /* Light purple hover */
+    transform: scale(1.04);
+    box-shadow: 0 4px 15px rgba(192, 132, 252, 0.5);  /* Purple glow */
+}
+
+
+/* Relationships counts */
+
+.relationships {
+    display: flex;
+    justify-content: space-around;
+    margin: 40px 0;
+    padding: 20px;
+    background: var(--bg-secondary);
+    border-radius: 16px;
+    border: 1px solid var(--border);
+}
+
+.relationships a {
+    text-align: center;
+    padding: 16px 32px;
+    border-radius: 12px;
+    transition: all 0.25s;
+}
+
+.relationships a:hover {
+    background: rgba(153,50,204,0.2);
+    transform: scale(1.08);
+}
+
+.relationships strong {
+    font-size: 2.2rem;
+    color: var(--accent-light);
+    display: block;
+}
+
+/* Lists */
+
+ul {
+    list-style: none;
+    padding: 0;
+}
+
+li {
+    padding: 16px;
+    margin: 12px 0;
+    background: rgba(74,20,140,0.25);
+    border-radius: 10px;
+    border-left: 5px solid var(--accent-orchid);
+    transition: background 0.2s, transform 0.2s;
+}
+
+li:hover {
+    background: rgba(74,20,140,0.45);
+    transform: translateX(6px);
+}
+
+/* Stream page specific styles (overrides or additions) */
+.stream-page .post {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin: 24px 0;
+    box-shadow: 0 4px 20px var(--shadow);
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.stream-page .post:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 8px 30px var(--shadow);
+}
+
+.stream-page .post-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    color: var(--text-secondary);
+}
+
+.stream-page .post-author a {
+    color: var(--accent-light);
+    font-weight: bold;
+}
+
+.stream-page .post-date {
+    color: var(--text-secondary);
+    font-size: 0.95em;
+}
+
+.stream-page .post-content {
+    line-height: 1.7;
+    color: var(--text-primary);
+}
+
+/* Profile Page Specific Styles */
+.profile-page {
+    background: linear-gradient(135deg, #1a0033 0%, #250148 100%);
+}
+
+.profile-header {
+    text-align: center;
+    margin-bottom: 40px;
+}
+
+.profile-image {
+    width: 200px;
+    height: 200px;
+    object-fit: cover;
+    border-radius: 50%;
+    border: 5px solid var(--accent-orchid);
+    box-shadow: 0 8px 25px rgba(153,50,204,0.5);
+    margin-bottom: 24px;
+}
+
+.profile-actions {
+    text-align: center;
+    margin: 30px 0;
+}
+
+.profile-actions a {
+    display: inline-block;
+    margin: 10px;
+    padding: 12px 24px;
+    background: var(--accent-orchid);
+    color: white;
+    border-radius: 8px;
+    text-decoration: none;
+    transition: all 0.25s;
+}
+
+.profile-actions a:hover {
+    background: var(--accent-light);
+    transform: scale(1.05);
+}
+
+.post-list ul {
+    list-style: none;
+    padding: 0;
+}
+
+.post-list li {
+    background: var(--bg-secondary);
+    padding: 16px;
+    margin: 12px 0;
+    border-radius: 10px;
+    border-left: 5px solid var(--accent-orchid);
+    transition: transform 0.2s;
+}
+
+.post-list li:hover {
+    transform: translateX(6px);
+}
+
+/* Generic list styling for dark theme */
+.authors-list, .followers-list, .following-list, .friends-list {
+    background: var(--bg-secondary);
+    padding: 32px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    box-shadow: 0 6px 25px var(--shadow);
+}
