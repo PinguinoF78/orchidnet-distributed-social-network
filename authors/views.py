@@ -176,22 +176,40 @@ def manage_profile(request, id):
 
 def signup(request):
     """
-    Provides browser-based signup inteface.
+    Provides browser-based signup interface.
+
+    New users are created but marked inactive (is_active=False) until approved by admin to prevent spam/unwanted users (US 08.03).
+    After approval, the user can log in and use the node.
+    An admin must approve the account via the admin panel.
     """
     if request.method == 'POST':
         form = UserCreationForm(request.POST)
         if form.is_valid():
-            user = form.save()
+            user = form.save(commit=False) # don't save yet
+            user.is_active = False # prevent login until admin approval
+            user.save()
+
+            # Construct host URL for author identity
             host = request.scheme + "://" + request.get_host() + "/api/"
+
+            # Create author profile
             author = Author.objects.create(displayName=user.username, user=user, host=host)
+
+            # Every author must have an inbox for federation
             Inbox.objects.create(author=author) 
-            login(request, user)
-            return redirect('home')
+            # login(request, user)
+            # return redirect('home')
+
+            # Don't log in yet; user must wait for approval
+            return render(request, 'registration/signup_pending.html', {
+                'message': 'Account created! Waiting for admin approval.'
+            })
         else:
             return render(request, 'registration/signup.html', {'form': form})
-    elif request.method == 'GET':
-        form = UserCreationForm()
-        return render(request, 'registration/signup.html', {'form': form})
+    # elif request.method == 'GET':
+    # GET request - show empty form
+    form = UserCreationForm()
+    return render(request, 'registration/signup.html', {'form': form})
 
 def home(request):
     """
