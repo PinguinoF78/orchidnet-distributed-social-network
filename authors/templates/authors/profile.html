@@ -36,7 +36,7 @@
             color: #0066cc; 
             text-decoration: none; 
         }
-        a:hover { 
+        .page a:hover { 
             text-decoration: underline; 
         }
 
@@ -89,6 +89,7 @@
 {% endcomment %}
 
 {% block page %}
+<div class="page">
     
     <!-- Main profile content -->
     <h1>{{ author.displayName }}</h1>
@@ -209,4 +210,5 @@
     {% else %}
         <p><em>No posts available.</em></p>
     {% endif %}
+</div>
 {% endblock %}
