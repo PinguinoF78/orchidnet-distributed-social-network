@@ -1,51 +1,63 @@
 {% extends "base.html" %}
-{% block title %}
-    <title>Authors on This Node</title>
-{%endblock%}
 
-{% block css%}
-<style>
-        body { 
-            font-family: Arial, sans-serif; 
-            max-width: 800px; 
-            margin: 0 auto; 
-            padding: 60px; 
-            background-color: #f9f9f9;
+{% block title %}
+    Authors on This Node
+{% endblock %}
+
+{% block css %}
+    <!-- page-specific tweaks – minimal -->
+    <style>
+        .authors-list {
+            background: var(--bg-secondary);
+            padding: 32px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            box-shadow: 0 6px 25px var(--shadow);
         }
-        h1 { 
-            color: #333; 
-            margin-top: 0;
+        .authors-list ul {
+            list-style: none;
+            padding: 0;
         }
-</style>
-{%endblock%}
+        .authors-list li {
+            padding: 16px;
+            margin: 12px 0;
+            background: rgba(74,20,140,0.25);
+            border-radius: 10px;
+            border-left: 5px solid var(--accent-orchid);
+            transition: transform 0.2s, background 0.2s;
+        }
+        .authors-list li:hover {
+            background: rgba(74,20,140,0.45);
+            transform: translateX(6px);
+        }
+        .authors-list a {
+            color: var(--accent-light);
+            font-size: 1.2rem;
+            text-decoration: none;
+        }
+        .authors-list a:hover {
+            color: var(--cta-teal);
+        }
+    </style>
+{% endblock %}
 
 {% block page %}
-    <h1>Authors on This Node</h1>
-    <p>Welcome to our node! Here are the authors currently hosted here.</p>
+    <div class="main-content authors-list">
+        <h1>Authors on This Node</h1>
+        <p>Welcome to our node! Here are the authors currently hosted here.</p>
 
-    <!--
-    This loop displays all authors stored on this node.
-    This visually proves that the node can host multiple authors.
-    Each author has their own permanent identity & profile page.
-    -->
-    {% if authors %}
-        <ul>
-            {% for author in authors %}
-                <li>
-                    <!--
-                    Each author name links to their permanent UUID-based identity page.
-                    This ensures identities remain stable & accessible.
-                    -->
-                    <!-- <a href="/{{ author.url }}">
-                        {{ author.displayName }}
-                    </a> -->
-                    <a href="{% url 'author_profile' id=author.id %}">
-                        {{ author.displayName }}
-                    </a>
-                </li>
-            {% endfor %}
-        </ul>
-     {% else %}
-        <p>No authors yet. Be the first!</p>
-     {% endif %}
+        {% if authors %}
+            <ul>
+                {% for author in authors %}
+                    <li>
+                        <a href="{% url 'author_profile' id=author.id %}">
+                            {{ author.displayName }}
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p>No authors yet. Be the first!</p>
+        {% endif %}
+    </div>
 {% endblock %}
