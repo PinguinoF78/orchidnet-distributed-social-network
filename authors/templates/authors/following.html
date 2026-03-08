@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block page %}
+<div class="page">
+    <h2>{{ title }}</h2>
+
+    {% if following %}
+        <ul style="list-style: none; padding: 0;">
+            {% for followed in following %}
+                <li style="margin: 10px 0; padding: 10px; border-bottom: 1px solid #ddd;">
+                    <a href="{% url 'author_profile' id=followed.id %}">
+                        {{ followed.displayName }}
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p>No followings yet.</p>
+    {% endif %}
+
+    <p><a href="{% url 'author_profile' id=author.id %}">Back to {{ author.displayName }}'s profile</a></p>
+</div>
+{% endblock %}

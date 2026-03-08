@@ -8,13 +8,25 @@ See [the web page](https://uofa-cmput404.github.io/general/project.html) for a d
 
 Make a distributed social network!
 
+## Team Members
+Below are the team members for **DarkOrchid team**:
+
+| Name | CCID | GitHub Username |
+| ------------- |:-------------:| :-----:|
+| Naima Ulusow      | ulusow       | NaimaU      |
+| Cristina Farias Valtierra   | cfarias     | PinguinoF78    |
+| Daryna Chernyavska     | daryna       | daryna-c      |
+| Saachi Gupta     | saachi      | Saachi07      |
+| Vagdevi Ponugupati     | ponugupa       | devi-p      |
+| Tanjil Rafi    | tanjil      | TanjilRafi      |
+
 ## License
 
 * This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 
 ## Copyright
 
-The authors claiming copyright, if they wish to be known, can list their names here...
+The authors claiming copyright for this project:
 
 * Naima Ulusow
 * Cristina Farias Valtierra
@@ -23,7 +35,6 @@ The authors claiming copyright, if they wish to be known, can list their names h
 * Vagdevi Ponugupati
 * Tanjil Rafi
 
-Link to our live docs:
-http://127.0.0.1:8000/api/schema/swagger-ui/
+## Additional Notes
+**Notes:** API documentation auto-generated with drf-spectacular, augmented with examples and explanations.
 
-Note: API documentation auto-generated with drf-spectacular, augmented with examples and explanations.

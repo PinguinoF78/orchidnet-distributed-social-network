@@ -1,5 +1,8 @@
+# ────────────────────────────────────────────────────────────────
+# Imports
+# ────────────────────────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
-from .models import Author, Post, Inbox, Entry
+from .models import Author, Post, Inbox, Entry, Comment, Like
 from .forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -29,6 +32,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 
+# ────────────────────────────────────────────────────────────────
+# HTML / Browser views (non-API)
+# ────────────────────────────────────────────────────────────────
 def author_profile(request, id):
     """
     Displays a single author's public profile page.
@@ -42,28 +48,42 @@ def author_profile(request, id):
     """
     author = get_object_or_404(Author, id=id)
 
-    if request.user.is_authenticated and hasattr(request.user, "author") and request.user.author==author:
-        # User's profile
-        posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+    # Calculate relationship counts (US 06.08: node tracks and displays relationships)
+    following_count = author.following.count()
+    followers_count = author.followers.count()
+    friends_count = author.friends.count() if request.user.is_authenticated and hasattr(request.user, 'author') and request.user.author == author else 0
 
-        return render(request, 'authors/profile.html', {
-            'author': author,
-            'posts': posts,
-            'is_user': True
-        })
+    # Common context (shared between owner and non-owner views)
+    context = {
+        'author': author,
+        'following_count': following_count,
+        'followers_count': followers_count,
+        'friends_count': friends_count,  # Will be 0 for non-owners -> hides in template
+        'is_user': False,  # Default: override below if needed
+    }
+
+    if request.user.is_authenticated and hasattr(request.user, "author") and request.user.author==author:
+        # User's own profile (full access)
+        posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+        context['posts'] = posts
+        context['is_user'] = True
+
+        return render(request, 'authors/profile.html', context)
     
     else: 
     # fixed the crash for unauthenticated users by adding an additional check for authentication before trying to access 
     # request.user.author; now unauthenticated users can view the public profile page without crashing
+        # Public / other user's profile
         public_posts  = (Post.objects.filter(
                                             is_deleted=False,
                                             visibility=Post.Visibility.PUBLIC,
                                             author_id__exact=author.id))
         if request.user.is_authenticated and hasattr(request.user, 'author'):
-            # logged in
+            # logged-in user viewing someone else
             inbox_posts = request.user.author.inbox.posts.filter(is_deleted=False)
             posts = public_posts.union(inbox_posts).order_by('-created_at')
             authenticated = True
+
             if request.user.author.following.filter(id=author.id).exists():
                 follow_button_label = "Following"
             elif request.user.author.friends.filter(id=author.id).exists():
@@ -78,13 +98,11 @@ def author_profile(request, id):
             authenticated = False
             follow_button_label = "Follow"
         
-        return render(request, 'authors/profile.html', {
-            'author': author,
-            'posts': posts,
-            'is_user': False,
-            "authenticated": authenticated,
-            'follow_button_label': follow_button_label
-        })
+        context['posts'] = posts
+        context['authenticated'] = authenticated
+        context['follow_button_label'] = follow_button_label
+
+        return render(request, 'authors/profile.html', context)
 
 
 def authors_list(request):
@@ -176,22 +194,40 @@ def manage_profile(request, id):
 
 def signup(request):
     """
-    Provides browser-based signup inteface.
+    Provides browser-based signup interface.
+
+    New users are created but marked inactive (is_active=False) until approved by admin to prevent spam/unwanted users (US 08.03).
+    After approval, the user can log in and use the node.
+    An admin must approve the account via the admin panel.
     """
     if request.method == 'POST':
         form = UserCreationForm(request.POST)
         if form.is_valid():
-            user = form.save()
+            user = form.save(commit=False) # don't save yet
+            user.is_active = False # prevent login until admin approval
+            user.save()
+
+            # Construct host URL for author identity
             host = request.scheme + "://" + request.get_host() + "/api/"
+
+            # Create author profile
             author = Author.objects.create(displayName=user.username, user=user, host=host)
+
+            # Every author must have an inbox for federation
             Inbox.objects.create(author=author) 
-            login(request, user)
-            return redirect('home')
+            # login(request, user)
+            # return redirect('home')
+
+            # Don't log in yet; user must wait for approval
+            return render(request, 'registration/signup_pending.html', {
+                'message': 'Account created! Waiting for admin approval.'
+            })
         else:
             return render(request, 'registration/signup.html', {'form': form})
-    elif request.method == 'GET':
-        form = UserCreationForm()
-        return render(request, 'registration/signup.html', {'form': form})
+    # elif request.method == 'GET':
+    # GET request - show empty form
+    form = UserCreationForm()
+    return render(request, 'registration/signup.html', {'form': form})
 
 def home(request):
     """
@@ -479,29 +515,29 @@ def post_detail(request, id, post_id):
     if post.is_deleted:
         if not (request.user.is_authenticated and request.user.is_admin):
             raise Http404("Post not found.")
-        return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+        return render(request, 'posts/post_detail.html', helper_post_detail(request, author, post))
     
     if request.user.is_authenticated:
         try:
             if request.user.author == author:
-                return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+                return render(request, 'posts/post_detail.html', helper_post_detail(request, author, post))
         except Author.DoesNotExist:
             pass
             
     if post.visibility == Post.Visibility.PUBLIC:
-        return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+        return render(request, 'posts/post_detail.html', helper_post_detail(request, author, post))
     
     # no login required to access the unlisted link
     if post.visibility == Post.Visibility.UNLISTED:
-        return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+        return render(request, 'posts/post_detail.html', helper_post_detail(request, author, post))
     
     # user must be a friend to access FRIENDS posts
     if post.visibility == Post.Visibility.FRIENDS:
         if request.user.is_authenticated and request.user.author in author.friends.all():
-            return render(request, 'posts/post_detail.html', {'author': author, 'post': post})
+            return render(request, 'posts/post_detail.html', helper_post_detail(request, author, post))
         raise Http404("Post not found. Not a friend of this user.")
-    
-    raise Http404("Post not found.")
+
+    return render(request, 'posts/post_detail.html', helper_post_detail(request, author, post))
 
 @login_required
 def stream(request):
@@ -543,8 +579,78 @@ def stream(request):
         'current_author': current_author
     })
 
+@login_required
+def my_followers(request, id=None):
+    """
+    US 06.08: Display list of authors following me (followers).
+    Node tracks followers so author doesn't have to.
+    - If id is provided: show the target author's public followers list.
+    - If no id: show the logged-in user's own followers (accessed via /my-followers/).
+    """
+    if id:
+        # Viewing someone else's followers
+        author = get_object_or_404(Author, id=id)
+        title = f"{author.displayName}'s Followers"
+    else:
+        # Viewing own followers
+        author = request.user.author
+        title = "My Followers"
+
+    followers = author.followers.all()
+    print(f"Followers for {author.displayName}: {followers.count()}")  # add this line
+    return render(request, 'authors/followers.html', {
+        'followers': followers,
+        'title': title,
+        'author': author,  # Pass author so template can use displayName if needed
+    })
+
+@login_required
+def my_following(request, id=None):
+    """
+    US 06.08: Display list of authors I am following.
+    Node tracks following list automatically.
+    - If id provided: show target author's following list (public).
+    - No id: show logged-in user's own following (via /my-following/).
+    """
+    if id:
+        author = get_object_or_404(Author, id=id)
+        title = f"{author.displayName}'s Following"
+    else:
+        author = request.user.author
+        title = "My Following"
+
+    following = author.following.all()
+    return render(request, 'authors/following.html', {
+        'following': following,
+        'title': title,
+        'author': author,
+    })
+
+@login_required
+def my_friends(request, id=None):
+    """
+    US 06.08: Display list of my friends (mutual follow).
+    Node maintains friends list for visibility rules.
+    - Only accessible for the logged-in user (no public id param).
+    - Friends are private -> redirect or 404 if id provided.
+    """
+    if id:
+        # Friends are private -> deny access to others' friends list
+        return render(request, 'authors/error.html', {'message': 'Friends list is private.'}, status=403)
+
+    author = request.user.author
+    title = "My Friends"
+    friends = author.friends.all()
+
+    return render(request, 'authors/friends.html', {
+        'friends': friends,
+        'title': title,
+        'author': author,
+    })
+
 # ────────────────────────────────────────────────────────────────
 # API views
+# ────────────────────────────────────────────────────────────────
 
 @extend_schema(
     summary="List all authors on this node (paginated)",
@@ -1740,3 +1846,98 @@ def api_inbox(request, id):
             return JsonResponse({"message": "Post saved"})
         except:
             return JsonResponse({"error": "Incorrect json"}, status=400)
+
+@login_required
+@require_http_methods(["POST"])        
+def post_comment(request, author_id, post_id):
+    """
+    Comment on post.
+    """
+    author = get_object_or_404(Author, id=author_id)
+    post = get_object_or_404(Post, id=post_id)
+
+    if post.visibility == Post.Visibility.FRIENDS:
+        if not request.user.is_authenticated or not hasattr(request.user, 'author') \
+        or request.user.author not in author.friends.all():
+            return HttpResponseForbidden("You must be friends to interact with this post.")
+        elif post.is_deleted:
+            return HttpResponseForbidden("This post no longer exists.")
+            
+    content = request.POST.get("content", "").strip()
+    if content:
+        Comment.objects.create(post=post, author=request.user.author, content=content)
+        
+    return redirect(reverse('post_detail', args=[author_id, post_id])) # got help from claude here, wanted to implement redirecting to the post detail
+            
+@login_required
+@require_http_methods(["POST"])
+def like_post(request, author_id, post_id):
+    """
+    Making toggle to like a post.
+    """
+    author = get_object_or_404(Author, id=author_id)
+    post = get_object_or_404(Post, id=post_id)
+
+    if post.visibility == Post.Visibility.FRIENDS:
+        if not request.user.is_authenticated or not hasattr(request.user, 'author') \
+        or request.user.author not in author.friends.all():
+            return HttpResponseForbidden("You must be friends to interact with this post.")
+        elif post.is_deleted:
+            return HttpResponseForbidden("This post no longer exists.")
+    
+    like, created = Like.objects.get_or_create(post=post, author=request.user.author)
+    if not created:
+        like.delete()
+        
+    return redirect(reverse('post_detail', args=[author_id, post_id]))
+
+@login_required
+@require_http_methods(["POST"])
+def like_comment(request, author_id, post_id, comment_id):
+    """
+    Making toggle to like a comment.
+    """
+    author = get_object_or_404(Author, id=author_id)
+    post = get_object_or_404(Post, id=post_id)
+    comment = get_object_or_404(Comment, id=comment_id)
+
+    if post.visibility == Post.Visibility.FRIENDS:
+        if not request.user.is_authenticated or not hasattr(request.user, 'author') \
+        or request.user.author not in author.friends.all():
+            return HttpResponseForbidden("You must be friends to interact with this post.")
+        elif post.is_deleted:
+            return HttpResponseForbidden("This post no longer exists.")
+    
+    like, created = Like.objects.get_or_create(comment=comment, author=request.user.author)
+    if not created:
+        like.delete()
+        
+    return redirect(reverse('post_detail', args=[author_id, post_id]))
+
+
+def helper_post_detail(request, author, post):
+    """
+    Helper function to render post detail page with comments and likes.
+    """
+    comments = list(Comment.objects.filter(post = post).select_related('author').order_by('published'))
+    
+    for comment in comments:
+        comment.likes_count = comment.likes.count()
+        
+    likes_count = post.likes.count()
+    user_liked = False
+    like_comment_ids = set()
+    
+    if request.user.is_authenticated and hasattr(request.user, 'author'):
+        user_liked = post.likes.filter(author = request.user.author, post = post).exists()
+        like_comment_ids = set(Like.objects.filter(author = request.user.author, comment__in = comments).values_list('comment_id', flat=True))
+        
+    return {
+        "author": author,
+        "post": post,
+        "likes_count": likes_count,
+        "comments": comments,
+        "user_liked": user_liked,
+        "like_comment_ids": like_comment_ids
+    }
+    

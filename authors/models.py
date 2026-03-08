@@ -176,8 +176,39 @@ class Inbox(models.Model):
     incoming_follow_requests = models.ManyToManyField(Author, symmetrical=False, related_name="outgoing_follow_requests")
     posts = models.ManyToManyField(Post, symmetrical=False)
 
-
+class Comment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False) 
+    author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='comments')
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='comments')
+    content = models.TextField()
+    contentType = models.CharField(max_length=50, default="text/plain")
+    published = models.DateTimeField(auto_now_add=True)
     
+    def __str__(self):
+        """
+        String representation of the Comment model, showing the content.
+        """
+        return f"Comment by {self.author.displayName} on {self.post.title}"
+    
+class Like(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    author = models.ForeignKey(Author, on_delete=models.CASCADE)
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
+    comment = models.ForeignKey(Comment, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
+    published = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        unique_together = [
+            ("author", "post"), 
+            ("author", "comment")]  # prevents duplicates in db
+        
+    def __str__(self):
+        """
+        String representation of the Like model, showing the author and the object liked.
+        """
+        if self.post:
+            return f"{self.author.displayName} likes post {self.post.title}"
+        return f"{self.author.displayName} likes a comment on {self.comment.post.title}"
 
 class Entry(models.Model):
     # US 08.11: Well-indexed relational structure
@@ -198,11 +229,3 @@ class Entry(models.Model):
         ('DELETED', 'Deleted'),
     ]
     visibility = models.CharField(max_length=20, choices=VISIBILITY_CHOICES, default='PUBLIC')
-
-class Like(models.Model):
-    # US 08.12: No arrays for likes. Each like is a separate row.
-    
-    id = models.URLField(primary_key=True)
-    author = models.ForeignKey(Author, on_delete=models.CASCADE)
-    object = models.URLField(db_index=True) 
-    published = models.DateTimeField(auto_now_add=True)
