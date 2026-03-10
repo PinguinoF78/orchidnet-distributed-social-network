@@ -1535,7 +1535,7 @@ def api_followers_list(request, id):
     **How to use**: Send GET, PUT, or DELETE to \"/api/authors/<id>/following/<url_encoded_fqid>/\"."""
     ,
     responses={
-        200: OpenApiResponse(description="Operation successfull", examples=OpenApiExample(
+        200: OpenApiResponse(response=OpenApiTypes.OBJECT, description="Operation successfull", examples=[OpenApiExample(
                         name="GET specific author in following",
                         value={"type":"author",
                                "id": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb",
@@ -1543,11 +1543,12 @@ def api_followers_list(request, id):
                                "displayName": "Amy",
                                "github": "http://github.com/amy",
                                "profileImage": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/entries/1a083be8-e6ca-458e-a0b0-3abf5e012aec/image",
-                               "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"})),
+                               "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"})]),
         400: OpenApiResponse(description="Error with the urlencode fqid"),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="Operation not successfull")
     },
+    request=OpenApiTypes.OBJECT, 
     examples=[
         OpenApiExample(
             name="check if following fqid author",
@@ -1645,7 +1646,7 @@ def api_following(request, id, fqid):
     **How to use**: Send GET, PUT, or DELETE to \"/api/authors/<id>/followers/<url_encoded_fqid>/\"."""
     ,
     responses={
-        200: OpenApiResponse(description="Operation successfull", examples=OpenApiExample(
+        200: OpenApiResponse(response=OpenApiTypes.OBJECT, description="Operation successfull", examples=[OpenApiExample(
                         name="GET specific author in followers",
                         value={"type":"author",
                                "id": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb",
@@ -1653,11 +1654,12 @@ def api_following(request, id, fqid):
                                "displayName": "Amy",
                                "github": "http://github.com/amy",
                                "profileImage": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/entries/1a083be8-e6ca-458e-a0b0-3abf5e012aec/image",
-                               "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"})),
+                               "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"})]),
         400: OpenApiResponse(description="Error with the urlencode fqid"),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="Operation not successfull")
     },
+    request=OpenApiTypes.OBJECT, 
     examples=[
         OpenApiExample(
             name="check if fqid author is a follower",
@@ -1739,7 +1741,7 @@ def api_followers(request, id, fqid):
     **Why use it**: This is the standard, federated way to create posts.  
     **How to use**: POST to `/api/authors/<id>/inbox/` with form data following example.""",
     responses={
-        200: OpenApiResponse(
+        200: OpenApiResponse( 
             response=OpenApiTypes.OBJECT,
             description="Follow request or entry saved successfully",
             examples=[
