@@ -32,6 +32,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 
+from drf_spectacular.types import OpenApiTypes
+
 # ────────────────────────────────────────────────────────────────
 # HTML / Browser views (non-API)
 # ────────────────────────────────────────────────────────────────
@@ -709,9 +711,9 @@ def my_friends(request, id=None):
         )
     ]
 )
-
 @api_view(["GET"])
 def api_authors_list(request):
+    # GET /api/authors
     authors = Author.objects.all().order_by("id")
 
     # Pagination
@@ -726,7 +728,7 @@ def api_authors_list(request):
     paginated = authors[start:end]
 
     serializer = AuthorSerializer(paginated, many=True)
-    return JsonResponse({"type": "authors", "items": serializer.data}, status=200)
+    return JsonResponse({"type": "authors", "authors": serializer.data}, status=200)
 
 @api_view(["GET", "POST"])
 def api_author_posts(request, id):
@@ -1120,7 +1122,14 @@ def api_entries(request, id):
         ),
         403: OpenApiResponse(description="You are not authorized to view this entry."),
         404: OpenApiResponse(description="Entry not found or already deleted.")
-    }
+    },
+    examples=[
+        OpenApiExample(
+            name="Curl GET request example",
+            request_only=True,
+            value='curl -X GET http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/a1b2c3d4-0000-0000-0000-000000000000/'
+        )
+    ]
 )
 @extend_schema(
     methods=["PUT"],
@@ -1144,6 +1153,7 @@ def api_entries(request, id):
     },
     responses={
         200: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
             description="Entry updated successfully.",
             examples=[
                 OpenApiExample(
@@ -1182,6 +1192,7 @@ def api_entries(request, id):
     """,
     responses={
         200: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
             description="Entry deleted successfully.",
             examples=[
                 OpenApiExample(
@@ -1192,7 +1203,14 @@ def api_entries(request, id):
         ),
         403: OpenApiResponse(description="You are not authorized to delete this entry."),
         404: OpenApiResponse(description="Entry not found or already deleted.")
-    }
+    },
+    examples=[
+        OpenApiExample(
+            name="Curl DELETE request example",
+            request_only=True,
+            value='curl -X DELETE http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/a1b2c3d4-0000-0000-0000-000000000000/ -u username:password'
+        )
+    ]
 )
 @api_view(["GET", "PUT", "DELETE"])
 def api_entry_detail(request, id, post_id):
@@ -1292,6 +1310,7 @@ def api_author_stream(request, author_id):
     """,
     responses={
         200: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
             description="List of follow requests retrieved successfully.",
             examples=[
                 OpenApiExample(
@@ -1354,7 +1373,7 @@ def api_follow_requests(request, author_id):
         follow_requests.append({
             "type": "follow",
             "summary": f"{actor.displayName} wants to follow {author.displayName}",
-            "actor": AuthorSerializer(actor).data,
+            "actor": AuthorSerializer(actor).data,      # serializer already displays full ids
             "object": AuthorSerializer(author).data
         })
 
@@ -1394,7 +1413,7 @@ class EntryDeleteView(APIView):
     **How to use**: Send GET \"/api/authors/<id>/following/<url_encoded_fqid>/\"."""
     ,
     responses={
-        200: OpenApiResponse(description="Operation successfull", examples=[
+        200: OpenApiResponse(response=OpenApiTypes.OBJECT, description="Operation successfull", examples=[
                 OpenApiExample(
                     name="list of following",
                     value={"type": "following", 
@@ -1455,7 +1474,7 @@ def api_following_list(request, id):
     **How to use**: Send GET \"/api/authors/<id>/followers/<url_encoded_fqid>/\"."""
     ,
     responses={
-        200: OpenApiResponse(description="Operation successfull", examples=[
+        200: OpenApiResponse(response=OpenApiTypes.OBJECT, description="Operation successfull", examples=[
                 OpenApiExample(
                     name="list of followers",
                     value={"type": "followers", 
@@ -1721,6 +1740,7 @@ def api_followers(request, id, fqid):
     **How to use**: POST to `/api/authors/<id>/inbox/` with form data following example.""",
     responses={
         200: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
             description="Follow request or entry saved successfully",
             examples=[
                 OpenApiExample(
@@ -1734,6 +1754,7 @@ def api_followers(request, id, fqid):
             ]
         ),
         400: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
             description="The object author does not match the inbox author",
             examples=[
                 OpenApiExample(
@@ -1749,6 +1770,7 @@ def api_followers(request, id, fqid):
         403: OpenApiResponse(description="Not authorized"),
         404: OpenApiResponse(description="Inbox's author not found")
     },
+    request=OpenApiTypes.OBJECT,
     examples=[
         OpenApiExample(
             name="Follow request body",
@@ -1772,7 +1794,7 @@ def api_followers(request, id, fqid):
                     "github": "http://github.com/jane",
                     "profileImage": "http://darkorchid/api/authors/<id>/entries/<post_id>/image"
                 }
-            }                
+            }, request_only=True               
         ),
         OpenApiExample(
             name="Entry body",
@@ -1794,7 +1816,7 @@ def api_followers(request, id, fqid):
                 },
                 "published":"2025-03-09T13:07:04+00:00",
                 "visibility":"PUBLIC"
-            }
+            }, request_only=True 
         )
     ]
 )
