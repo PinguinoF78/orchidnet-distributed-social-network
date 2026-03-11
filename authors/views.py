@@ -86,23 +86,21 @@ def author_profile(request, id):
             posts = public_posts.union(inbox_posts).order_by('-created_at')
             authenticated = True
 
-            if request.user.author.following.filter(id=author.id).exists():
-                follow_button_label = "Following"
-            elif request.user.author.friends.filter(id=author.id).exists():
-                follow_button_label = "Friends"
+            if request.user.author.following.filter(id=author.id).exists() or request.user.author.friends.filter(id=author.id).exists():
+                following_status = "FOLLOWING"
             elif author.inbox.incoming_follow_requests.filter(id=request.user.author.id).exists():
-                follow_button_label = "Requested to Follow"
+                following_status = "REQUESTED"
             else:
-                follow_button_label = "Follow"
+                following_status = "NOT FOLLOWING"
         else:
             # not logged in
             posts = public_posts.order_by('-created_at')
             authenticated = False
-            follow_button_label = "Follow"
+            following_status = "NOT FOLLOWING"
         
         context['posts'] = posts
         context['authenticated'] = authenticated
-        context['follow_button_label'] = follow_button_label
+        context['following_status'] = following_status
 
         return render(request, 'authors/profile.html', context)
 
@@ -330,6 +328,20 @@ def follow(request, id):
         recipient.save()
         return redirect('author_profile', id=recipient.id)
 
+@login_required
+@require_http_methods(["POST"])
+def unfollow(request, id):
+    if request.method == "POST":
+        actor = request.user.author
+        object = get_object_or_404(Author, id=id)
+        if actor.friends.filter(id=object.id).exists():
+            actor.friends.remove(object)
+            actor.followers.add(object)
+        elif actor.following.filter(id=object.id).exists():
+            actor.following.remove(object)
+        else:
+            raise Http404()
+        return redirect('author_profile', id=object.id)
 
 # Views for posts
 @login_required

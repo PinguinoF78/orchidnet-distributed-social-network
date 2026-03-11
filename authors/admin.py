@@ -28,7 +28,10 @@ class EntryAdmin(admin.ModelAdmin):
     search_fields = ('title', 'content')
 
 
-admin.site.register(Author)
+@admin.register(Author)
+class AuthorAdmin(admin.ModelAdmin):
+    readonly_fields = ('inbox',)
+
 admin.site.register(Post)
 admin.site.register(Like)
 admin.site.register(Inbox)

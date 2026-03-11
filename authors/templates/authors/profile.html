@@ -125,25 +125,28 @@
                 <a href="{% url 'create_post' id=author.id %}">Create Post</a>
             </div>
         {% else %}
+            <div style="text-align: center; margin: 30px 0;">
             {% if authenticated %}
-                <div style="text-align: center; margin: 30px 0;">
+                {% if following_status == "FOLLOWING" %}
+                    <form id="unfollow-form" method="post" action="{% url 'unfollow' author.id %}">
+                        {% csrf_token %}
+                            <button id="follow-btn" type="submit">Unfollow</button>
+                    </form>
+                {% elif following_status == "REQUESTED" %}
+                        <button disabled id="follow-btn" type="submit">Requested</button>
+                {% else %}
                     <form id="follow-form" method="post" action="{% url 'follow' author.id %}">
                         {% csrf_token %}
-                        {% if follow_button_label == "Follow" %}
-                            <button id="follow-btn" type="submit">{{ follow_button_label }}</button>
-                        {% else %}
-                            <button disabled id="follow-btn" type="submit">{{ follow_button_label }}</button>
-                        {% endif %}
+                            <button id="unfollow-btn" type="submit">Follow</button>
                     </form>
-                </div>
+                {% endif %}
             {% else %}
-                <div style="text-align: center; margin: 30px 0;">
                     <form method="get" action="{% url 'signup' %}">
                         {% csrf_token %}
                         <button id="follow-btn" type="submit">{{ follow_button_label }}</button>
                     </form>
-                </div>
             {% endif %}
+            </div>
         {% endif %}
 
         <!-- Relationships Counts – already dark from app.css -->

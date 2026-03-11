@@ -36,6 +36,8 @@ urlpatterns = [
 
     path('authors/<uuid:id>/follow', views.follow, name='follow'),
 
+    path('authors/<uuid:id>/unfollow', views.unfollow, name='unfollow'),
+
     path('signup', views.signup, name='signup'),
 
     path('login',  auth_views.LoginView.as_view(next_page='home'), name='login'),
