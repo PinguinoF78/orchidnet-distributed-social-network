@@ -337,8 +337,10 @@ def unfollow(request, id):
         if actor.friends.filter(id=object.id).exists():
             actor.friends.remove(object)
             actor.followers.add(object)
+            actor.inbox.posts.remove(actor.inbox.posts.get(author=object))
         elif actor.following.filter(id=object.id).exists():
             actor.following.remove(object)
+            actor.inbox.posts.remove(actor.inbox.posts.get(author=object))
         else:
             raise Http404()
         return redirect('author_profile', id=object.id)
