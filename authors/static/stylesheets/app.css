@@ -201,18 +201,21 @@ h1 {
     transform: scale(1.04);
 }
 
-.link-as-button {
+.main-content .link-as-button {
     display: inline-block;
     margin: 10px;
     padding: 12px 24px;
     background: var(--accent-orchid);
     color: white;
     border-radius: 8px;
+    font-weight: 500;
+    font-size: 1rem;
+    line-height: normal;
     text-decoration: none;
     transition: all 0.25s;
 }
 
-.link-as-button:hover {
+.main-content .link-as-button:hover {
     color: white;
     background: var(--cta-teal);
     transform: scale(1.05);
@@ -346,4 +349,47 @@ li:hover {
 .relationships strong {
     font-size: 2.2rem;
     display: block;
+}
+
+/* Create or Edit a Post */
+.create-edit-page select {
+    background: var(--bg-secondary);
+    color: white;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1em;
+    margin-right: 10px;
+    margin-bottom: 2em;
+}
+.create-edit-page input {
+    background: var(--bg-secondary);
+    color: white;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1em;
+    margin-right: 10px;
+    margin-bottom: 2em;
+}
+.create-edit-page textarea {
+    background: var(--bg-secondary);
+    color: white;
+    width: 80%;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1em;
+    margin-bottom: 2em;
+}
+.create-edit-page input[type="file"] {
+    background: var(--bg-secondary);
+    color: white;
+}
+.create-edit-page input[type="file"]::file-selector-button {
+    background: var(--accent-orchid);
+    color: white;
+    border: 0;
+    border-radius: 12px;
+    padding: 12px;
+}
+.create-edit-page input[type="file"]::file-selector-button:hover {
+    background: var(--cta-teal);
 }
