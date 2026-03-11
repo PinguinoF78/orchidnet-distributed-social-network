@@ -196,7 +196,7 @@ h1 {
     transition: all 0.25s;
 }
 
-.main-content button:hover, input[type="submit"]:hover {
+.main-content button:hover:enabled, input[type="submit"]:hover:enabled {
     background: var(--cta-teal) !important;  /* Light purple hover */
     transform: scale(1.04);
 }
