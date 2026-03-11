@@ -1,93 +1,90 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Edit Profile</title>
+{% extends "base.html" %}
+{% load static %}
 
-    <style>
-        body { 
-            font-family: Arial, sans-serif; 
-            max-width: 600px; 
-            margin: 40px auto; 
-            padding: 20px; 
-            background-color: #f9f9f9;
-        }
-        h1 { 
-            color: #333; 
-            margin-top: 0;
-        }
-        form { 
-            background-color: #fff; 
-            padding: 20px; 
-            border-radius: 8px; 
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-        label { 
-            display: block; 
-            margin: 15px 0 5px; 
-            font-weight: bold;
-        }
-        input, textarea {
-            width: 100%; 
-            padding: 8px; 
-            margin-bottom: 10px; 
-            border: 1px solid #ccc; 
-            border-radius: 4px;
-        }
-        button {
-            padding: 10px 20px; 
-            background-color: #28a745; 
-            color: white; 
-            border: none; 
-            border-radius: 4px; 
-            cursor: pointer;
-        }
-        button:hover {
-            background-color: #218838;
-        }
-        .back {
-            margin-top: 20px; 
-            /* display: inline-block; 
-            color: #0066cc; 
-            text-decoration: none; */
-        }
-    </style>
-</head>
-<body>
-    <!-- Navigation links to return to cancel/go back to profile -->
-     <div class="back">
-        <!-- <a href="/{{ author.url }}">&larr; Back to Profile</a> -->
-        <a href="{% url 'author_profile' id=author.id %}">&larr; Back to Profile</a>
-        <!-- <a href="{% url 'authors_list' %}">&larr; Back to Authors List</a> -->
-        <!-- <a href="{% url 'author_profile' id=author.id %}">&larr; Cancel / Back to Profile</a> -->
-     </div>
+{% block title %}Edit Profile - BloomWing Social{% endblock %}
 
-    <!-- Provides user interface for updating identity metadata so authors can manage their own profile. -->
+{% block page %}
 
-    <h1>Edit Profile: {{ author.displayName }}</h1>
+<div class="form-card">
 
-    <form method="post">
+    <!-- Navigation back to profile -->
+    <div class="back-link">
+        <a href="{% url 'author_profile' id=author.id %}">
+            ← Back to Profile
+        </a>
+    </div>
 
+    <!-- Page title -->
+    <h1>Edit Profile</h1>
+    <h2>{{ author.displayName }}</h2>
+
+    <!--
+    Provides user interface for updating identity metadata so authors
+    can manage their own profile without interacting with APIs.
+    -->
+
+    <form method="post" enctype="multipart/form-data">
         {% csrf_token %}
 
-        <!-- Django form system ensures safe and validated updates. -->
-        <!-- {{ form.as_p }} -->
-
-        <!-- Loop over form fields to add/remove fields easily later without changing template -->
+        <!-- Loop through form fields so template remains flexible if profile fields change in the future -->
         {% for field in form %}
-            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-            {{ field }}
-            {% if field.errors %}
-                <p style="color: red;">{{ field.errors }}</p>
-            {% endif %}
-            {% if field.help_text %}
-                <small style="color: #666;">{{ field.help_text }}</small>
-            {% endif %}
+            <div class="form-group">
+                <label for="{{ field.id_for_label }}">
+                    {{ field.label }}
+                </label>
+                
+                <div class="field-wrapper">
+                    {{ field }}
+                </div>
+
+                {% if field.errors %}
+                    <p class="error-text">{{ field.errors.0 }}</p>
+                {% endif %}
+
+                {% if field.help_text %}
+                    <p><small class="help-text">{{ field.help_text }}</small></p>
+                {% endif %}
+            </div>
         {% endfor %}
-        <button type="submit">
+
+        <br>
+        <button type="submit" class="primary-btn">
             Save Changes
         </button>
-
     </form>
 
-</body>
-</html>
+    <style>
+        /* This ensures each field section sits on its own line */
+        .form-group {
+            margin-bottom: 1.5rem;
+            display: flex;
+            flex-direction: column; /* Forces Label and Input to stack vertically */
+            align-items: flex-start;
+        }
+
+        /* Makes the text boxes stretch to fill the card width */
+        .form-group input, 
+        .form-group textarea, 
+        .form-group select {
+            width: 100%;
+            max-width: 400px; /* Adjust based on your preference */
+            padding: 8px;
+            margin-top: 5px;
+            box-sizing: border-box;
+        }
+
+        /* Specifically for the description (textarea) */
+        .form-group textarea {
+            min-height: 100px;
+        }
+
+        .error-text {
+            color: #ff4d4d;
+            font-size: 0.85rem;
+            margin-top: 4px;
+        }
+    </style>
+
+</div>
+
+{% endblock %}

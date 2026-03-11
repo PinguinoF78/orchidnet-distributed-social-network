@@ -25,6 +25,14 @@ class AuthorForm(forms.ModelForm):
             'profileImage',
         ]
 
+        # Use the labels dictionary to add spaces and fix casing for edit profile
+        labels = {
+            'displayName': 'Display Name',
+            'description': 'Description',
+            'github': 'GitHub Profile',
+            'profileImage': 'Profile Image',
+        }
+
     class PostForm(forms.ModelForm):
         class Meta:
             model = Post
