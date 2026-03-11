@@ -7,47 +7,17 @@
 {% block css %}
     <!-- page-specific tweaks – minimal -->
     <style>
-        .authors-list {
-            background: var(--bg-secondary);
-            padding: 32px;
-            border-radius: 12px;
-            border: 1px solid var(--border);
-            box-shadow: 0 6px 25px var(--shadow);
-        }
-        .authors-list ul {
-            list-style: none;
-            padding: 0;
-        }
-        .authors-list li {
-            padding: 16px;
-            margin: 12px 0;
-            background: rgba(74,20,140,0.25);
-            border-radius: 10px;
-            border-left: 5px solid var(--accent-orchid);
-            transition: transform 0.2s, background 0.2s;
-        }
-        .authors-list li:hover {
-            background: rgba(74,20,140,0.45);
-            transform: translateX(6px);
-        }
-        .authors-list a {
-            color: var(--accent-light);
-            font-size: 1.2rem;
-            text-decoration: none;
-        }
-        .authors-list a:hover {
-            color: var(--cta-teal);
-        }
+        /* Use app.css */
     </style>
 {% endblock %}
 
 {% block page %}
-    <div class="main-content authors-list">
+    <div class="main-content authors-list-page">
         <h1>Authors on This Node</h1>
         <p>Welcome to our node! Here are the authors currently hosted here.</p>
 
         {% if authors %}
-            <ul>
+            <ul class='authors-list'>
                 {% for author in authors %}
                     <li>
                         <a href="{% url 'author_profile' id=author.id %}">

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}
-    <title>{{ post.title }}</title>
+{{ post.title }}
 {%endblock%}
 
 {% block css %}
@@ -9,7 +9,6 @@
         max-width: 800px; 
         margin: 0 auto; 
         padding: 60px; 
-        background-color: #f9f9f9;
     }
     img {
         width: 100%;
@@ -47,6 +46,13 @@
             {% endif %}
         {% endif %}
     </div>
+    {% if user.is_authenticated and user == author.user %}
+    <!-- Links for the logged-in author only -->
+    <p>
+      <a class='lisk-as-button' href="{% url 'edit_post' author.id post.id %}">Edit</a> |
+      <a class='lisk-as-button' href="{% url 'delete_post' author.id post.id %}">Delete</a>
+    </p>
+    {% endif %}
 
     <!-- likes -->
     <div class="mt-3">
@@ -103,14 +109,5 @@
             <p><a href="{% url 'login' %}">Log in</a> to leave a comment.</p>
         {% endif %}
     </section>
-
-
-    {% if user.is_authenticated and user == author.user %}
-    <!-- Links for the logged-in author only -->
-    <p>
-      <a href="{% url 'edit_post' author.id post.id %}">Edit</a> |
-      <a href="{% url 'delete_post' author.id post.id %}">Delete</a>
-    </p>
-  {% endif %}
 </div>
 {%endblock%}

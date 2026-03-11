@@ -86,23 +86,21 @@ def author_profile(request, id):
             posts = public_posts.union(inbox_posts).order_by('-created_at')
             authenticated = True
 
-            if request.user.author.following.filter(id=author.id).exists():
-                follow_button_label = "Following"
-            elif request.user.author.friends.filter(id=author.id).exists():
-                follow_button_label = "Friends"
+            if request.user.author.following.filter(id=author.id).exists() or request.user.author.friends.filter(id=author.id).exists():
+                following_status = "FOLLOWING"
             elif author.inbox.incoming_follow_requests.filter(id=request.user.author.id).exists():
-                follow_button_label = "Requested to Follow"
+                following_status = "REQUESTED"
             else:
-                follow_button_label = "Follow"
+                following_status = "NOT FOLLOWING"
         else:
             # not logged in
             posts = public_posts.order_by('-created_at')
             authenticated = False
-            follow_button_label = "Follow"
+            following_status = "NOT FOLLOWING"
         
         context['posts'] = posts
         context['authenticated'] = authenticated
-        context['follow_button_label'] = follow_button_label
+        context['following_status'] = following_status
 
         return render(request, 'authors/profile.html', context)
 
@@ -330,6 +328,20 @@ def follow(request, id):
         recipient.save()
         return redirect('author_profile', id=recipient.id)
 
+@login_required
+@require_http_methods(["POST"])
+def unfollow(request, id):
+    if request.method == "POST":
+        actor = request.user.author
+        object = get_object_or_404(Author, id=id)
+        if actor.friends.filter(id=object.id).exists():
+            actor.friends.remove(object)
+            actor.followers.add(object)
+        elif actor.following.filter(id=object.id).exists():
+            actor.following.remove(object)
+        else:
+            raise Http404()
+        return redirect('author_profile', id=object.id)
 
 # Views for posts
 @login_required
@@ -393,34 +405,6 @@ def post_list(request, id):
             p.content = md.render(p.content)
     return render(request, 'posts/post_list.html', {'author': author, 'posts': posts})
 
-@extend_schema(
-    summary="Get image entry as binary",
-    description="""Returns the image content of an entry as binary data instead of base64.
-    
-    When to use: Use this to display an image entry directly in an HTML img tag.
-    
-    How to use: Use the URL directly as the src of an img tag.
-    
-    Why to use: Allows markdown entries to embed images hosted on this node.
-    
-    Why NOT to use: Do not use this for non-image entries — returns 404.
-    
-    Pagination: Not applicable.
-    """,
-    responses={
-        200: OpenApiResponse(description="Binary image data."),
-        404: OpenApiResponse(description="Post is not an image.")
-    }
-)
-@api_view(["GET"])
-def post_file(request, id, post_id):
-    # TODO: will need to be rewritten to use api
-    post = get_object_or_404(Post, id=post_id)
-    if post.type == Post.Type.IMAGE:
-        img = base64.b64decode(post.content.encode('utf-8'))
-        return HttpResponse(img, content_type=post.content_type)
-    else:
-        return HttpResponseNotFound("This post doesn't have an image file")
 
 @login_required
 def edit_post(request, id, post_id):
@@ -1275,6 +1259,63 @@ def api_entry_detail(request, id, post_id):
                 user.inbox.posts.remove(post)
 
         return JsonResponse({"message": "Entry deleted"})
+
+@extend_schema(
+    summary="Get image entry as binary",
+    description="""Returns the image content of an entry as binary data instead of base64.
+    
+    When to use: Use this to display an image entry directly in an HTML img tag.
+    
+    How to use: Use the URL directly as the src of an img tag.
+    
+    Why to use: Allows markdown entries to embed images hosted on this node.
+    
+    Why NOT to use: Do not use this for non-image entries — returns 404.
+    
+    Pagination: Not applicable.
+    """,
+    responses={
+        200: OpenApiResponse(description="Binary image data."),
+        404: OpenApiResponse(description="Post is not an image.")
+    }
+)   
+@api_view(["GET"])
+def entry_image(request, id, post_id):
+    post = get_object_or_404(Post, id=post_id)
+    if post.type == Post.Type.IMAGE:
+        img = base64.b64decode(post.content.encode('utf-8'))
+        return HttpResponse(img, content_type=post.content_type)
+    else:
+        return JsonResponse("This post doesn't have an image file", status=404)
+    
+@extend_schema(
+    summary="Get image entry as binary",
+    description="""Returns the image content of an entry as binary data instead of base64.
+    
+    When to use: Use this to display an image entry directly in an HTML img tag.
+    
+    How to use: Use the URL directly as the src of an img tag.
+    
+    Why to use: Allows markdown entries to embed images hosted on this node.
+    
+    Why NOT to use: Do not use this for non-image entries — returns 404.
+    
+    Pagination: Not applicable.
+    """,
+    responses={
+        200: OpenApiResponse(description="Binary image data."),
+        404: OpenApiResponse(description="Post is not an image.")
+    }
+)
+@api_view(["GET"])
+def entry_image_fqid(request, fqid):
+    api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
+    post = get_object_or_404(Post, api_url=api_url)
+    if post.type == Post.Type.IMAGE:
+        img = base64.b64decode(post.content.encode('utf-8'))
+        return HttpResponse(img, content_type=post.content_type)
+    else:
+        return JsonResponse("This post doesn't have an image file", status=404)
 
 @login_required
 def api_author_stream(request, author_id):
