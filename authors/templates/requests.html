@@ -1,19 +1,10 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block css %}
-<style>
-    .page { max-width: 900px; height: 100%; margin: 0 auto; padding: 20px; }
-    .page button {
-        border: 0; border-radius: 5px; background: darkorchid; color: white; font-size: medium; cursor:pointer; padding: 0 1ex; }
-    .page button:hover { 
-        background: purple;
-    }
-</style>
-{% endblock %}
 <title>Friend Requests</title>
 {% block page %}
-<div class="page">
+<div class="main-content requests-page">
+<h1>Friend Requests</h1>
 {% if friend_requests %}
     {% for author in friend_requests  %}
         <div class="card">
