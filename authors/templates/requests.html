@@ -9,7 +9,7 @@
     {% for author in friend_requests  %}
         <div class="card">
             {% comment %} <img src="{{ author.profileImage }}" alt="picture" style="width: 40px; height: 4px; border-radius: 2px;"> {% endcomment %}
-            <h3 class="name">{{author.displayName}}</h3>
+            <h3 class="name"><a href="{% url 'author_profile' id=author.id %}">{{author.displayName}}</a></h3>
             <form method="post" action="{% url 'friend_requests' %}">
                 {% csrf_token %}
                 <input hidden type="text" name="id" value="{{ author.id }}">
