@@ -370,7 +370,7 @@ li:hover {
     margin-right: 10px;
     margin-bottom: 2em;
 }
-.create-edit-page textarea {
+.create-edit-page textarea, #comment-input-post-detail {
     background: var(--bg-secondary);
     color: white;
     width: 80%;
@@ -392,4 +392,37 @@ li:hover {
 }
 .create-edit-page input[type="file"]::file-selector-button:hover {
     background: var(--cta-teal);
+}
+
+/* Post Detail Page */
+.post-detail-card-no-shadow, .post-detail-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 2em;
+    margin-bottom: 2em;
+    margin-top: 2em;
+    transition: transform 0.25s, box-shadow 0.25s;
+}
+
+.post-detail-card {
+    box-shadow: 0 4px 20px var(--shadow);
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+#comment-input-post-detail {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1em;
+    margin-bottom: 2em;
+    margin-top: 3.5em;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+#edit-button-posts, #delete-button-posts, .inline-like {
+    vertical-align: middle;
+    display: inline-block;
+    margin: 0 8px 0 0;
 }
