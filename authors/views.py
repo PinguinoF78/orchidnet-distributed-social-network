@@ -333,23 +333,37 @@ def follow(request, id):
 def unfollow(request, id):
     if request.method == "POST":
         actor = request.user.author
-        object = get_object_or_404(Author, id=id)
-        if actor.friends.filter(id=object.id).exists():
-            actor.friends.remove(object)
-            actor.followers.add(object)
-            try:
-                actor.inbox.posts.remove(actor.inbox.posts.get(author=object))
-            except Post.DoesNotExist:
-                pass
-        elif actor.following.filter(id=object.id).exists():
-            actor.following.remove(object)
-            try:
-                actor.inbox.posts.remove(actor.inbox.posts.get(author=object))
-            except Post.DoesNotExist:
-                pass
+        other = get_object_or_404(Author, id=id)
+
+        if actor.friends.filter(id=other.id).exists():
+            actor.friends.remove(other)
+            actor.followers.add(other)
+
+            # Remove other's friends-only posts from actor inbox
+            posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
+            for post in posts_to_remove:
+                actor.inbox.posts.remove(post)
+
+            # Remove actor's friends-only posts from other inbox
+            posts_to_remove = other.inbox.posts.filter(author=actor, visibility=Post.Visibility.FRIENDS)
+            for post in posts_to_remove:
+                other.inbox.posts.remove(post)
+                
+
+        elif actor.following.filter(id=other.id).exists():      # following, not friends
+            actor.following.remove(other)
+
+            # Just following so remove unlisted posts only
+            posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.UNLISTED)
+            for post in posts_to_remove:
+                actor.inbox.posts.remove(post)
+
         else:
             raise Http404()
-        return redirect('author_profile', id=object.id)
+        
+        actor.save()
+        other.save()
+        return redirect('author_profile', id=other.id)
 
 # Views for posts
 @login_required
