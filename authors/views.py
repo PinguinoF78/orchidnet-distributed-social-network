@@ -2075,11 +2075,14 @@ def post_comment(request, author_id, post_id):
     post = get_object_or_404(Post, id=post_id)
 
     if post.visibility == Post.Visibility.FRIENDS:
-        if not request.user.is_authenticated or not hasattr(request.user, 'author') \
-        or request.user.author not in author.friends.all():
-            return HttpResponseForbidden("You must be friends to interact with this post.")
-        elif post.is_deleted:
+        if post.is_deleted:
             return HttpResponseForbidden("This post no longer exists.")
+        
+        isPostAuthor = hasattr(request.user, 'author') and request.user.author == author
+        isFriend = hasattr(request.user, 'author') and request.user.author in author.friends.all()
+        
+        if not (isPostAuthor or isFriend):
+            return HttpResponseForbidden("You must be friends to interact with this post.")
             
     content = request.POST.get("content", "").strip()
     if content:
@@ -2097,11 +2100,14 @@ def like_post(request, author_id, post_id):
     post = get_object_or_404(Post, id=post_id)
 
     if post.visibility == Post.Visibility.FRIENDS:
-        if not request.user.is_authenticated or not hasattr(request.user, 'author') \
-        or request.user.author not in author.friends.all():
-            return HttpResponseForbidden("You must be friends to interact with this post.")
-        elif post.is_deleted:
+        if post.is_deleted:
             return HttpResponseForbidden("This post no longer exists.")
+        
+        isPostAuthor = hasattr(request.user, 'author') and request.user.author == author
+        isFriend = hasattr(request.user, 'author') and request.user.author in author.friends.all()
+        
+        if not (isPostAuthor or isFriend):
+            return HttpResponseForbidden("You must be friends to interact with this post.")
     
     like, created = Like.objects.get_or_create(post=post, author=request.user.author)
     if not created:
@@ -2120,11 +2126,15 @@ def like_comment(request, author_id, post_id, comment_id):
     comment = get_object_or_404(Comment, id=comment_id)
 
     if post.visibility == Post.Visibility.FRIENDS:
-        if not request.user.is_authenticated or not hasattr(request.user, 'author') \
-        or request.user.author not in author.friends.all():
-            return HttpResponseForbidden("You must be friends to interact with this post.")
-        elif post.is_deleted:
+        if post.is_deleted:
             return HttpResponseForbidden("This post no longer exists.")
+        
+        isPostAuthor = hasattr(request.user, 'author') and request.user.author == author
+        isFriend = hasattr(request.user, 'author') and request.user.author in author.friends.all()
+        
+        if not (isPostAuthor or isFriend):
+            return HttpResponseForbidden("You must be friends to interact with this post.")
+
     
     like, created = Like.objects.get_or_create(comment=comment, author=request.user.author)
     if not created:
