@@ -101,7 +101,7 @@ urlpatterns = [
 
     # GET stream of posts visible to this author
     path("api/authors/<uuid:author_id>/stream/", views.api_author_stream, name="api_author_stream"),
-    path("api/authors/<uuid:author_id>/stream", views.api_author_stream, name="api_author_stream_noslash"),
+    # path("api/authors/<uuid:author_id>/stream", views.api_author_stream, name="api_author_stream_noslash"),
 
     # GET list of follow requests
     path("api/authors/<uuid:author_id>/follow_requests/", views.api_follow_requests, name="api_follow_requests"),

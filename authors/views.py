@@ -722,6 +722,13 @@ def api_authors_list(request):
     serializer = AuthorSerializer(paginated, many=True)
     return JsonResponse({"type": "authors", "authors": serializer.data}, status=200)
 
+
+
+
+
+""" TODO: Will need to change/remove these to follow specs: START """
+
+
 @api_view(["GET", "POST"])
 def api_author_posts(request, id):
     author = get_object_or_404(Author, id=id)
@@ -769,6 +776,14 @@ def api_post_detail(request, id, post_id):
     post.is_deleted = True
     post.save(update_fields=["is_deleted"])
     return Response(status=204)
+
+
+""" TODO: Will need to change/remove these to follow specs: END """
+
+
+
+
+
 
 @extend_schema(
     methods=["GET"],
@@ -1269,7 +1284,7 @@ def api_entry_detail(request, id, post_id):
         return JsonResponse({"message": "Entry deleted"})
 
 @extend_schema(
-    summary="Get image entry as binary",
+    summary="Get image entry as binary (specific author)",
     description="""Returns the image content of an entry as binary data instead of base64.
     
     When to use: Use this to display an image entry directly in an HTML img tag.
@@ -1281,11 +1296,26 @@ def api_entry_detail(request, id, post_id):
     Why NOT to use: Do not use this for non-image entries — returns 404.
     
     Pagination: Not applicable.
+
+    Example usage (curl):
+    curl -X GET "http://127.0.0.1:8000/api/authors/{author_id}/entries/{entry_id}/image/" -u username:password --output image.png
     """,
     responses={
-        200: OpenApiResponse(description="Binary image data."),
+        200: OpenApiResponse(response=OpenApiTypes.BINARY, description="Binary image data.",
+                             examples=[
+                                OpenApiExample(
+                                    name="Successful image response", 
+                                    value="""HTTP/1.1 200 OK Content-Type: image/png Content-Length: 54231 (binary image data)""",
+                                    response_only=True)]),
         404: OpenApiResponse(description="Post is not an image.")
-    }
+    },
+    examples=[
+        OpenApiExample(
+            name="Curl request example",
+            request_only=True,
+            value="curl -X GET http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/a1b2c3d4/image/ -u username:password --output image.png"
+        )
+    ]
 )   
 @api_view(["GET"])
 def entry_image(request, id, post_id):
@@ -1309,9 +1339,19 @@ def entry_image(request, id, post_id):
     Why NOT to use: Do not use this for non-image entries — returns 404.
     
     Pagination: Not applicable.
+
+    Example usage (curl):
+    curl -X GET "http://127.0.0.1:8000/api/entries/<fqid>/image/" -u username:password --output image.png
+
     """,
     responses={
-        200: OpenApiResponse(description="Binary image data."),
+        200: OpenApiResponse(response=OpenApiTypes.BINARY, description="Binary image data.", examples=[
+                OpenApiExample(
+                    name="Successful image response",
+                    value="HTTP/1.1 200 OK Content-Type: image/png Content-Length: 54231 (binary image data)",
+                    response_only=True
+                )
+            ]),
         404: OpenApiResponse(description="Post is not an image.")
     }
 )
@@ -1325,6 +1365,90 @@ def entry_image_fqid(request, fqid):
     else:
         return JsonResponse("This post doesn't have an image file", status=404)
 
+
+@extend_schema(
+    summary="Get visible stream for a specific author",
+    description="""
+        Gets the visible stream (posts) for a specific author, sorted newest-first (by created_at descending).
+
+        When to use: Use this endpoint to display the inbox of posts an author is allowed to see.  
+        How to use: Send a GET request with the author's UUID.  
+        Pagination: Use query parameters: ?page=<number>&size=<number>
+
+        Example usage (curl):
+        curl -u username:password -X GET "http://127.0.0.1:8000/api/authors/<author_id>/stream/"
+        """
+    ,
+    parameters=[
+        OpenApiParameter(
+            name="author_id",
+            description="UUID of the author whose visible stream is requested",
+            required=True,
+            type=OpenApiTypes.UUID,
+            location=OpenApiParameter.PATH,
+            examples=[OpenApiExample(name="Author UUID", value="c7d84ea2-27bb-44ba-8e9c-07bc149a88ee")]
+        ),
+        OpenApiParameter(
+            name="page",
+            description="Page number (1-indexed) for pagination",
+            required=False,
+            type=OpenApiTypes.INT,
+            location=OpenApiParameter.QUERY,
+            examples=[OpenApiExample(name="Page number", value=1)]
+        ),
+        OpenApiParameter(
+            name="size",
+            description="Number of posts per page for pagination",
+            required=False,
+            type=OpenApiTypes.INT,
+            location=OpenApiParameter.QUERY,
+            examples=[OpenApiExample(name="Page size", value=10)]
+        )
+    ],
+    responses={
+        200: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
+            description="Paginated list of posts in the author's visible stream",
+            examples=[
+                OpenApiExample(
+                    name="Author stream response (paginated)",
+                    value={
+                        "type": "posts",
+                        "page": 1,
+                        "page_size": 10,
+                        "total_posts": 25,
+                        "items": [
+                            {
+                                "type": "entry",
+                                "id": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/a1b2c3d4",
+                                "title": "My public post",
+                                "content": "Hello world!",
+                                "contentType": "text/plain",
+                                "visibility": "PUBLIC",
+                                "author": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee",
+                                "created_at": "2026-03-11T12:00:00Z"
+                            },
+                            {
+                                "type": "entry",
+                                "id": "http://127.0.0.1:8000/api/authors/another-author-id/entries/b2c3d4e5",
+                                "title": "Another public post",
+                                "content": "Sample content here.",
+                                "contentType": "text/plain",
+                                "visibility": "PUBLIC",
+                                "author": "http://127.0.0.1:8000/api/authors/another-author-id",
+                                "created_at": "2026-03-10T18:30:00Z"
+                            }
+                        ]
+                    }
+                )
+            ]
+        ),
+        400: OpenApiResponse(description="Invalid page or size"),
+        403: OpenApiResponse(description="You must be logged in to view this stream."),
+        404: OpenApiResponse(description="Author not found.")
+    }
+)
+@api_view(['GET'])
 @login_required
 def api_author_stream(request, author_id):
     """
@@ -1332,7 +1456,7 @@ def api_author_stream(request, author_id):
     Returns posts sorted newest-first (created_at descending).
     Currently only includes public posts; inbox/follower-based posts to be added later.
     """
-    author = get_object_or_404(Author, id=author_id)
+    # author = get_object_or_404(Author, id=author_id)
 
     # Logged-in user is guaranteed to exist because of @login_required; used to determine what content they are allowed to see
     current_author = request.user.author
@@ -1344,8 +1468,29 @@ def api_author_stream(request, author_id):
               .filter(visibility=Post.Visibility.PUBLIC)
               .exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
 
-    serializer = PostSerializer(posts, many=True)
-    return JsonResponse({"type": "posts", "items": serializer.data}, status=200)
+    # Pagination
+    try:
+        page = int(request.GET.get('page', 1))
+        size = int(request.GET.get('size', 10))
+        if page < 1 or size < 1:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({"error": "Invalid page or size"}, status=400)
+
+    start = (page - 1) * size
+    end = start + size
+    paginated_posts = posts[start:end]
+
+
+    serializer = PostSerializer(paginated_posts, many=True)
+
+    return JsonResponse({
+        "type": "posts",
+        "page": page,
+        "page_size": size,
+        "total_posts": posts.count(),
+        "items": serializer.data
+    }, status=200)
 
 
 @extend_schema(
