@@ -73,7 +73,6 @@ urlpatterns = [
 
     # PUT + DELETE for RESTful practice
     path('api/authors/<uuid:id>/entries/<uuid:post_id>/', views.api_entry_detail, name='api_entry_detail'),
-    path("api/authors/<uuid:id>/posts/<uuid:post_id>/", views.api_post_detail, name="api_post_detail"),
 
     # GET, PUT, DELETE to handle following
     path('api/authors/<uuid:id>/following/<path:fqid>', views.api_following, name='api_following'),
@@ -114,6 +113,18 @@ urlpatterns = [
 
     # POST to toggle like on a comment
     path('authors/<uuid:author_id>/posts/<uuid:post_id>/comments/<uuid:comment_id>/like/', views.like_comment, name='like_comment'),
+
+    # Likes API
+    path('api/authors/<uuid:id>/entries/<uuid:post_id>/likes/', views.api_entry_likes, name='api_entry_likes'),
+    path('api/entries/<path:fqid>/likes', views.api_entry_likes_fqid, name='api_entry_likes_fqid'),
+    
+    # Liked API
+    path('api/authors/<uuid:id>/liked/', views.api_author_liked, name='api_author_liked'),
+    path('api/authors/<path:fqid>/liked', views.api_author_liked_fqid, name='api_author_liked_fqid'),
+    path('api/liked/<path:fqid>', views.api_single_like, name='api_single_like'),
+    
+    # Single like by serial
+    path('api/authors/<uuid:id>/liked/<str:like_serial>/', views.api_author_liked, name='api_like_serial'),
 
     # swagger documentation
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
