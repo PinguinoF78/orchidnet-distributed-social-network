@@ -2183,3 +2183,79 @@ def helper_post_detail(request, author, post):
         "like_comment_ids": like_comment_ids
     }
     
+
+@extend_schema(
+    summary="Get list of likes for a specific entry",
+    description="Returns a 'likes' object containing all likes for an entry identified by its serial ID.",
+    responses={200: OpenApiResponse(description="Likes object returned.")}
+)
+@api_view(["GET"])
+def api_entry_likes(request, id, post_id):
+    author = get_object_or_404(Author, id=id)
+    post = get_object_or_404(Post, id=post_id, author=author)
+    
+    # US 08.14: Check visibility
+    if post.is_deleted:
+        return Response({"error": "Entry not found"}, status=404)
+        
+    likes = Like.objects.filter(object__icontains=str(post.id)).order_by('-published')
+    
+    page = int(request.GET.get('page', 1))
+    size = int(request.GET.get('size', 50))
+    start = (page - 1) * size
+    paginated_likes = likes[start:start + size]
+
+    data = {
+        "type": "likes",
+        "id": f"{author.host}api/authors/{author.id}/entries/{post.id}/likes",
+        "page_number": page,
+        "size": size,
+        "count": likes.count(),
+        "src": [serialize_like(like) for like in paginated_likes]
+    }
+    return Response(data)
+
+@api_view(["GET"])
+def api_entry_likes_fqid(request, fqid):
+    api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
+    post = get_object_or_404(Post, api_url=api_url)
+    return api_entry_likes(request, post.author.id, post.id)
+
+@api_view(["GET"])
+def api_author_liked(request, id):
+    """GET list of things liked by this author (serial id)"""
+    author = get_object_or_404(Author, id=id)
+    likes = Like.objects.filter(author=author).order_by('-published')
+    
+    data = {
+        "type": "likes",
+        "page_number": 1,
+        "size": likes.count(),
+        "count": likes.count(),
+        "src": [serialize_like(like) for like in likes]
+    }
+    return Response(data)
+
+@api_view(["GET"])
+def api_author_liked_fqid(request, fqid):
+    """GET list of things liked by this author (FQID)"""
+    api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
+    author = get_object_or_404(Author, api_url=api_url)
+    return api_author_liked(request, author.id)
+
+@api_view(["GET"])
+def api_single_like(request, fqid):
+    """GET a single like object by its full FQID"""
+    api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
+    like = get_object_or_404(Like, id=api_url)
+    return Response(serialize_like(like))
+
+def serialize_like(like):
+    """Helper to format like objects as per spec example"""
+    return {
+        "type": "like",
+        "author": AuthorSerializer(like.author).data,
+        "published": like.published.isoformat(),
+        "id": like.id,
+        "object": like.object
+    }
