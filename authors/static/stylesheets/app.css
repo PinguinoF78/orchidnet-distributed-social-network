@@ -175,28 +175,28 @@ body {
 h1, h2 {
     font-family: 'Cormorant Garamond', serif;
     font-weight: 400;
-    color: var(--accent-light);
+    color: var(--text-primary);
     margin-bottom: 1.8rem;
 }
 
 h3 {
-    font-family: 'Cormorant Garamond', serif;
-    font-weight: 400;
-    color: var(--accent-orchid);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: bolder;
+    color: var(--accent-primary);
     margin-bottom: 0;
 }
 
 h1 {
     font-size: 2.2rem;
     letter-spacing: 3px;
-    color: var(--accent-light);
+    color: var(--text-primary);
 }
 
 /* Links & Buttons */
 
 .main-content a {
 
-    color: var(--accent-light);
+    color: var(--text-primary);
     transition: color 0.2s;
     text-decoration: none;
 }
@@ -247,6 +247,7 @@ h1 {
 ul {
     font-family: "cormorant garamond", serif;
     font-size: 1.3rem;
+
     list-style: none;
     padding: 0;
 }
@@ -297,7 +298,7 @@ li:hover {
     font-family: 'Cormorant Garamond', serif;
     font-weight: 600;
     font-size: 1.5rem;
-    color: var(--accent-light);
+    color: var(--text-primary);
     font-weight: bold;
 }
 
@@ -307,16 +308,16 @@ li:hover {
 }
 
 .stream-page .post-title a{
-    font-family: 'Cormorant Garamond', serif;
-    font-weight: 400;
+    font-family: 'DM Sans', sans-serif;
+    font-weight: bolder;
     font-size: 1.4rem;
-    color: whitesmoke;
+    color: var(--text-secondary);
 }
 
 .stream-page .post-content {
     font-family: 'DM Sans', sans-serif;
-    font-weight: 600;
-    font-size: 1.1rem;
+    font-weight: bold;
+    font-size: 1rem;
     line-height: 1.7;
     color: var(--text-secondary);
     margin-top: 0;
