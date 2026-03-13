@@ -24,7 +24,8 @@
                 <a href="{% url 'friend_requests' %}">Friend Requests</a>
                 <a href="{% url 'author_profile' user.author.id %}">My Profile</a>
                 <a href="{% url 'authors_list' %}">Authors List</a>
-                <a href="{% url 'stream' %}">Stream</a>
+                {% comment %}<a href="{% url 'stream' %}">Stream</a>{% endcomment %}
+                <a href="{% url 'create_post' id=user.author.id %}">Add Post</a>
                 <form method="post" action="{% url 'logout' %}" class="logout-form">
                     {% csrf_token %}
                     <button type="submit">Logout</button>

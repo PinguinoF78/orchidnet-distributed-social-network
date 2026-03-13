@@ -1,67 +1,53 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Manage Profile</title>
-    
-    <style>
-        body { 
-            font-family: Arial, sans-serif; 
-            max-width: 800px; 
-            margin: 0 auto; 
-            padding: 20px; 
-            background-color: #f9f9f9;
-        }
-        h1 { color: #333; }
-        p { line-height: 1.6; }
-        a { 
-            color: #0066cc; 
-            text-decoration: none; 
-            padding: 8px 12px; 
-            background: #eee; 
-            border-radius: 4px; 
-            display: inline-block; 
-            margin: 10px 0;
-        }
-        a:hover { background: #ddd; }
-        .info { margin: 20px 0; border-left: 4px solid #ccc; padding-left: 15px; }
-    </style>
-</head>
-<body>
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Manage Profile - BloomWing Social{% endblock %}
+
+{% block page %}
+
+<div class="form-card">
 
     <!--
-    This page provides authors with a centralized interface (browser-based) to manage their identity.
-    This ensures authors do not need backend tools or APIs to manage their profile.
+    This page provides authors with a centralized interface (browser-based)
+    to manage their identity. It allows profile viewing and editing without
+    requiring direct API usage.
     -->
 
-    <h1>Manage Profile: {{ author.displayName }}</h1>
+    <h1>Manage Profile</h1>
 
+    <h2>{{ author.displayName }}</h2>
 
-    <!-- Allows author to navigate to their public identity page. -->
+    <!-- View public profile -->
     <p>
-        <!-- <a href="/{{ author.url }}">
-            View Public Profile
-        </a> -->
-        <a href="{% url 'author_profile' id=author.id %}">
+        <a href="{% url 'author_profile' id=author.id %}" class="primary-btn">
             View Public Profile
         </a>
     </p>
 
-
-    <!-- Provides browser-based access to edit profile functionality. -->
+    <!-- Edit profile -->
     <p>
-        <a href="/authors/{{ author.id }}/edit/">
+        <a href="{% url 'edit_profile' author.id %}" class="primary-btn">
             Edit Profile Information
         </a>
     </p>
 
+    <!-- Current profile information -->
+    <div class="profile-info">
+        <h3>Current Profile Information</h3>
 
-    <!-- Displays current identity information so authors can verify profile state. -->
-    <div class="info">
-        <h3>Current Profile Information:</h3>
         <p><strong>Name:</strong> {{ author.displayName }}</p>
-        <p><strong>Description:</strong> {{ author.description|default:"None" }}</p>
-        <p><strong>GitHub:</strong> {{ author.github|default:"Not linked" }}</p>
+
+        <p>
+            <strong>Description:</strong>
+            {{ author.description|default:"None" }}
+        </p>
+
+        <p>
+            <strong>GitHub:</strong>
+            {{ author.github|default:"Not linked" }}
+        </p>
     </div>
 
-</body>
-</html>
+</div>
+
+{% endblock %}

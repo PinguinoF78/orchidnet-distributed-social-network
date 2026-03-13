@@ -1,24 +1,15 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block css %}
-<style>
-    .page { max-width: 900px; height: 100%; margin: 0 auto; padding: 20px; }
-    .page button {
-        border: 0; border-radius: 5px; background: darkorchid; color: white; font-size: medium; cursor:pointer; padding: 0 1ex; }
-    .page button:hover { 
-        background: purple;
-    }
-</style>
-{% endblock %}
 <title>Friend Requests</title>
 {% block page %}
-<div class="page">
+<div class="main-content requests-page">
+<h1>Friend Requests</h1>
 {% if friend_requests %}
     {% for author in friend_requests  %}
         <div class="card">
             {% comment %} <img src="{{ author.profileImage }}" alt="picture" style="width: 40px; height: 4px; border-radius: 2px;"> {% endcomment %}
-            <h3 class="name">{{author.displayName}}</h3>
+            <h3 class="name"><a href="{% url 'author_profile' id=author.id %}">{{author.displayName}}</a></h3>
             <form method="post" action="{% url 'friend_requests' %}">
                 {% csrf_token %}
                 <input hidden type="text" name="id" value="{{ author.id }}">

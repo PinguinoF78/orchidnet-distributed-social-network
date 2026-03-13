@@ -3,13 +3,14 @@
 {% block title %}{{ title }}{% endblock %}
 
 {% block page %}
-<div class="page">
+<div class="main-content page">
+    <p><a href="{% url 'author_profile' id=author.id %}">Back to {{ author.displayName }}'s profile</a></p>
     <h2>{{ title }}</h2>
 
     {% if friends %}
-        <ul style="list-style: none; padding: 0;">
+        <ul>
             {% for friend in friends %}
-                <li style="margin: 10px 0; padding: 10px; border-bottom: 1px solid #ddd;">
+                <li>
                     <a href="{% url 'author_profile' id=friend.id %}">
                         {{ friend.displayName }}
                     </a>
@@ -20,6 +21,5 @@
         <p>No friends yet.</p>
     {% endif %}
 
-    <p><a href="{% url 'author_profile' id=author.id %}">Back to {{ author.displayName }}'s profile</a></p>
 </div>
 {% endblock %}

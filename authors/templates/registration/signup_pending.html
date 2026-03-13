@@ -1,14 +1,21 @@
-<!DOCTYPE html>
-<html>
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Signup Pending - BloomWing Social{% endblock %}
+
+{% block page %}
+
+<div class="form-card">
     <h1>Signup Pending Approval</h1>
 
-    <p>
-        Thank you for signing up for DarkBloom Social! 
-    </p>
-    <p>
-        An administrator will review your request soon. You'll receive access once approved.
-    </p>
-        
-    <a href="{% url 'login' %}">Back to login</a>
+    <p>Thank you for signing up for <strong>BloomWing Social</strong>!</p>
 
-</html>
+    <p>
+        An administrator will review your request soon.
+        Once approved, you will be able to log in and start using the platform.
+    </p>
+
+    <a href="{% url 'login' %}" class="primary-btn">Back to Login</a>
+</div>
+
+{% endblock %}

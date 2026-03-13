@@ -51,10 +51,5 @@
         <p>No posts in your stream yet. Create one or follow some authors!</p>
     {% endif %}   
 
-    {% if user.is_authenticated and user.author|default:False %}
-        <button id="add_post">
-            <a href="{% url 'create_post' id=user.author.id %}">Add Post</a>
-        </button>
-    {% endif %} 
 </div>
 {% endblock %}

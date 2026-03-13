@@ -1,2 +1,16 @@
-<!DOCTYPE html>
-<html>Logged Out</html>
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Logged Out - BloomWing Social{% endblock %}
+
+{% block page %}
+
+<div class="form-card">
+    <h1>You have been logged out</h1>
+
+    <p>Thanks for visiting BloomWing Social.</p>
+
+    <a href="{% url 'login' %}" class="primary-btn">Log In Again</a>
+</div>
+
+{% endblock %}

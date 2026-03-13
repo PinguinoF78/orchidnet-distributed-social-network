@@ -12,66 +12,7 @@
 
 {% block css %}
     <style>
-        /* Profile-specific dark overrides – minimal, rest from app.css */
-        .profile-header {
-            text-align: center;
-            margin-bottom: 40px;
-        }
-        .profile-image {
-            width: 200px;
-            height: 200px;
-            object-fit: cover;
-            border-radius: 50%;
-            border: 5px solid var(--accent-orchid);
-            box-shadow: 0 8px 25px rgba(153,50,204,0.5);
-            margin-bottom: 24px;
-        }
-        .info {
-            background: var(--bg-secondary);
-            padding: 24px;
-            border-radius: 12px;
-            border: 1px solid var(--border);
-            box-shadow: 0 4px 20px var(--shadow);
-        }
-        .bio-block {
-            margin: 16px 0;
-            padding: 16px;
-            border-left: 5px solid var(--accent-orchid);
-            font-style: italic;
-            color: var(--text-secondary);
-            background: rgba(153,50,204,0.08);
-            border-radius: 8px;
-            white-space: pre-wrap;
-        }
-        .profile-actions a {
-            display: inline-block;
-            margin: 12px;
-            padding: 10px 20px;
-            background: var(--accent-orchid);
-            color: white;
-            border-radius: 8px;
-            text-decoration: none;
-            transition: all 0.25s;
-        }
-        .profile-actions a:hover {
-            background: var(--accent-light);
-            transform: scale(1.05);
-        }
-        .post-list ul {
-            list-style: none;
-            padding: 0;
-        }
-        .post-list li {
-            background: var(--bg-secondary);
-            padding: 16px;
-            margin: 12px 0;
-            border-radius: 10px;
-            border-left: 5px solid var(--accent-orchid);
-            transition: transform 0.2s;
-        }
-        .post-list li:hover {
-            transform: translateX(6px);
-        }
+        /* Use app.css */
     </style>
 {% endblock %}
 
@@ -120,30 +61,33 @@
         <!-- Action Buttons – styled consistently -->
         {% if is_user %}
             <div class="profile-actions" style="text-align: center; margin: 30px 0;">
-                <a href="{% url 'edit_profile' id=author.id %}">Edit Profile</a>
-                <a href="{% url 'manage_profile' id=author.id %}">Manage Profile</a>
-                <a href="{% url 'create_post' id=author.id %}">Create Post</a>
+                <a class='link-as-button' href="{% url 'edit_profile' id=author.id %}">Edit Profile</a>
+                <a class='link-as-button' href="{% url 'manage_profile' id=author.id %}">Manage Profile</a>
+                <a class='link-as-button' href="{% url 'create_post' id=author.id %}">Create Post</a>
             </div>
         {% else %}
+            <div style="text-align: center; margin: 30px 0;">
             {% if authenticated %}
-                <div style="text-align: center; margin: 30px 0;">
+                {% if following_status == "FOLLOWING" %}
+                    <form id="unfollow-form" method="post" action="{% url 'unfollow' author.id %}">
+                        {% csrf_token %}
+                            <button id="follow-btn" type="submit">Unfollow</button>
+                    </form>
+                {% elif following_status == "REQUESTED" %}
+                        <button disabled id="follow-btn" type="submit">Requested</button>
+                {% else %}
                     <form id="follow-form" method="post" action="{% url 'follow' author.id %}">
                         {% csrf_token %}
-                        {% if follow_button_label == "Follow" %}
-                            <button id="follow-btn" type="submit">{{ follow_button_label }}</button>
-                        {% else %}
-                            <button disabled id="follow-btn" type="submit">{{ follow_button_label }}</button>
-                        {% endif %}
+                            <button id="unfollow-btn" type="submit">Follow</button>
                     </form>
-                </div>
+                {% endif %}
             {% else %}
-                <div style="text-align: center; margin: 30px 0;">
                     <form method="get" action="{% url 'signup' %}">
                         {% csrf_token %}
                         <button id="follow-btn" type="submit">{{ follow_button_label }}</button>
                     </form>
-                </div>
             {% endif %}
+            </div>
         {% endif %}
 
         <!-- Relationships Counts – already dark from app.css -->

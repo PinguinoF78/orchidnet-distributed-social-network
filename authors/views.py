@@ -32,6 +32,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 
+from drf_spectacular.types import OpenApiTypes
+
 # ────────────────────────────────────────────────────────────────
 # HTML / Browser views (non-API)
 # ────────────────────────────────────────────────────────────────
@@ -84,23 +86,21 @@ def author_profile(request, id):
             posts = public_posts.union(inbox_posts).order_by('-created_at')
             authenticated = True
 
-            if request.user.author.following.filter(id=author.id).exists():
-                follow_button_label = "Following"
-            elif request.user.author.friends.filter(id=author.id).exists():
-                follow_button_label = "Friends"
+            if request.user.author.following.filter(id=author.id).exists() or request.user.author.friends.filter(id=author.id).exists():
+                following_status = "FOLLOWING"
             elif author.inbox.incoming_follow_requests.filter(id=request.user.author.id).exists():
-                follow_button_label = "Requested to Follow"
+                following_status = "REQUESTED"
             else:
-                follow_button_label = "Follow"
+                following_status = "NOT FOLLOWING"
         else:
             # not logged in
             posts = public_posts.order_by('-created_at')
             authenticated = False
-            follow_button_label = "Follow"
+            following_status = "NOT FOLLOWING"
         
         context['posts'] = posts
         context['authenticated'] = authenticated
-        context['follow_button_label'] = follow_button_label
+        context['following_status'] = following_status
 
         return render(request, 'authors/profile.html', context)
 
@@ -328,6 +328,42 @@ def follow(request, id):
         recipient.save()
         return redirect('author_profile', id=recipient.id)
 
+@login_required
+@require_http_methods(["POST"])
+def unfollow(request, id):
+    if request.method == "POST":
+        actor = request.user.author
+        other = get_object_or_404(Author, id=id)
+
+        if actor.friends.filter(id=other.id).exists():
+            actor.friends.remove(other)
+            actor.followers.add(other)
+
+            # Remove other's friends-only posts from actor inbox
+            posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
+            for post in posts_to_remove:
+                actor.inbox.posts.remove(post)
+
+            # Remove actor's friends-only posts from other inbox
+            posts_to_remove = other.inbox.posts.filter(author=actor, visibility=Post.Visibility.FRIENDS)
+            for post in posts_to_remove:
+                other.inbox.posts.remove(post)
+                
+
+        elif actor.following.filter(id=other.id).exists():      # following, not friends
+            actor.following.remove(other)
+
+            # Just following so remove unlisted posts only
+            posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.UNLISTED)
+            for post in posts_to_remove:
+                actor.inbox.posts.remove(post)
+
+        else:
+            raise Http404()
+        
+        actor.save()
+        other.save()
+        return redirect('author_profile', id=other.id)
 
 # Views for posts
 @login_required
@@ -391,34 +427,6 @@ def post_list(request, id):
             p.content = md.render(p.content)
     return render(request, 'posts/post_list.html', {'author': author, 'posts': posts})
 
-@extend_schema(
-    summary="Get image entry as binary",
-    description="""Returns the image content of an entry as binary data instead of base64.
-    
-    When to use: Use this to display an image entry directly in an HTML img tag.
-    
-    How to use: Use the URL directly as the src of an img tag.
-    
-    Why to use: Allows markdown entries to embed images hosted on this node.
-    
-    Why NOT to use: Do not use this for non-image entries — returns 404.
-    
-    Pagination: Not applicable.
-    """,
-    responses={
-        200: OpenApiResponse(description="Binary image data."),
-        404: OpenApiResponse(description="Post is not an image.")
-    }
-)
-@api_view(["GET"])
-def post_file(request, id, post_id):
-    # TODO: will need to be rewritten to use api
-    post = get_object_or_404(Post, id=post_id)
-    if post.type == Post.Type.IMAGE:
-        img = base64.b64decode(post.content.encode('utf-8'))
-        return HttpResponse(img, content_type=post.content_type)
-    else:
-        return HttpResponseNotFound("This post doesn't have an image file")
 
 @login_required
 def edit_post(request, id, post_id):
@@ -709,9 +717,9 @@ def my_friends(request, id=None):
         )
     ]
 )
-
 @api_view(["GET"])
 def api_authors_list(request):
+    # GET /api/authors
     authors = Author.objects.all().order_by("id")
 
     # Pagination
@@ -726,7 +734,14 @@ def api_authors_list(request):
     paginated = authors[start:end]
 
     serializer = AuthorSerializer(paginated, many=True)
-    return JsonResponse({"type": "authors", "items": serializer.data}, status=200)
+    return JsonResponse({"type": "authors", "authors": serializer.data}, status=200)
+
+
+
+
+
+""" TODO: Will need to change/remove these to follow specs: START """
+
 
 @api_view(["GET", "POST"])
 def api_author_posts(request, id):
@@ -775,6 +790,14 @@ def api_post_detail(request, id, post_id):
     post.is_deleted = True
     post.save(update_fields=["is_deleted"])
     return Response(status=204)
+
+
+""" TODO: Will need to change/remove these to follow specs: END """
+
+
+
+
+
 
 @extend_schema(
     methods=["GET"],
@@ -1120,7 +1143,14 @@ def api_entries(request, id):
         ),
         403: OpenApiResponse(description="You are not authorized to view this entry."),
         404: OpenApiResponse(description="Entry not found or already deleted.")
-    }
+    },
+    examples=[
+        OpenApiExample(
+            name="Curl GET request example",
+            request_only=True,
+            value='curl -X GET http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/a1b2c3d4-0000-0000-0000-000000000000/'
+        )
+    ]
 )
 @extend_schema(
     methods=["PUT"],
@@ -1144,6 +1174,7 @@ def api_entries(request, id):
     },
     responses={
         200: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
             description="Entry updated successfully.",
             examples=[
                 OpenApiExample(
@@ -1182,6 +1213,7 @@ def api_entries(request, id):
     """,
     responses={
         200: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
             description="Entry deleted successfully.",
             examples=[
                 OpenApiExample(
@@ -1192,7 +1224,14 @@ def api_entries(request, id):
         ),
         403: OpenApiResponse(description="You are not authorized to delete this entry."),
         404: OpenApiResponse(description="Entry not found or already deleted.")
-    }
+    },
+    examples=[
+        OpenApiExample(
+            name="Curl DELETE request example",
+            request_only=True,
+            value='curl -X DELETE http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/a1b2c3d4-0000-0000-0000-000000000000/ -u username:password'
+        )
+    ]
 )
 @api_view(["GET", "PUT", "DELETE"])
 def api_entry_detail(request, id, post_id):
@@ -1258,6 +1297,172 @@ def api_entry_detail(request, id, post_id):
 
         return JsonResponse({"message": "Entry deleted"})
 
+@extend_schema(
+    summary="Get image entry as binary (specific author)",
+    description="""Returns the image content of an entry as binary data instead of base64.
+    
+    When to use: Use this to display an image entry directly in an HTML img tag.
+    
+    How to use: Use the URL directly as the src of an img tag.
+    
+    Why to use: Allows markdown entries to embed images hosted on this node.
+    
+    Why NOT to use: Do not use this for non-image entries — returns 404.
+    
+    Pagination: Not applicable.
+
+    Example usage (curl):
+    curl -X GET "http://127.0.0.1:8000/api/authors/{author_id}/entries/{entry_id}/image/" -u username:password --output image.png
+    """,
+    responses={
+        200: OpenApiResponse(response=OpenApiTypes.BINARY, description="Binary image data.",
+                             examples=[
+                                OpenApiExample(
+                                    name="Successful image response", 
+                                    value="""HTTP/1.1 200 OK Content-Type: image/png Content-Length: 54231 (binary image data)""",
+                                    response_only=True)]),
+        404: OpenApiResponse(description="Post is not an image.")
+    },
+    examples=[
+        OpenApiExample(
+            name="Curl request example",
+            request_only=True,
+            value="curl -X GET http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/a1b2c3d4/image/ -u username:password --output image.png"
+        )
+    ]
+)   
+@api_view(["GET"])
+def entry_image(request, id, post_id):
+    post = get_object_or_404(Post, id=post_id)
+    if post.type == Post.Type.IMAGE:
+        img = base64.b64decode(post.content.encode('utf-8'))
+        return HttpResponse(img, content_type=post.content_type)
+    else:
+        return JsonResponse("This post doesn't have an image file", status=404)
+    
+@extend_schema(
+    summary="Get image entry as binary",
+    description="""Returns the image content of an entry as binary data instead of base64.
+    
+    When to use: Use this to display an image entry directly in an HTML img tag.
+    
+    How to use: Use the URL directly as the src of an img tag.
+    
+    Why to use: Allows markdown entries to embed images hosted on this node.
+    
+    Why NOT to use: Do not use this for non-image entries — returns 404.
+    
+    Pagination: Not applicable.
+
+    Example usage (curl):
+    curl -X GET "http://127.0.0.1:8000/api/entries/<fqid>/image/" -u username:password --output image.png
+
+    """,
+    responses={
+        200: OpenApiResponse(response=OpenApiTypes.BINARY, description="Binary image data.", examples=[
+                OpenApiExample(
+                    name="Successful image response",
+                    value="HTTP/1.1 200 OK Content-Type: image/png Content-Length: 54231 (binary image data)",
+                    response_only=True
+                )
+            ]),
+        404: OpenApiResponse(description="Post is not an image.")
+    }
+)
+@api_view(["GET"])
+def entry_image_fqid(request, fqid):
+    api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
+    post = get_object_or_404(Post, api_url=api_url)
+    if post.type == Post.Type.IMAGE:
+        img = base64.b64decode(post.content.encode('utf-8'))
+        return HttpResponse(img, content_type=post.content_type)
+    else:
+        return JsonResponse("This post doesn't have an image file", status=404)
+
+
+@extend_schema(
+    summary="Get visible stream for a specific author",
+    description="""
+        Gets the visible stream (posts) for a specific author, sorted newest-first (by created_at descending).
+
+        When to use: Use this endpoint to display the inbox of posts an author is allowed to see.  
+        How to use: Send a GET request with the author's UUID.  
+        Pagination: Use query parameters: ?page=<number>&size=<number>
+
+        Example usage (curl):
+        curl -u username:password -X GET "http://127.0.0.1:8000/api/authors/<author_id>/stream/"
+        """
+    ,
+    parameters=[
+        OpenApiParameter(
+            name="author_id",
+            description="UUID of the author whose visible stream is requested",
+            required=True,
+            type=OpenApiTypes.UUID,
+            location=OpenApiParameter.PATH,
+            examples=[OpenApiExample(name="Author UUID", value="c7d84ea2-27bb-44ba-8e9c-07bc149a88ee")]
+        ),
+        OpenApiParameter(
+            name="page",
+            description="Page number (1-indexed) for pagination",
+            required=False,
+            type=OpenApiTypes.INT,
+            location=OpenApiParameter.QUERY,
+            examples=[OpenApiExample(name="Page number", value=1)]
+        ),
+        OpenApiParameter(
+            name="size",
+            description="Number of posts per page for pagination",
+            required=False,
+            type=OpenApiTypes.INT,
+            location=OpenApiParameter.QUERY,
+            examples=[OpenApiExample(name="Page size", value=10)]
+        )
+    ],
+    responses={
+        200: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
+            description="Paginated list of posts in the author's visible stream",
+            examples=[
+                OpenApiExample(
+                    name="Author stream response (paginated)",
+                    value={
+                        "type": "posts",
+                        "page": 1,
+                        "page_size": 10,
+                        "total_posts": 25,
+                        "items": [
+                            {
+                                "type": "entry",
+                                "id": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/a1b2c3d4",
+                                "title": "My public post",
+                                "content": "Hello world!",
+                                "contentType": "text/plain",
+                                "visibility": "PUBLIC",
+                                "author": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee",
+                                "created_at": "2026-03-11T12:00:00Z"
+                            },
+                            {
+                                "type": "entry",
+                                "id": "http://127.0.0.1:8000/api/authors/another-author-id/entries/b2c3d4e5",
+                                "title": "Another public post",
+                                "content": "Sample content here.",
+                                "contentType": "text/plain",
+                                "visibility": "PUBLIC",
+                                "author": "http://127.0.0.1:8000/api/authors/another-author-id",
+                                "created_at": "2026-03-10T18:30:00Z"
+                            }
+                        ]
+                    }
+                )
+            ]
+        ),
+        400: OpenApiResponse(description="Invalid page or size"),
+        403: OpenApiResponse(description="You must be logged in to view this stream."),
+        404: OpenApiResponse(description="Author not found.")
+    }
+)
+@api_view(['GET'])
 @login_required
 def api_author_stream(request, author_id):
     """
@@ -1265,7 +1470,7 @@ def api_author_stream(request, author_id):
     Returns posts sorted newest-first (created_at descending).
     Currently only includes public posts; inbox/follower-based posts to be added later.
     """
-    author = get_object_or_404(Author, id=author_id)
+    # author = get_object_or_404(Author, id=author_id)
 
     # Logged-in user is guaranteed to exist because of @login_required; used to determine what content they are allowed to see
     current_author = request.user.author
@@ -1277,8 +1482,29 @@ def api_author_stream(request, author_id):
               .filter(visibility=Post.Visibility.PUBLIC)
               .exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
 
-    serializer = PostSerializer(posts, many=True)
-    return JsonResponse({"type": "posts", "items": serializer.data}, status=200)
+    # Pagination
+    try:
+        page = int(request.GET.get('page', 1))
+        size = int(request.GET.get('size', 10))
+        if page < 1 or size < 1:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({"error": "Invalid page or size"}, status=400)
+
+    start = (page - 1) * size
+    end = start + size
+    paginated_posts = posts[start:end]
+
+
+    serializer = PostSerializer(paginated_posts, many=True)
+
+    return JsonResponse({
+        "type": "posts",
+        "page": page,
+        "page_size": size,
+        "total_posts": posts.count(),
+        "items": serializer.data
+    }, status=200)
 
 
 @extend_schema(
@@ -1292,6 +1518,7 @@ def api_author_stream(request, author_id):
     """,
     responses={
         200: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
             description="List of follow requests retrieved successfully.",
             examples=[
                 OpenApiExample(
@@ -1354,7 +1581,7 @@ def api_follow_requests(request, author_id):
         follow_requests.append({
             "type": "follow",
             "summary": f"{actor.displayName} wants to follow {author.displayName}",
-            "actor": AuthorSerializer(actor).data,
+            "actor": AuthorSerializer(actor).data,      # serializer already displays full ids
             "object": AuthorSerializer(author).data
         })
 
@@ -1394,7 +1621,7 @@ class EntryDeleteView(APIView):
     **How to use**: Send GET \"/api/authors/<id>/following/<url_encoded_fqid>/\"."""
     ,
     responses={
-        200: OpenApiResponse(description="Operation successfull", examples=[
+        200: OpenApiResponse(response=OpenApiTypes.OBJECT, description="Operation successfull", examples=[
                 OpenApiExample(
                     name="list of following",
                     value={"type": "following", 
@@ -1455,7 +1682,7 @@ def api_following_list(request, id):
     **How to use**: Send GET \"/api/authors/<id>/followers/<url_encoded_fqid>/\"."""
     ,
     responses={
-        200: OpenApiResponse(description="Operation successfull", examples=[
+        200: OpenApiResponse(response=OpenApiTypes.OBJECT, description="Operation successfull", examples=[
                 OpenApiExample(
                     name="list of followers",
                     value={"type": "followers", 
@@ -1516,7 +1743,7 @@ def api_followers_list(request, id):
     **How to use**: Send GET, PUT, or DELETE to \"/api/authors/<id>/following/<url_encoded_fqid>/\"."""
     ,
     responses={
-        200: OpenApiResponse(description="Operation successfull", examples=OpenApiExample(
+        200: OpenApiResponse(response=OpenApiTypes.OBJECT, description="Operation successfull", examples=[OpenApiExample(
                         name="GET specific author in following",
                         value={"type":"author",
                                "id": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb",
@@ -1524,11 +1751,12 @@ def api_followers_list(request, id):
                                "displayName": "Amy",
                                "github": "http://github.com/amy",
                                "profileImage": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/entries/1a083be8-e6ca-458e-a0b0-3abf5e012aec/image",
-                               "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"})),
+                               "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"})]),
         400: OpenApiResponse(description="Error with the urlencode fqid"),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="Operation not successfull")
     },
+    request=OpenApiTypes.OBJECT, 
     examples=[
         OpenApiExample(
             name="check if following fqid author",
@@ -1626,7 +1854,7 @@ def api_following(request, id, fqid):
     **How to use**: Send GET, PUT, or DELETE to \"/api/authors/<id>/followers/<url_encoded_fqid>/\"."""
     ,
     responses={
-        200: OpenApiResponse(description="Operation successfull", examples=OpenApiExample(
+        200: OpenApiResponse(response=OpenApiTypes.OBJECT, description="Operation successfull", examples=[OpenApiExample(
                         name="GET specific author in followers",
                         value={"type":"author",
                                "id": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb",
@@ -1634,11 +1862,12 @@ def api_following(request, id, fqid):
                                "displayName": "Amy",
                                "github": "http://github.com/amy",
                                "profileImage": "http://darkorchid/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/entries/1a083be8-e6ca-458e-a0b0-3abf5e012aec/image",
-                               "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"})),
+                               "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"})]),
         400: OpenApiResponse(description="Error with the urlencode fqid"),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="Operation not successfull")
     },
+    request=OpenApiTypes.OBJECT, 
     examples=[
         OpenApiExample(
             name="check if fqid author is a follower",
@@ -1720,7 +1949,8 @@ def api_followers(request, id, fqid):
     **Why use it**: This is the standard, federated way to create posts.  
     **How to use**: POST to `/api/authors/<id>/inbox/` with form data following example.""",
     responses={
-        200: OpenApiResponse(
+        200: OpenApiResponse( 
+            response=OpenApiTypes.OBJECT,
             description="Follow request or entry saved successfully",
             examples=[
                 OpenApiExample(
@@ -1734,6 +1964,7 @@ def api_followers(request, id, fqid):
             ]
         ),
         400: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
             description="The object author does not match the inbox author",
             examples=[
                 OpenApiExample(
@@ -1749,6 +1980,7 @@ def api_followers(request, id, fqid):
         403: OpenApiResponse(description="Not authorized"),
         404: OpenApiResponse(description="Inbox's author not found")
     },
+    request=OpenApiTypes.OBJECT,
     examples=[
         OpenApiExample(
             name="Follow request body",
@@ -1772,7 +2004,7 @@ def api_followers(request, id, fqid):
                     "github": "http://github.com/jane",
                     "profileImage": "http://darkorchid/api/authors/<id>/entries/<post_id>/image"
                 }
-            }                
+            }, request_only=True               
         ),
         OpenApiExample(
             name="Entry body",
@@ -1794,7 +2026,7 @@ def api_followers(request, id, fqid):
                 },
                 "published":"2025-03-09T13:07:04+00:00",
                 "visibility":"PUBLIC"
-            }
+            }, request_only=True 
         )
     ]
 )
@@ -1857,11 +2089,14 @@ def post_comment(request, author_id, post_id):
     post = get_object_or_404(Post, id=post_id)
 
     if post.visibility == Post.Visibility.FRIENDS:
-        if not request.user.is_authenticated or not hasattr(request.user, 'author') \
-        or request.user.author not in author.friends.all():
-            return HttpResponseForbidden("You must be friends to interact with this post.")
-        elif post.is_deleted:
+        if post.is_deleted:
             return HttpResponseForbidden("This post no longer exists.")
+        
+        isPostAuthor = hasattr(request.user, 'author') and request.user.author == author
+        isFriend = hasattr(request.user, 'author') and request.user.author in author.friends.all()
+        
+        if not (isPostAuthor or isFriend):
+            return HttpResponseForbidden("You must be friends to interact with this post.")
             
     content = request.POST.get("content", "").strip()
     if content:
@@ -1879,11 +2114,14 @@ def like_post(request, author_id, post_id):
     post = get_object_or_404(Post, id=post_id)
 
     if post.visibility == Post.Visibility.FRIENDS:
-        if not request.user.is_authenticated or not hasattr(request.user, 'author') \
-        or request.user.author not in author.friends.all():
-            return HttpResponseForbidden("You must be friends to interact with this post.")
-        elif post.is_deleted:
+        if post.is_deleted:
             return HttpResponseForbidden("This post no longer exists.")
+        
+        isPostAuthor = hasattr(request.user, 'author') and request.user.author == author
+        isFriend = hasattr(request.user, 'author') and request.user.author in author.friends.all()
+        
+        if not (isPostAuthor or isFriend):
+            return HttpResponseForbidden("You must be friends to interact with this post.")
     
     like, created = Like.objects.get_or_create(post=post, author=request.user.author)
     if not created:
@@ -1902,11 +2140,15 @@ def like_comment(request, author_id, post_id, comment_id):
     comment = get_object_or_404(Comment, id=comment_id)
 
     if post.visibility == Post.Visibility.FRIENDS:
-        if not request.user.is_authenticated or not hasattr(request.user, 'author') \
-        or request.user.author not in author.friends.all():
-            return HttpResponseForbidden("You must be friends to interact with this post.")
-        elif post.is_deleted:
+        if post.is_deleted:
             return HttpResponseForbidden("This post no longer exists.")
+        
+        isPostAuthor = hasattr(request.user, 'author') and request.user.author == author
+        isFriend = hasattr(request.user, 'author') and request.user.author in author.friends.all()
+        
+        if not (isPostAuthor or isFriend):
+            return HttpResponseForbidden("You must be friends to interact with this post.")
+
     
     like, created = Like.objects.get_or_create(comment=comment, author=request.user.author)
     if not created:
