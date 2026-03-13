@@ -1,4 +1,4 @@
-/* BloomWing Social – Purple-Dark Theme (Vertical Sidebar) */
+/* OrchidNet – Purple-Dark Theme (Vertical Sidebar) */
 
 :root {
     /* --bg-primary:    #0d001a; */
@@ -6,7 +6,8 @@
     --bg-secondary:  #1a0033;
     --accent-orchid: #9932CC;
     --accent-light:  #C084FC;
-    --cta-teal:      #00D4B4;
+    /* --cta-teal:      #00D4B4; */
+    --cta-cyan:      #00f0ff;
     --text-primary:  #F0E6FF;
     --text-secondary:#B0A0D0;
     --border:        #4A148C;
@@ -64,7 +65,7 @@ body {
 }
 
 .logo-text:hover {
-    color: var(--cta-teal) !important;
+    color: var(--cta-cyan) !important;
     text-shadow: 0 0 12px rgba(3,212,180,0.6);
 }
 
@@ -104,15 +105,17 @@ body {
     transition: all 0.25s ease;
     margin: 0;
 }
+
 .sidebar-nav a:hover {
     background: rgba(255,255,255,0.15);
-    color: var(--cta-teal);
+    color: var(--cta-cyan);
     transform: translateX(6px);
     box-shadow: 0 4px 15px rgba(3,212,180,0.3);
 }
+
 .sidebar-nav button {
-    color: white;
-    background: var(--cta-teal);
+    color: #1a0033;
+    background: var(--cta-cyan);
     text-decoration: none;
     padding: 14px 18px;
     border-radius: 12px;
@@ -122,9 +125,10 @@ body {
     transition: all 0.25s ease;
     margin: 0;
 }
+
 .sidebar-nav button:hover {
-    background: var(--accent-light);
-    color: var(--cta-teal);
+    background: var(--bg-primary);
+    color: var(--cta-cyan);
     transform: translateX(6px);
     box-shadow: 0 4px 15px rgba(3,212,180,0.3);
 }
@@ -181,11 +185,12 @@ h1 {
 }
 
 .main-content a:hover {
-    color: var(--cta-teal);
+    color: var(--cta-cyan);
 }
 
+
 .main-content button, input[type="submit"] {
-    background: var(--accent-orchid) !important;      /* Bright teal base */
+    background: var(--accent-orchid) !important;
     color: white;
     border: none;
     padding: 12px 24px;
@@ -197,7 +202,8 @@ h1 {
 }
 
 .main-content button:hover:enabled, input[type="submit"]:hover:enabled {
-    background: var(--cta-teal) !important;  /* Light purple hover */
+    background: var(--cta-cyan) !important;
+    color: #1a0033 !important;
     transform: scale(1.04);
 }
 
@@ -217,7 +223,7 @@ h1 {
 
 .main-content .link-as-button:hover {
     color: white;
-    background: var(--cta-teal);
+    background: var(--cta-cyan);
     transform: scale(1.05);
 }
 
@@ -390,8 +396,9 @@ li:hover {
     border-radius: 12px;
     padding: 12px;
 }
+
 .create-edit-page input[type="file"]::file-selector-button:hover {
-    background: var(--cta-teal);
+    background: var(--cta-cyan);
 }
 
 /* Post Detail Page */
@@ -425,4 +432,116 @@ li:hover {
     vertical-align: middle;
     display: inline-block;
     margin: 0 8px 0 0;
+}
+
+#edit-button-posts:hover, 
+#delete-button-posts:hover, 
+.inline-like button:hover {
+    background: var(--cta-cyan) !important;
+    color: #1a0033 !important;
+}
+
+/* Post List Page */
+
+/* .post-list-page {
+    background: linear-gradient(135deg, #1a0033 0%, #250148 100%);
+} */
+
+.post-list {
+    margin-top: 32px;
+}
+
+.post-item {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    margin: 20px 0;
+    box-shadow: 0 4px 20px var(--shadow);
+    transition: transform 0.25s, box-shadow 0.25s, background 0.25s;
+}
+
+.post-item:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 40px var(--shadow);
+    background: rgba(74,20,140,0.35);
+}
+
+.post-title a {
+    color: var(--accent-light);
+    font-size: 1.4rem;
+    font-weight: bold;
+    text-decoration: none;
+    display: block;
+    margin-bottom: 12px;
+}
+
+.post-title a:hover {
+    color: var(--cta-cyan);
+}
+
+.post-content {
+    line-height: 1.7;
+    color: var(--text-primary);
+    margin-bottom: 16px;
+}
+
+.post-content-text {
+    white-space: pre-wrap;
+}
+
+.post-content-markdown {
+    line-height: 1.7;
+}
+
+.post-image {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+    margin-top: 12px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.4);
+}
+
+.post-edit-links {
+    margin-top: 16px;
+    font-size: 0.95rem;
+}
+
+.post-edit-links a {
+    color: var(--accent-light);
+    margin-right: 16px;
+    text-decoration: none;
+}
+
+.post-edit-links a:hover {
+    color: var(--cta-cyan);
+    text-decoration: underline;
+}
+
+.create-post-btn {
+    display: inline-block;
+    margin-bottom: 32px;
+    padding: 12px 28px;
+    background: var(--accent-orchid);
+    color: white;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: 500;
+    transition: all 0.25s;
+}
+
+.create-post-btn:hover {
+    background: var(--accent-light);
+    transform: scale(1.05);
+    box-shadow: 0 4px 15px rgba(153,50,204,0.5);
+}
+
+.empty-state {
+    color: var(--text-secondary);
+    font-style: italic;
+    text-align: center;
+    padding: 60px 20px;
+    background: var(--bg-secondary);
+    border-radius: 12px;
+    border: 1px solid var(--border);
 }

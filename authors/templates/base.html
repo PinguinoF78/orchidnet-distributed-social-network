@@ -4,24 +4,28 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}BloomWing Social{% endblock %}</title>
+    <title>{% block title %}OrchidNet{% endblock %}</title>
     <link rel="stylesheet" type="text/css" href="{% static 'stylesheets/app.css' %}">
     {% block css %}{% endblock %}
 </head>
 <body>
     <!-- Vertical left sidebar -->
     <div class="sidebar">
-        <!-- Logo + Name -->
+        <!-- Logo + Name (both clickable to home) -->
         <div class="brand">
-            <a href="{% url 'home' %}" class="logo-text">BloomWing Social</a>
-            <img src="{% static 'images/bloomwing-social-logo.png' %}" alt="BloomWing Social Logo" class="logo-image">
+            <a href="{% url 'home' %}" class="logo-link">
+                <div class="logo-text">OrchidNet</div>
+                <img src="{% static 'images/orchidnet-logo.png' %}" 
+                    alt="OrchidNet Logo" 
+                    class="logo-image">
+            </a>
         </div>
         
         <!-- Navigation -->
         <nav class="sidebar-nav">
             {% if user.is_authenticated and user.author %}
                 <a href="{% url 'home' %}">Home</a>
-                <a href="{% url 'friend_requests' %}">Friend Requests</a>
+                <a href="{% url 'follow_requests' %}">Follow Requests</a>
                 <a href="{% url 'author_profile' user.author.id %}">My Profile</a>
                 <a href="{% url 'authors_list' %}">Authors List</a>
                 {% comment %}<a href="{% url 'stream' %}">Stream</a>{% endcomment %}

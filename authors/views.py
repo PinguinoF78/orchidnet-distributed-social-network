@@ -271,10 +271,10 @@ def home(request):
     })
 
 @login_required
-def friend_requests(request):
+def follow_requests(request):
     user_author = request.user.author 
     if request.method == "GET":
-        return render(request, 'requests.html', {"friend_requests": user_author.inbox.incoming_follow_requests.all()})
+        return render(request, 'requests.html', {"follow_requests": user_author.inbox.incoming_follow_requests.all()})
     elif request.method == "POST":
         request_author = Author.objects.get(id=request.POST["id"])
 
@@ -313,7 +313,7 @@ def friend_requests(request):
 
         user_author.inbox.incoming_follow_requests.remove(request_author)
         user_author.save()
-        return render(request, 'requests.html', {"friend_requests": user_author.inbox.incoming_follow_requests.all()})
+        return render(request, 'requests.html', {"follow_requests": user_author.inbox.incoming_follow_requests.all()})
     
 @login_required
 @require_http_methods(["POST"])
