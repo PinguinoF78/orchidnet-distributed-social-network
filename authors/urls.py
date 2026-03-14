@@ -32,7 +32,7 @@ urlpatterns = [
     # Unlisted posts for people with this direct link URL pattern
     path('authors/<uuid:id>/posts/<uuid:post_id>/', views.post_detail, name='post_detail'),
 
-    path('friend_requests', views.friend_requests, name='friend_requests'),
+    path('follow_requests', views.follow_requests, name='follow_requests'),
 
     path('authors/<uuid:id>/follow', views.follow, name='follow'),
 

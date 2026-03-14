@@ -11,7 +11,7 @@
 <body>
     <!-- Vertical left sidebar -->
     <div class="sidebar">
-        <!-- Logo + Name -->
+        <!-- Logo + Name (both clickable to home) -->
         <div class="brand">
             <a href="{% url 'home' %}" class="logo-text">OrchidNet</a>
             <img src="{% static 'images/logo.png' %}" alt="Logo" class="logo-image">
@@ -21,7 +21,7 @@
         <nav class="sidebar-nav">
             {% if user.is_authenticated and user.author %}
                 <a href="{% url 'home' %}">Home</a>
-                <a href="{% url 'friend_requests' %}">Friend Requests</a>
+                <a href="{% url 'follow_requests' %}">Follow Requests</a>
                 <a href="{% url 'author_profile' user.author.id %}">My Profile</a>
                 <a href="{% url 'authors_list' %}">Authors List</a>
                 {% comment %}<a href="{% url 'stream' %}">Stream</a>{% endcomment %}

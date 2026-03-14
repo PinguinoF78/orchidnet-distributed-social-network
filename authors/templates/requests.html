@@ -1,16 +1,16 @@
 {% extends "base.html" %}
 {% load static %}
 
-<title>Friend Requests</title>
+<title>Follow Requests</title>
 {% block page %}
 <div class="main-content requests-page">
-<h1>Friend Requests</h1>
-{% if friend_requests %}
-    {% for author in friend_requests  %}
+<h1>Follow Requests</h1>
+{% if follow_requests %}
+    {% for author in follow_requests  %}
         <div class="card">
             {% comment %} <img src="{{ author.profileImage }}" alt="picture" style="width: 40px; height: 4px; border-radius: 2px;"> {% endcomment %}
             <h3 class="name"><a href="{% url 'author_profile' id=author.id %}">{{author.displayName}}</a></h3>
-            <form method="post" action="{% url 'friend_requests' %}">
+            <form method="post" action="{% url 'follow_requests' %}">
                 {% csrf_token %}
                 <input hidden type="text" name="id" value="{{ author.id }}">
                 <button type="submit" name="action" value="accept">Accept</button>
