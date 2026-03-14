@@ -1380,6 +1380,75 @@ def entry_image_fqid(request, fqid):
         return JsonResponse("This post doesn't have an image file", status=404)
 
 
+
+def _comment_to_api(comment: Comment):
+    return {
+        "type": "comment",
+        "id": f"{comment.author.host}authors/{comment.author.id}/commented/{comment.id}",
+        "author": {
+            "type": "author",
+            "id": f"{comment.author.host}authors/{comment.author.id}",
+            "displayName": comment.author.displayName,
+            "host": comment.author.host,
+        },
+        "published": comment.published.isoformat(),
+        "contentType": comment.contentType,
+        "comment": comment.content,
+        "entry": comment.post.api_url,
+    }
+
+
+def _comment_id_from_fqid(comment_fqid: str):
+    decoded = urllib.parse.unquote_plus(comment_fqid).rstrip("/")
+    comment_id = decoded.split("/")[-1]
+    return comment_id
+
+
+@api_view(["GET"])
+def api_entry_comments(request, author_id, post_id):
+    post = get_object_or_404(Post, id=post_id, author_id=author_id)
+    comments = Comment.objects.filter(post=post).select_related("author").order_by("published")
+    return JsonResponse({"type": "comments", "comments": [_comment_to_api(c) for c in comments]})
+
+
+@api_view(["GET"])
+def api_entry_comments_fqid(request, entry_fqid):
+    entry_api_url = urllib.parse.unquote_plus(entry_fqid).rstrip("/")
+    post = get_object_or_404(Post, api_url=entry_api_url)
+    comments = Comment.objects.filter(post=post).select_related("author").order_by("published")
+    return JsonResponse({"type": "comments", "comments": [_comment_to_api(c) for c in comments]})
+
+
+@api_view(["GET"])
+def api_entry_comment_detail_fqid(request, author_id, post_id, comment_fqid):
+    post = get_object_or_404(Post, id=post_id, author_id=author_id)
+    comment_id = _comment_id_from_fqid(comment_fqid)
+    comment = get_object_or_404(Comment, id=comment_id, post=post)
+    return JsonResponse(_comment_to_api(comment))
+
+
+@api_view(["GET"])
+def api_author_commented(request, author_id):
+    author = get_object_or_404(Author, id=author_id)
+    comments = Comment.objects.filter(author=author).select_related("post", "author").order_by("-published")
+    return JsonResponse({"type": "comments", "comments": [_comment_to_api(c) for c in comments]})
+
+
+@api_view(["GET"])
+def api_author_commented_detail(request, author_id, comment_id):
+    author = get_object_or_404(Author, id=author_id)
+    comment = get_object_or_404(Comment, id=comment_id, author=author)
+    return JsonResponse(_comment_to_api(comment))
+
+
+@api_view(["GET"])
+def api_commented_detail_fqid(request, comment_fqid):
+    comment_id = _comment_id_from_fqid(comment_fqid)
+    comment = get_object_or_404(Comment, id=comment_id)
+    return JsonResponse(_comment_to_api(comment))
+
+
+
 @extend_schema(
     summary="Get visible stream for a specific author",
     description="""
