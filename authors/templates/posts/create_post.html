@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% block title %} Create a Post
 {{ post.title }}
-{%endblock%}
-
+{% endblock %}
+{% block css %}
+<style> img {width: 100%;}</style>
+{% endblock %}
 {% block page %}
 <div class="main-content create-edit-page">
     <h1>Create Post by {{ author.displayName }}</h1>
@@ -19,16 +21,22 @@
                 function main() {
                     changeContentInput()
                     document.getElementById("type").addEventListener("change", changeContentInput)
+                    document.getElementById("image_input").addEventListener("change", updatePreview)
                 }
                 function changeContentInput() {
                     console.log("change")
                     if (document.getElementById("type_image").selected) {
                         document.getElementById("image_input").hidden = false;
+                        document.getElementById("image_preview").hidden = false;
                         document.getElementById("text_input").hidden = true;
                     } else {
                         document.getElementById("image_input").hidden = true;
+                        document.getElementById("image_preview").hidden = true;
                         document.getElementById("text_input").hidden = false;
                     }
+                }
+                function updatePreview() {
+                    document.getElementById("image_preview").setAttribute("src", URL.createObjectURL(document.getElementById("image_input").files[0]))
                 }
             </script>
         </select>
@@ -44,6 +52,7 @@
         <div id="content-space">
         <textarea name="content" id="text_input" rows="5" cols="40" placeholder="Write your post here..."></textarea>
         <input type="file" id="image_input" accept="image/*" name="img">
+        <img id="image_preview">
         </div>
         <button type="submit">Post</button>
     </form>
