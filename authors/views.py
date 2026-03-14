@@ -443,19 +443,28 @@ def edit_post(request, id, post_id):
 
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
-        content = request.POST.get('content', '').strip()
+        type = request.POST.get('type')
+        if type == Post.Type.TEXT:
+            content = request.POST.get('content', '').strip()
+            content_type = "text/plain"
+        elif type == Post.Type.COMMONMARK:
+            content = request.POST.get('content', '').strip()
+            content_type = "text/markdown"
+        elif type == Post.Type.IMAGE:
+            if request.FILES:
+                content_type = request.FILES['img'].content_type
+                content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
+            elif type == post.type:
+                content_type = post.content_type
+                content = post.content
+            else: 
+                content = None
         new_visibility = request.POST.get('visibility', post.visibility)
-
-        if post.type == Post.Type.IMAGE:
-            image = request.FILES['img']
-            content_type = image.content_type
-            content = base64.b64encode(image.read()).decode('utf-8')
-        else:
-            content_type = post.content_type
 
         if title and content:
             old_visibility = post.visibility
             post.title = title
+            post.type = type
             post.content = content
             post.content_type = content_type
             post.visibility = new_visibility
@@ -478,7 +487,7 @@ def edit_post(request, id, post_id):
 
             return redirect('post_detail', author.id, post.id)
 
-    return render(request, 'posts/edit_post.html', {'author': author, 'post': post, 'visibility_choices': Post.Visibility.choices})
+    return render(request, 'posts/edit_post.html', {'author': author, 'post': post, 'visibility_choices': Post.Visibility.choices, "type_choices": Post.Type.choices})
 
 
 @login_required
