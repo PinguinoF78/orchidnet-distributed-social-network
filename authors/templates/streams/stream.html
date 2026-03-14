@@ -4,7 +4,7 @@
 
 {% block page %}
 <main class="main-content stream-page">
-    <h1>My Stream</h1>
+    <h1 style="color: var(--text-primary);">My Stream</h1>
 
     {% if posts %}
         {% for post in posts %}
@@ -16,7 +16,7 @@
                     <span class="post-date">{{ post.created_at|date:"M d, Y • H:i" }}</span>
                 </div>
 
-                <h3>
+                <h3 class="post-title">
                     <a href="{% url 'post_detail' id=post.author.id post_id=post.id %}">
                         {{ post.title }}
                     </a>
@@ -36,7 +36,7 @@
                     {% endif %}
                 </div>
 
-                <p style="margin-top: 10px; font-size: 0.9em; color: var(--text-secondary);">
+                <p style="font-size: 0.9rem; color: var(--text-secondary); font-style: italic; margin-top: 8px;">
                     Visibility: {{ post.get_visibility_display }}
                 </p>
             </div>
