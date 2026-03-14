@@ -26,7 +26,7 @@
 
                         <div class="post-content">
                             {% if post.type == 'IMAGE' %}
-                                <img src="{% url 'post_file' author.id post.id %}" 
+                                <img src="{% url 'api_entry_image' author.id post.id %}" 
                                      alt="{{ post.title }}" 
                                      class="post-image">
                             {% elif post.type == 'COMMONMARK' %}

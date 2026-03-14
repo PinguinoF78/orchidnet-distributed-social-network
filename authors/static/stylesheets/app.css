@@ -310,21 +310,155 @@ li:hover {
     box-shadow: 0 4px 20px var(--shadow);
 }
 
+/* Info spacing */
+
+.info p {
+    margin-bottom: 14px;
+}
+
 .bio-block {
-    margin: 16px 0;
-    padding: 16px;
-    border-left: 5px solid var(--accent-orchid);
+    /* 1. Remove large vertical margins/padding */
+    margin: 10px auto;           
+    padding: 8px 24px;           /* Small top/bottom (8px), generous sides (24px) */
+    
+    /* 2. Visual Style */
+    border-left: 4px solid var(--accent-orchid);
     font-style: italic;
     color: var(--text-secondary);
-    background: rgba(153,50,204,0.08);
+    background: rgba(153, 50, 204, 0.08);
     border-radius: 8px;
-    white-space: pre-wrap;
-    box-shadow: 0 4px 20px var(--shadow);
+    box-shadow: 0 4px 15px var(--shadow);
+    
+    /* 3. Dynamic Sizing */
+    height: auto;                /* Allows it to be short for one-liners */
+    min-width: 200px;            /* Prevents it from being too tiny */
+    max-width: 80%;              /* Keeps it from hitting edges */
+    
+    /* 4. Text alignment */
+    display: block;
+    line-height: 1.5;            /* Standard breathing room */
 }
 
 .profile-actions {
+    display: flex;
+    flex-direction: row;        /* Changed from column to row */
+    justify-content: center;    /* Centers the buttons horizontally */
+    flex-wrap: wrap;            /* Allows them to stack if the screen is too small */
+    gap: 15px;                  /* Space between the buttons */
+    margin: 24px 0;
+}
+
+.profile-btn {
+    display: inline-block;
+    padding: 10px 18px;
+    background: var(--accent-orchid);
+    color: white !important;
+    border-radius: 8px;
+    text-decoration: none;
+    font-size: 0.95rem;
+    white-space: nowrap;        /* Prevents text like "Edit Profile" from wrapping inside the button */
+    min-width: 120px;           /* Slightly smaller min-width to fit better side-by-side */
     text-align: center;
+    transition: all 0.25s;
+}
+
+.profile-btn:hover {
+    background: var(--cta-cyan);
+    color: #1a0033 !important;
+}
+
+/* UUID formatting */
+
+.uuid {
+    font-family: monospace;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    word-break: break-all;
+}
+
+
+
+/* ───────────────── Profile Page Layout (Social Style) ───────────────── */
+
+/* Main column layout */
+
+.profile-layout {
+    display: flex;
+    flex-direction: column;
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+/* .profile-sidebar {
+    width: 100%;
+    margin-bottom: 40px;
+} */
+
+/* Feed area */
+
+.profile-feed {
+    width: 100%;
+}
+
+.profile-feed h2 {
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+}
+
+/* Profile stats (Posts / Followers / Following) */
+
+.profile-stats {
+    display: flex;
+    justify-content: space-around;
     margin: 30px 0;
+    padding: 20px;
+    background: var(--bg-secondary);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    box-shadow: 0 4px 20px var(--shadow);
+}
+
+.profile-stats div,
+.profile-stats a {
+    text-align: center;
+}
+
+.profile-stats strong {
+    display: block;
+    font-size: 1.8rem;
+}
+
+/* Post cards used in profile feed */
+
+.post-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin: 20px 0;
+    box-shadow: 0 4px 20px var(--shadow);
+    transition: transform 0.25s, box-shadow 0.25s;
+}
+
+.post-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 40px var(--shadow);
+}
+
+.post-card-title a {
+    color: var(--accent-light);
+    font-size: 1.3rem;
+    font-weight: bold;
+}
+
+.post-card-title a:hover {
+    color: var(--cta-cyan);
+}
+
+.post-card-date {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
 }
 
 /* Profile Page Relationships counts */
@@ -523,7 +657,7 @@ li:hover {
     margin-bottom: 32px;
     padding: 12px 28px;
     background: var(--accent-orchid);
-    color: white;
+    color: white !important;
     border-radius: 8px;
     text-decoration: none;
     font-weight: 500;
@@ -531,7 +665,8 @@ li:hover {
 }
 
 .create-post-btn:hover {
-    background: var(--accent-light);
+    background: var(--cta-cyan);
+    color: var(--bg-primary) !important;
     transform: scale(1.05);
     box-shadow: 0 4px 15px rgba(153,50,204,0.5);
 }
@@ -544,4 +679,39 @@ li:hover {
     background: var(--bg-secondary);
     border-radius: 12px;
     border: 1px solid var(--border);
+}
+
+/* ───────── Profile Card Container ───────── */
+.profile-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    box-shadow: 0 6px 25px var(--shadow);
+    max-width: 700px;
+    margin: 0 auto;
+}
+
+/* Profile name */
+
+.profile-header h1 {
+    margin-top: 10px;
+    font-size: 2rem;
+}
+
+/* Profile feed width */
+
+.profile-feed {
+    width: 100%;
+    margin-top: 20px;
+}
+
+/* Make post cards nicer */
+
+.post-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+    margin-bottom: 22px;
 }
