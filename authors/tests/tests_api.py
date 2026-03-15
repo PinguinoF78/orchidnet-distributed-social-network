@@ -83,7 +83,7 @@ def test_api_get_all_authors(client, author_a, author_b):
     assert response.status_code == 200
     data = response.json()
 
-    names = [a["displayName"] for a in data["items"]]
+    names = [a["displayName"] for a in data["authors"]]
     assert "alice" in names
     assert "rachel" in names
 

@@ -140,7 +140,7 @@ class PostCRUDTests(TestCase):
 
         resp = self.client.post(
             reverse("edit_post", args=[self.author.id, post.id]),
-            {"title": "Updated", "content": "Updated", "visibility": Post.Visibility.PUBLIC},
+            {"title": "Updated", "content": "Updated", "visibility": Post.Visibility.PUBLIC, "type": Post.Type.TEXT},
         )
         self.assertEqual(resp.status_code, 302)
         post.refresh_from_db()
@@ -383,6 +383,7 @@ class UserStoryTests(TestCase):
                 "title": "Updated",
                 "content": "new content",
                 "visibility": Post.Visibility.UNLISTED,
+                "type": Post.Type.TEXT
             },
             follow=True,
         )
