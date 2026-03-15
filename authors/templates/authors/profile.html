@@ -1,8 +1,6 @@
 <!--
-    This page serves as the public identity page for the author.
-    In a distributed social network, every author must have a stable, publicly accessible profile page
-    that other users and nodes can visit to verify identity and view author information.
-    This page presents identity information tied to the author's UUID.
+    Public profile page for an author in the distributed social network.
+    Displays identity information and the author's visible posts.
 -->
 {% extends "base.html" %}
 
@@ -10,128 +8,213 @@
     {{ author.displayName }} - Profile
 {% endblock %}
 
-{% block css %}
-    <style>
-        /* Use app.css */
-    </style>
-{% endblock %}
-
 {% block page %}
-    <div class="main-content profile-page">
-        <!-- Profile Header -->
-        <div class="profile-header">
-            <h1>{{ author.displayName }}</h1>
 
-            {% if author.profileImage %}
-                <img src="{{ author.profileImage }}" alt="Profile Image" class="profile-image">
+<div class="main-content profile-page">
+
+<div class="profile-layout">
+
+    <!-- PROFILE CARD -->
+    <aside class="profile-sidebar">
+
+        <div class="profile-card">
+
+            <!-- Profile Header -->
+            <div class="profile-header">
+
+                {% if author.profileImage %}
+                    <img src="{{ author.profileImage }}" alt="Profile Image" class="profile-image">
+                {% endif %}
+
+                <h1>{{ author.displayName }}</h1>
+
+            </div>
+
+
+            <!-- ACTION BUTTONS -->
+
+            <div class="profile-actions">
+
+            {% if is_user %}
+
+                <a class="profile-btn" href="{% url 'edit_profile' id=author.id %}">
+                    Edit Profile
+                </a>
+
+                <a class="profile-btn" href="{% url 'manage_profile' id=author.id %}">
+                    Manage Profile
+                </a>
+
+                <a class="profile-btn" href="{% url 'create_post' id=author.id %}">
+                    Create Post
+                </a>
+
             {% else %}
-                <p class="text-secondary"><em>No profile image set.</em></p>
-            {% endif %}
-        </div>
 
-        <!-- Info Section – now in a card -->
-        <div class="info">
-            {% if author.description %}
-                <p><strong>Description:</strong></p>
-                <div class="bio-block">{{ author.description }}</div>
-            {% else %}
-                <p class="text-secondary"><em>No description added yet.</em></p>
+                {% if authenticated %}
+
+                    {% if following_status == "FOLLOWING" %}
+
+                        <form method="post" action="{% url 'unfollow' author.id %}">
+                            {% csrf_token %}
+                            <button type="submit">Unfollow</button>
+                        </form>
+
+                    {% elif following_status == "REQUESTED" %}
+
+                        <button disabled>Requested</button>
+
+                    {% else %}
+
+                        <form method="post" action="{% url 'follow' author.id %}">
+                            {% csrf_token %}
+                            <button type="submit">Follow</button>
+                        </form>
+
+                    {% endif %}
+
+                {% else %}
+
+                    <form method="get" action="{% url 'signup' %}">
+                        <button type="submit">{{ follow_button_label }}</button>
+                    </form>
+
+                {% endif %}
+
             {% endif %}
 
-            {% if author.github %}
-                <p><strong>GitHub:</strong>
-                    <a href="{{ author.github }}" target="_blank" rel="noopener noreferrer">
-                        {{ author.github }}
+            </div>
+
+
+            <!-- AUTHOR INFO -->
+
+            <div class="info">
+
+                {% if author.description %}
+                    <p><strong>Description</strong></p>
+                    <div class="bio-block">
+                        {{ author.description }}
+                    </div>
+                {% else %}
+                    <p class="text-secondary"><em>No description added yet.</em></p>
+                {% endif %}
+
+                {% if author.github %}
+                    <p>
+                        <strong>GitHub</strong><br>
+                        <a href="{{ author.github }}" target="_blank">
+                            {{ author.github }}
+                        </a>
+                    </p>
+                {% endif %}
+
+                <p>
+                    <strong>Hosted on</strong><br>
+                    {{ author.host }}
+                </p>
+
+                <p>
+                    <strong>Unique ID</strong><br>
+                    <span class="uuid">{{ author.id }}</span>
+                </p>
+
+                <p>
+                    <strong>Shareable Profile Link</strong><br>
+                    <a href="{{ request.build_absolute_uri }}" target="_blank">
+                        {{ request.build_absolute_uri }}
                     </a>
                 </p>
-            {% else %}
-                <p class="text-secondary"><em>No GitHub profile linked.</em></p>
-            {% endif %}
 
-            <p><strong>Hosted on:</strong> {{ author.host }}</p>
-            <p><strong>Unique ID:</strong> {{ author.id }}</p>
-
-            <p><strong>Shareable Profile Link:</strong>
-                <a href="{{ request.build_absolute_uri }}" target="_blank">
-                    {{ request.build_absolute_uri }}
-                </a>
-            </p>
-        </div>
-
-        <!-- Action Buttons – styled consistently -->
-        {% if is_user %}
-            <div class="profile-actions" style="text-align: center; margin: 30px 0;">
-                <a class='link-as-button' href="{% url 'edit_profile' id=author.id %}">Edit Profile</a>
-                <a class='link-as-button' href="{% url 'manage_profile' id=author.id %}">Manage Profile</a>
-                <a class='link-as-button' href="{% url 'create_post' id=author.id %}">Create Post</a>
             </div>
-        {% else %}
-            <div style="text-align: center; margin: 30px 0;">
-            {% if authenticated %}
-                {% if following_status == "FOLLOWING" %}
-                    <form id="unfollow-form" method="post" action="{% url 'unfollow' author.id %}">
-                        {% csrf_token %}
-                            <button id="follow-btn" type="submit">Unfollow</button>
-                    </form>
-                {% elif following_status == "REQUESTED" %}
-                        <button disabled id="follow-btn" type="submit">Requested</button>
+
+
+            <!-- STATS -->
+
+            <div class="profile-stats">
+
+                <div>
+                    <strong>{{ posts|length }}</strong>
+                    Posts
+                </div>
+
+                {% if is_user %}
+
+                    <a href="{% url 'my_followers' %}">
+                        <strong>{{ followers_count }}</strong>
+                        Followers
+                    </a>
+
+                    <a href="{% url 'my_following' %}">
+                        <strong>{{ following_count }}</strong>
+                        Following
+                    </a>
+
+                    <a href="{% url 'my_friends' %}">
+                        <strong>{{ friends_count }}</strong>
+                        Friends
+                    </a>
+
                 {% else %}
-                    <form id="follow-form" method="post" action="{% url 'follow' author.id %}">
-                        {% csrf_token %}
-                            <button id="unfollow-btn" type="submit">Follow</button>
-                    </form>
+
+                    <a href="{% url 'followers' id=author.id %}">
+                        <strong>{{ followers_count }}</strong>
+                        Followers
+                    </a>
+
+                    <a href="{% url 'following' id=author.id %}">
+                        <strong>{{ following_count }}</strong>
+                        Following
+                    </a>
+
                 {% endif %}
-            {% else %}
-                    <form method="get" action="{% url 'signup' %}">
-                        {% csrf_token %}
-                        <button id="follow-btn" type="submit">{{ follow_button_label }}</button>
-                    </form>
-            {% endif %}
+
             </div>
-        {% endif %}
 
-        <!-- Relationships Counts – already dark from app.css -->
-        <div class="relationships">
-            {% if is_user %}
-                <a href="{% url 'my_following' %}">
-                    <strong>{{ following_count }}</strong><br>Following
-                </a>
-                <a href="{% url 'my_followers' %}">
-                    <strong>{{ followers_count }}</strong><br>Followers
-                </a>
-                <a href="{% url 'my_friends' %}">
-                    <strong>{{ friends_count }}</strong><br>Friends
-                </a>
-            {% else %}
-                <a href="{% url 'following' id=author.id %}">
-                    <strong>{{ following_count }}</strong><br>Following
-                </a>
-                <a href="{% url 'followers' id=author.id %}">
-                    <strong>{{ followers_count }}</strong><br>Followers
-                </a>
-            {% endif %}
         </div>
 
-        <!-- Posts List -->
+    </aside>
+
+
+    <!-- POSTS FEED -->
+
+    <section class="profile-feed">
+
         <h2>Posts</h2>
+
         <div class="post-list">
+
             {% if posts %}
-                <ul>
-                    {% for post in posts %}
-                        <li>
-                            <a href="{% url 'post_detail' id=author.id post_id=post.id %}">
-                                {{ post.title }}
-                            </a>
-                            <small> - {{ post.created_at|date:"M j, Y" }}</small>
-                            <span style="color: var(--text-secondary); font-size: 0.9em;">
-                                (Published on {{ post.created_at|date:"F j, Y" }})
-                            </span>
-                        </li>
-                    {% endfor %}
-                </ul>
+
+                {% for post in posts %}
+
+                <div class="post-card">
+
+                    <div class="post-card-title">
+                        <a href="{% url 'post_detail' id=author.id post_id=post.id %}">
+                            {{ post.title }}
+                        </a>
+                    </div>
+
+                    <div class="post-card-date">
+                        {{ post.created_at|date:"F j, Y" }}
+                    </div>
+
+                </div>
+
+                {% endfor %}
+
             {% else %}
-                <p class="text-secondary"><em>No posts available.</em></p>
+
+                <p class="empty-state">No posts available.</p>
+
             {% endif %}
+
         </div>
-    </div>
+
+    </section>
+
+</div>
+
+</div>
+
 {% endblock %}
