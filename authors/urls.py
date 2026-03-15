@@ -115,22 +115,19 @@ urlpatterns = [
     # POST to toggle like on a comment
     path('authors/<uuid:author_id>/posts/<uuid:post_id>/comments/<uuid:comment_id>/like/', views.like_comment, name='like_comment'),
 
-    # Liked
-    path('api/entries/<path:fqid>/likes', views.api_entry_likes_fqid, name='api_entry_likes_fqid'),
-    path('api/authors/<path:fqid>/liked', views.api_author_liked_fqid, name='api_author_liked_fqid'),
-    path('api/authors/<path:fqid>/liked/', views.api_author_liked_fqid),
-    path('api/liked/<path:fqid>', views.api_single_like, name='api_single_like'), 
-
-    # Likes
+    # Likes API
     path('api/authors/<uuid:id>/entries/<uuid:post_id>/likes/', views.api_entry_likes, name='api_entry_likes'),
-    path('api/authors/<uuid:id>/liked', views.api_author_liked, name='api_author_liked'),
+    path('api/entries/<path:fqid>/likes', views.api_entry_likes_fqid, name='api_entry_likes_fqid'),
     
-    
-    # Single like by serial
+    # Liked API
+    path('api/authors/<uuid:id>/liked/', views.api_author_liked, name='api_author_liked'),
     path('api/authors/<uuid:id>/liked/<str:like_serial>/', views.api_author_liked, name='api_like_serial'),
-
+    path('api/authors/<path:fqid>/liked', views.api_author_liked_fqid, name='api_author_liked_fqid'),
+    path('api/liked/<path:fqid>', views.api_single_like, name='api_single_like'),
+    
     # Comment Likes
-    # path('api/authors/<uuid:id>/entries/<uuid:post_id>/comments/<uuid:comment_id>/likes/', views.api_comment_likes, name='api_comment_likes'),
+    path('api/authors/<uuid:id>/entries/<uuid:post_id>/comments/<path:comment_id>/likes', views.api_comment_likes, name='api_comment_likes'),
+
 
     # swagger documentation
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),

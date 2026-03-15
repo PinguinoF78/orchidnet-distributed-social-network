@@ -21,6 +21,7 @@ import requests
 
 # for api views
 import json
+import uuid
 from django.views.decorators.http import require_http_methods       # to automatically reject (405 error) for unaccepted methods
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework.decorators import api_view, authentication_classes, permission_classes, authentication_classes, permission_classes
@@ -891,6 +892,7 @@ def api_post_detail(request, id, post_id):
     }
 )
 @api_view(["GET", "PUT"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
 def api_author_profile(request, id):
     """
     GET /api/authors/{id}/ — get author
@@ -1039,6 +1041,7 @@ def api_author_profile(request, id):
     ]
 )
 @api_view(["GET", "POST"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
 def api_entries(request, id):
     """
     GET  /api/authors/{id}/entries/ — list entries
@@ -1238,6 +1241,7 @@ def api_entries(request, id):
     ]
 )
 @api_view(["GET", "PUT", "DELETE"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
 def api_entry_detail(request, id, post_id):
     """
     GET    /api/authors/{id}/entries/{post_id}/ — get entry
@@ -2038,8 +2042,7 @@ def api_followers(request, id, fqid):
     ]
 )
 @api_view(["POST"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
+@csrf_exempt
 def api_inbox(request, id):
     """
     GET    /api/authors/<id>/inbox - send a post or a follow request
@@ -2073,26 +2076,50 @@ def api_inbox(request, id):
             return JsonResponse({"error": "Incorrect json"}, status=400)
 
     if type == "like":
+        # Import uuid at the top of the file if not already imported
+        import uuid as uuid_module
+        
+        # Get or create remote author
+        author_data = body.get("author", {})
+        try:
+            remote_author, created = Author.objects.get_or_create(
+                api_url=author_data.get("id"),
+                defaults={
+                    "displayName": author_data.get("displayName", "Unknown"),
+                    "host": author_data.get("host", ""),
+                    "github": author_data.get("github", ""),
+                    "profileImage": author_data.get("profileImage", ""),
+                    "url": author_data.get("web", author_data.get("id", "")),
+                }
+            )
+            if created:
+                # Create inbox for new remote author
+                Inbox.objects.get_or_create(author=remote_author)
+        except Exception as e:
+            return JsonResponse({"error": f"Failed to create remote author: {str(e)}"}, status=400)
+        
+        # Get object URL
         object_url = body.get("object")
         if not object_url:
-            return Response({"error": "Missing object field"}, status=400)
+            return JsonResponse({"error": "Missing 'object' field"}, status=400)
         
-        actor_data = body.get("author")
-        liker, _ = Author.objects.get_or_create(
-            api_url=actor_data.get("id"),
+        # Create like ID using uuid5 (deterministic)
+        liker_fqid = remote_author.api_url
+        namespace = uuid_module.UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
+        like_uuid = uuid_module.uuid5(namespace, liker_fqid + "|" + object_url)
+        like_id = f"{remote_author.host}api/authors/{remote_author.id}/liked/{like_uuid}"
+        
+        # Create or get like (idempotent)
+        like, created = Like.objects.get_or_create(
+            id=like_id,
             defaults={
-                "displayName": actor_data.get("displayName"),
-                "host": actor_data.get("host"),
-                "url": actor_data.get("web")
+                "author": remote_author,
+                "object": object_url
             }
         )
         
-        Like.objects.get_or_create(
-            id=body.get("id", str(uuid.uuid4())),
-            author=liker,
-            object=object_url
-        )
-        return Response({"message": "Like received"}, status=200)
+        return JsonResponse({"message": "Like received"}, status=200)
+    
     
     if type == "entry":
         try:
@@ -2229,6 +2256,16 @@ def api_entry_likes(request, id, post_id):
     # US 08.14: Check visibility
     if post.is_deleted:
         return Response({"error": "Entry not found"}, status=404)
+    
+    # Check FRIENDS visibility
+    if post.visibility == Post.Visibility.FRIENDS:
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required"}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            if request.user.author != post.author and request.user.author not in post.author.friends.all():
+                return Response({"detail": "Not authorized"}, status=status.HTTP_403_FORBIDDEN)
+        except:
+            return Response({"detail": "Not authorized"}, status=status.HTTP_403_FORBIDDEN)
         
     likes = Like.objects.filter(object__icontains=str(post.id)).order_by('-published')
     
@@ -2246,7 +2283,7 @@ def api_entry_likes(request, id, post_id):
         "src": [serialize_like(like) for like in paginated_likes]
     }
     return Response(data)
-
+    
 @api_view(["GET"])
 def api_entry_likes_fqid(request, fqid):
     api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
@@ -2255,27 +2292,35 @@ def api_entry_likes_fqid(request, fqid):
 
 @api_view(["GET"])
 @authentication_classes([SessionAuthentication, BasicAuthentication])
-
+@permission_classes([IsAuthenticated])
 def api_author_liked(request, id, like_serial=None):
-    """GET list of things liked by this author (ID)"""
-    if not request.user.is_authenticated:
-        return Response({"detail": "Authentication required"}, status=403)
-
+    """GET list of things liked by this author, or single like by serial"""
     author = get_object_or_404(Author, id=id)
     
+    # Single like by serial
     if like_serial:
-        like = get_object_or_404(Like, author=author, id__icontains=like_serial)
-        return Response(serialize_like(like), status=200)
-
+        like = Like.objects.filter(author=author, id__endswith=like_serial).first()
+        if not like:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(serialize_like(like))
+    
+    # List of all likes
     likes = Like.objects.filter(author=author).order_by('-published')
     
-    return Response({
+    # Pagination
+    page = int(request.GET.get('page', 1))
+    size = int(request.GET.get('size', likes.count()))
+    start = (page - 1) * size
+    end = start + size
+    
+    data = {
         "type": "likes",
-        "page_number": 1,
-        "size": 50,
+        "page_number": page,
+        "size": size,
         "count": likes.count(),
-        "src": [serialize_like(like) for like in likes]
-    }, status=200)
+        "src": [serialize_like(like) for like in likes[start:end]]
+    }
+    return Response(data)
 
 @api_view(["GET"])
 def api_author_liked_fqid(request, fqid):
@@ -2300,3 +2345,14 @@ def serialize_like(like):
         "id": like.id,
         "object": like.object
     }
+
+@api_view(['GET'])
+def api_comment_likes(request, id, post_id, comment_id):
+    """
+    Comment likes endpoint - not yet implemented.
+    Returns 501 Not Implemented as per test expectations.
+    """
+    return Response(
+        {"message": "Comment likes are not yet implemented"},
+        status=status.HTTP_501_NOT_IMPLEMENTED
+    )

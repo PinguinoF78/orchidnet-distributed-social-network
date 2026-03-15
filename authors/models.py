@@ -231,4 +231,3 @@ class Entry(models.Model):
         ('UNLISTED', 'Unlisted'),
         ('DELETED', 'Deleted'),
     ]
-    visibility = models.CharField(max_length=20, choices=VISIBILITY_CHOICES, default='PUBLIC')
