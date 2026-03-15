@@ -734,7 +734,7 @@ def api_authors_list(request):
     paginated = authors[start:end]
 
     serializer = AuthorSerializer(paginated, many=True)
-    return JsonResponse({"type": "authors", "authors": serializer.data}, status=200)
+    return JsonResponse({"type": "authors", "items": serializer.data}, status=200)
 
 
 
@@ -904,7 +904,7 @@ def api_author_profile(request, id):
         return JsonResponse(serializer.data)
 
     elif request.method == "PUT":
-        if not request.user.is_authenticated or request.user != author.user:
+        if not request.user.is_authenticated or request.user.id != author.user_id:
             return JsonResponse({"error": "Forbidden"}, status=403)
 
         try:
@@ -1075,10 +1075,9 @@ def api_entries(request, id):
 
         data = {
             "type": "entries",
-            "entries": [
+            "items": [
                 {
                     "type": "entry",
-                    # fixed, it was str(p.id) — now returns full API URL to match spec format
                     "id": f"{author.host}authors/{author.id}/entries/{p.id}",
                     "title": p.title,
                     "content": p.content,
@@ -1093,24 +1092,29 @@ def api_entries(request, id):
         return JsonResponse(data)
 
     elif request.method == "POST":
-        title = request.POST.get('title', '').strip()
-        content = request.POST.get('content', '').strip()
-        visibility = request.POST.get('visibility', Post.Visibility.PUBLIC)
-        post_type = request.POST.get('type', Post.Type.TEXT)
+        data = request.data
+        title = data.get('title', '').strip()
+        content = data.get('content', '').strip()
+        visibility = data.get('visibility', Post.Visibility.PUBLIC)
+        content_type = data.get('contentType', 'text/plain')
+        post_type = data.get('type', Post.Type.TEXT)
 
         if not title or not content:
-            return JsonResponse({"error": "Missing fields"}, status=400)
-
+            return Response({"error": "Missing fields"}, status=400)
+        if not request.user.is_authenticated or author.user.id != request.user.id:
+            return Response({"detail": "Forbidden"}, status=403)
+        
         post = Post.objects.create(
             author=author,
             title=title,
             content=content,
             visibility=visibility,
             type=post_type,
-            content_type="text/plain"
+            content_type=content_type
+
         )
 
-        return JsonResponse({"message": "Entry created", "id": str(post.id)}, status=201)
+        return Response({"message": "Entry created", "id": str(post.id)}, status=201)
 
 
 @extend_schema(
@@ -1244,12 +1248,12 @@ def api_entry_detail(request, id, post_id):
     post = get_object_or_404(Post, id=post_id, author=author)
 
     if request.method == "GET":
-        if post.is_deleted:
-            return JsonResponse({"error": "Entry not found"}, status=404)
+        if post.is_deleted and not (request.user.is_authenticated and request.user.is_staff):
+            return Response({"detail": "Not found"}, status=404)
 
         if post.visibility == Post.Visibility.FRIENDS:
             if not request.user.is_authenticated or not hasattr(request.user, 'author') or request.user.author not in author.friends.all():
-                return JsonResponse({"error": "Entry not found"}, status=404)
+                return Response(PostSerializer(post).data)
 
         data = {
             "type": "entry",
@@ -1265,8 +1269,8 @@ def api_entry_detail(request, id, post_id):
         return JsonResponse(data)
 
     elif request.method == "PUT":
-        if not request.user.is_authenticated or request.user != author.user:
-            return JsonResponse({"error": "Forbidden"}, status=403)
+        if not request.user.is_authenticated or author.user.id != request.user.id:
+            return Response({"detail": "Forbidden"}, status=403)
         if post.is_deleted:
             return JsonResponse({"error": "Cannot update a deleted entry"}, status=404)
 
@@ -1283,7 +1287,7 @@ def api_entry_detail(request, id, post_id):
         return JsonResponse({"message": "Entry updated", "id": str(post.id)})
 
     elif request.method == "DELETE":
-        if not request.user.is_authenticated or request.user != author.user:
+        if not request.user.is_authenticated or request.user.id != author.user_id:
             return JsonResponse({"error": "Forbidden"}, status=403)
         if post.is_deleted:
             return JsonResponse({"error": "Cannot update a deleted entry"}, status=404)
@@ -1472,15 +1476,18 @@ def api_author_stream(request, author_id):
     """
     # author = get_object_or_404(Author, id=author_id)
 
-    # Logged-in user is guaranteed to exist because of @login_required; used to determine what content they are allowed to see
-    current_author = request.user.author
+    current_author = getattr(request.user, 'author', None)
+    if not current_author:
+    # Fallback for users/admins without an Author profile
+        posts = Post.objects.filter(is_deleted=False, visibility=Post.Visibility.PUBLIC).order_by('-created_at')
+    else:
 
     # filter(is_deleted=False): deleted posts must never appear in the stream unless explicitly requested by admins, to preserve expected social network behavior & prevent showing "ghost" posts
     # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st
     # show public posts that aren't the user's own, and show all posts that arrived in the user's inbox
-    posts  = (Post.objects.filter(is_deleted=False)
-              .filter(visibility=Post.Visibility.PUBLIC)
-              .exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
+        posts  = (Post.objects.filter(is_deleted=False)
+                .filter(visibility=Post.Visibility.PUBLIC)
+                .exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
 
     # Pagination
     try:
@@ -2050,8 +2057,8 @@ def api_inbox(request, id):
     object_json = body.get("object")
 
     if type == "follow":
-        if author.id!=object_json.get(id):
-            return JsonResponse({"error": "Wrong inbox or object"}, status=400)
+        if str(author.id) not in str(object_json.get("id", "")):
+            return Response({"error": "Wrong inbox"}, status=400)
         try:
             actor, created = Author.objects.get_or_create(url=actor_json.get("web"), api_url=actor_json.get("id"))
             if created:
@@ -2065,6 +2072,28 @@ def api_inbox(request, id):
         except:
             return JsonResponse({"error": "Incorrect json"}, status=400)
 
+    if type == "like":
+        object_url = body.get("object")
+        if not object_url:
+            return Response({"error": "Missing object field"}, status=400)
+        
+        actor_data = body.get("author")
+        liker, _ = Author.objects.get_or_create(
+            api_url=actor_data.get("id"),
+            defaults={
+                "displayName": actor_data.get("displayName"),
+                "host": actor_data.get("host"),
+                "url": actor_data.get("web")
+            }
+        )
+        
+        Like.objects.get_or_create(
+            id=body.get("id", str(uuid.uuid4())),
+            author=liker,
+            object=object_url
+        )
+        return Response({"message": "Like received"}, status=200)
+    
     if type == "entry":
         try:
             actor = Author.objects.get(url=actor_json.get("web"), api_url=actor_json.get("id"))
@@ -2078,7 +2107,10 @@ def api_inbox(request, id):
             return JsonResponse({"message": "Post saved"})
         except:
             return JsonResponse({"error": "Incorrect json"}, status=400)
+    return JsonResponse({"error": "Unsupported type or missing data"}, status=400)
 
+    
+    
 @login_required
 @require_http_methods(["POST"])        
 def post_comment(request, author_id, post_id):
@@ -2222,19 +2254,28 @@ def api_entry_likes_fqid(request, fqid):
     return api_entry_likes(request, post.author.id, post.id)
 
 @api_view(["GET"])
-def api_author_liked(request, id):
-    """GET list of things liked by this author (serial id)"""
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+
+def api_author_liked(request, id, like_serial=None):
+    """GET list of things liked by this author (ID)"""
+    if not request.user.is_authenticated:
+        return Response({"detail": "Authentication required"}, status=403)
+
     author = get_object_or_404(Author, id=id)
+    
+    if like_serial:
+        like = get_object_or_404(Like, author=author, id__icontains=like_serial)
+        return Response(serialize_like(like), status=200)
+
     likes = Like.objects.filter(author=author).order_by('-published')
     
-    data = {
+    return Response({
         "type": "likes",
         "page_number": 1,
-        "size": likes.count(),
+        "size": 50,
         "count": likes.count(),
         "src": [serialize_like(like) for like in likes]
-    }
-    return Response(data)
+    }, status=200)
 
 @api_view(["GET"])
 def api_author_liked_fqid(request, fqid):

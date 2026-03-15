@@ -67,11 +67,12 @@ urlpatterns = [
     # GET single author
     path('api/authors/<uuid:id>/', views.api_author_profile, name='api_author_profile'),
 
-    # POST create new post
-    path("api/authors/<uuid:id>/posts/", views.api_author_posts, name="api_author_posts"),
-    # path('api/authors/<uuid:id>/entries/', views.api_entries, name='api_entries'),
+    # POST create new entries
+    path("api/authors/<uuid:id>/posts/", views.api_entries, name="api_author_posts"),
+    path('api/authors/<uuid:id>/entries/', views.api_entries, name='api_entries'),
 
     # PUT + DELETE for RESTful practice
+    path("api/authors/<uuid:id>/posts/<uuid:post_id>/", views.api_entry_detail, name="api_author_post_detail"),
     path('api/authors/<uuid:id>/entries/<uuid:post_id>/', views.api_entry_detail, name='api_entry_detail'),
 
     # GET, PUT, DELETE to handle following
@@ -99,7 +100,7 @@ urlpatterns = [
     path('stream/', views.stream, name='stream'),
 
     # GET stream of posts visible to this author
-    path("api/authors/<uuid:author_id>/stream/", views.api_author_stream, name="api_author_stream"),
+    path("api/authors/<uuid:author_id>/stream", views.api_author_stream, name="api_author_stream"),
     # path("api/authors/<uuid:author_id>/stream", views.api_author_stream, name="api_author_stream_noslash"),
 
     # GET list of follow requests
@@ -114,17 +115,22 @@ urlpatterns = [
     # POST to toggle like on a comment
     path('authors/<uuid:author_id>/posts/<uuid:post_id>/comments/<uuid:comment_id>/like/', views.like_comment, name='like_comment'),
 
-    # Likes API
-    path('api/authors/<uuid:id>/entries/<uuid:post_id>/likes/', views.api_entry_likes, name='api_entry_likes'),
+    # Liked
     path('api/entries/<path:fqid>/likes', views.api_entry_likes_fqid, name='api_entry_likes_fqid'),
-    
-    # Liked API
-    path('api/authors/<uuid:id>/liked/', views.api_author_liked, name='api_author_liked'),
     path('api/authors/<path:fqid>/liked', views.api_author_liked_fqid, name='api_author_liked_fqid'),
-    path('api/liked/<path:fqid>', views.api_single_like, name='api_single_like'),
+    path('api/authors/<path:fqid>/liked/', views.api_author_liked_fqid),
+    path('api/liked/<path:fqid>', views.api_single_like, name='api_single_like'), 
+
+    # Likes
+    path('api/authors/<uuid:id>/entries/<uuid:post_id>/likes/', views.api_entry_likes, name='api_entry_likes'),
+    path('api/authors/<uuid:id>/liked', views.api_author_liked, name='api_author_liked'),
+    
     
     # Single like by serial
     path('api/authors/<uuid:id>/liked/<str:like_serial>/', views.api_author_liked, name='api_like_serial'),
+
+    # Comment Likes
+    # path('api/authors/<uuid:id>/entries/<uuid:post_id>/comments/<uuid:comment_id>/likes/', views.api_comment_likes, name='api_comment_likes'),
 
     # swagger documentation
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),

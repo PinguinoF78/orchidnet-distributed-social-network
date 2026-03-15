@@ -15,10 +15,6 @@ class Author(models.Model):
     profileImage = models.URLField(blank=True, null=True)
     host = models.URLField() # our node (e.g., http://127.0.0.1:8000/)
     url = models.URLField(unique=True, blank=True, editable=False) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>)
-    github = models.URLField(blank=True)
-    profileImage = models.URLField(blank=True)
-    host = models.URLField() # our node (e.g., http://127.0.0.1:8000/api/)
-    url = models.URLField(unique=True, blank=True) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>/)
     api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>/)
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True)
     
@@ -149,6 +145,13 @@ class Post(models.Model):
 
         # friends only
         if self.visibility == self.Visibility.FRIENDS:
+            if user and user.is_authenticated:
+                try:
+                    # Check if requesting user is in author's friends list
+                    if user.author in self.author.friends.all():
+                        return True
+                except Author.DoesNotExist:
+                    pass
             return False
 
         return False
@@ -191,16 +194,16 @@ class Comment(models.Model):
         return f"Comment by {self.author.displayName} on {self.post.title}"
     
 class Like(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    id = models.URLField(primary_key=True)
     author = models.ForeignKey(Author, on_delete=models.CASCADE)
+    object = models.URLField(null=True, blank=True) 
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
     comment = models.ForeignKey(Comment, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
     published = models.DateTimeField(auto_now_add=True)
     
     class Meta:
         unique_together = [
-            ("author", "post"), 
-            ("author", "comment")]  # prevents duplicates in db
+            ("author", "object")]  
         
     def __str__(self):
         """

@@ -29,13 +29,12 @@ def make_author(user: User, display_name: str) -> Author:
 
 
 @pytest.fixture
-def user_a():
-    return User.objects.create_user(username="alice", password="password")
-
+def user_a(db):
+    return User.objects.create_user(username=f"alice_{uuid.uuid4()}", password="password")
 
 @pytest.fixture
-def user_b():
-    return User.objects.create_user(username="rachel", password="password")
+def user_b(db):
+    return User.objects.create_user(username=f"rachel_{uuid.uuid4()}", password="password")
 
 
 @pytest.fixture
@@ -703,7 +702,11 @@ API tests for the Likes & Liked endpoints.
 
 
 def make_author(username: str, display_name: str) -> Author:
-    user = User.objects.create_user(username=username, password="pw")
+    import uuid as _uuid
+    # Add unique suffix to prevent username collisions across test classes
+    unique_username = f"{username}_{_uuid.uuid4().hex[:8]}"
+    
+    user = User.objects.create_user(username=unique_username, password="pw")
     author = Author.objects.create(
         user=user,
         displayName=display_name,
@@ -772,7 +775,7 @@ class InboxLikeTests(TestCase):
         """
         A valid like POST to an author's inbox creates a Like row.
         """
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.post(
             f"/api/authors/{self.alice.id}/inbox",
             data=json.dumps(self._like_body(self.rachel, self.post)),
@@ -788,7 +791,7 @@ class InboxLikeTests(TestCase):
         """
         Sending the same like twice does not create a duplicate row.
         """
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         body = json.dumps(self._like_body(self.rachel, self.post))
         self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
         self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
@@ -798,7 +801,7 @@ class InboxLikeTests(TestCase):
         """
         If the liker is not yet in the DB, a stub Author is created automatically.
         """
-        self.client.login(username="alice", password="pw")
+        self.client.login(username=self.alice.user.username, password="pw")
         remote_body = {
             "type": "like",
             "author": {
@@ -826,7 +829,7 @@ class InboxLikeTests(TestCase):
         """
         Sending a body with an unrecognised type returns 400.
         """
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.post(
             f"/api/authors/{self.alice.id}/inbox",
             data=json.dumps({"type": "banana"}),
@@ -838,7 +841,7 @@ class InboxLikeTests(TestCase):
         """
         A like body without 'object' returns 400.
         """
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.post(
             f"/api/authors/{self.alice.id}/inbox",
             data=json.dumps({
@@ -853,7 +856,7 @@ class InboxLikeTests(TestCase):
         """
         Invalid JSON body returns 400.
         """
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.post(
             f"/api/authors/{self.alice.id}/inbox",
             data="not-json",
@@ -865,7 +868,7 @@ class InboxLikeTests(TestCase):
         """
         POST to a non-existent author's inbox returns 404.
         """
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.post(
             f"/api/authors/{uuid.uuid4()}/inbox",
             data=json.dumps(self._like_body(self.rachel, self.post)),
@@ -963,7 +966,7 @@ class EntryLikesSerialTests(TestCase):
         self.alice.friends.add(self.rachel)
         friends_post = make_post(self.alice, "FriendPost", visibility=Post.Visibility.FRIENDS)
         make_like(self.rachel, friends_post)
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.get(f"/api/authors/{self.alice.id}/entries/{friends_post.id}/likes/")
         self.assertEqual(resp.status_code, 200)
 
@@ -1085,7 +1088,7 @@ class AuthorLikedSerialTests(TestCase):
         self.assertEqual(resp.status_code, 403)
 
     def test_liked_returns_empty_when_no_likes(self):
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.get(f"/api/authors/{self.rachel.id}/liked/")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
@@ -1094,7 +1097,7 @@ class AuthorLikedSerialTests(TestCase):
 
     def test_liked_returns_likes_by_author(self):
         like = make_like(self.rachel, self.post)
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.get(f"/api/authors/{self.rachel.id}/liked/")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
@@ -1106,13 +1109,13 @@ class AuthorLikedSerialTests(TestCase):
         Alice's liked list must not contain rachel's likes.
         """
         make_like(self.rachel, self.post) 
-        self.client.login(username="alice", password="pw")
+        self.client.login(username=self.alice.user.username, password="pw")
         resp = self.client.get(f"/api/authors/{self.alice.id}/liked/")
         self.assertEqual(resp.json()["count"], 0)
 
     def test_liked_envelope_shape(self):
         make_like(self.rachel, self.post)
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.get(f"/api/authors/{self.rachel.id}/liked/")
         data = resp.json()
         for field in ("type", "page_number", "size", "count", "src"):
@@ -1123,14 +1126,14 @@ class AuthorLikedSerialTests(TestCase):
         post2 = make_post(alice2, "Post2")
         make_like(self.rachel, self.post)
         make_like(self.rachel, post2)
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.get(f"/api/authors/{self.rachel.id}/liked/?page=1&size=1")
         data = resp.json()
         self.assertEqual(data["count"], 2)
         self.assertEqual(len(data["src"]), 1)
 
     def test_liked_unknown_author_returns_404(self):
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.get(f"/api/authors/{uuid.uuid4()}/liked/")
         self.assertEqual(resp.status_code, 404)
 
@@ -1140,7 +1143,7 @@ class AuthorLikedSerialTests(TestCase):
         like1 = make_like(self.rachel, self.post)
         Like.objects.filter(id=like1.id).update(published=timezone.now() - timezone.timedelta(hours=1))
         make_like(self.rachel, post2)
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.get(f"/api/authors/{self.rachel.id}/liked/")
         src = resp.json()["src"]
         self.assertIn(str(post2.id), src[0]["object"])
@@ -1165,7 +1168,7 @@ class AuthorLikedSingleTests(TestCase):
         self.assertEqual(resp.status_code, 403)
 
     def test_single_like_returns_correct_object(self):
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.get(f"/api/authors/{self.rachel.id}/liked/{self.like_serial}/")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
@@ -1179,12 +1182,12 @@ class AuthorLikedSingleTests(TestCase):
         """
         A like owned by rachel is not accessible at alice's liked/<serial>.
         """
-        self.client.login(username="alice", password="pw")
+        self.client.login(username=self.alice.user.username, password="pw")
         resp = self.client.get(f"/api/authors/{self.alice.id}/liked/{self.like_serial}/")
         self.assertEqual(resp.status_code, 404)
 
     def test_single_like_nonexistent_serial_returns_404(self):
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.get(f"/api/authors/{self.rachel.id}/liked/{uuid.uuid4()}/")
         self.assertEqual(resp.status_code, 404)
 
@@ -1210,7 +1213,7 @@ class AuthorLikedFqidTests(TestCase):
 
     def test_liked_via_fqid_returns_likes(self):
         make_like(self.rachel, self.post)
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.get(self._url(self.rachel))
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
@@ -1218,19 +1221,19 @@ class AuthorLikedFqidTests(TestCase):
         self.assertEqual(data["count"], 1)
 
     def test_liked_via_fqid_empty(self):
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.get(self._url(self.rachel))
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["count"], 0)
 
     def test_liked_via_invalid_fqid_returns_404(self):
-        self.client.login(username="rachel", password="pw")
+        self.client.login(username=self.rachel.user.username, password="pw")
         bad = quote_plus("http://testserver/api/authors/not-a-uuid")
         resp = self.client.get(f"/api/authors/{bad}/liked")
         self.assertEqual(resp.status_code, 404)
 
     def test_liked_via_nonexistent_fqid_returns_404(self):
-        self.client.login(username="alice", password="pw")
+        self.client.login(username=self.alice.user.username, password="pw")
         ghost_fqid = quote_plus(f"{"http://testserver/"}api/authors/{uuid.uuid4()}")
         resp = self.client.get(f"/api/authors/{ghost_fqid}/liked")
         self.assertEqual(resp.status_code, 404)
@@ -1294,15 +1297,30 @@ class LikedFqidTests(TestCase):
             self.assertIn(field, data)
         self.assertEqual(data["type"], "like")
         self.assertIn("displayName", data["author"])
-
-def test_like_via_inbox_nonexistent_object(self):
-    """The node should handle likes for objects it doesn't recognize gracefully."""
-    remote_body = self._like_body(self.rachel, self.post)
-    remote_body["object"] = "http://unknown-node/api/authors/uuid/entries/uuid"
+        
+    def _like_body(self, liker: Author, post: Post) -> dict:
+        return {
+            "type": "like",
+            "author": {
+                "type": "author",
+                "id": f"{liker.host}api/authors/{liker.id}",
+                "host": liker.host,
+                "displayName": liker.displayName,
+                "github": liker.github or "",
+                "profileImage": liker.profileImage or "",
+                "web": liker.url,
+            },
+            "object": entry_api_url(self.post),
+        }
     
-    resp = self.client.post(
-        f"/api/authors/{self.alice.id}/inbox",
-        data=json.dumps(remote_body),
-        content_type="application/json"
-    )
-    self.assertEqual(resp.status_code, 200)   
+    def test_like_via_inbox_nonexistent_object(self):
+        """The node should handle likes for objects it doesn't recognize gracefully."""
+        remote_body = self._like_body(self.rachel, self.post)
+        remote_body["object"] = "http://unknown-node/api/authors/uuid/entries/uuid"
+    
+        resp = self.client.post(
+            f"/api/authors/{self.alice.id}/inbox",
+            data=json.dumps(remote_body),
+            content_type="application/json"
+        )
+        self.assertEqual(resp.status_code, 200)   
