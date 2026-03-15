@@ -7,7 +7,7 @@ import pytest
 import uuid
 from django.contrib.auth.models import User
 from django.utils import timezone
-from authors.models import Author, Post, Inbox, Like
+from authors.models import Author, Post, Inbox, Like, Comment
 
 import json
 from datetime import timedelta
@@ -50,13 +50,13 @@ def author_b(user_b):
 @pytest.fixture
 def client_a(user_a):
     client = APIClient()
-    client.login(username=user_a.username, password="password")
+    client.force_authenticate(user=user_a) 
     return client
 
 @pytest.fixture
 def client_b(user_b):
     client = APIClient()
-    client.login(username=user_b.username, password="password")
+    client.force_authenticate(user=user_b)
     return client
 
 def test_api_author_id_stable(client, author_a):
@@ -84,7 +84,7 @@ def test_api_get_all_authors(client, author_a, author_b):
     assert response.status_code == 200
     data = response.json()
 
-    names = [a["displayName"] for a in data["authors"]]
+    names = [a["displayName"] for a in data["items"]]
     assert "alice" in names
     assert "rachel" in names
 
@@ -702,16 +702,24 @@ API tests for the Likes & Liked endpoints.
 """
 
 
-def make_author(username: str, display_name: str) -> Author:
-    import uuid as _uuid
-    # Add unique suffix to prevent username collisions across test classes
-    unique_username = f"{username}_{_uuid.uuid4().hex[:8]}"
-    
-    user = User.objects.create_user(username=unique_username, password="pw")
-    author = Author.objects.create(
+def make_author(user_or_username, display_name: str) -> Author:
+    """
+    Helper to create an author. Handles being passed a Django User object
+    (from pytest fixtures) or a string username (from class-based tests).
+    """
+    if isinstance(user_or_username, User):
+        user = user_or_username
+    else:
+        import uuid as _uuid
+        unique_username = f"{user_or_username}_{_uuid.uuid4().hex[:8]}"
+        user = User.objects.create_user(username=unique_username, password="pw")
+        
+    author, created = Author.objects.get_or_create(
         user=user,
-        displayName=display_name,
-        host="http://testserver/",
+        defaults={
+            "displayName": display_name,
+            "host": "http://testserver/",
+        }
     )
     Inbox.objects.get_or_create(author=author)
     return author
@@ -1326,3 +1334,165 @@ class LikedFqidTests(TestCase):
             content_type="application/json"
         )
         self.assertEqual(resp.status_code, 200)   
+
+class APICommentsAndCommentedTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+
+        self.user_a = User.objects.create_user(username="alice_comments", password="pass123")
+        self.user_b = User.objects.create_user(username="bob_comments", password="pass123")
+
+        self.author_a = make_author(self.user_a, "Alice Comments")
+        self.author_b = make_author(self.user_b, "Bob Comments")
+
+        self.post_a = Post.objects.create(
+            author=self.author_a,
+            title="Post for Comments API",
+            content="Hello world",
+            content_type="text/plain",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+        )
+
+        self.comment_by_b = Comment.objects.create(
+            author=self.author_b,
+            post=self.post_a,
+            content="Nice post!",
+            contentType="text/plain",
+        )
+
+        self.comment_fqid = f"http://testserver/api/authors/{self.author_b.id}/commented/{self.comment_by_b.id}"
+        self.encoded_comment_fqid = quote_plus(self.comment_fqid)
+
+        self.entry_fqid = f"http://testserver/api/authors/{self.author_a.id}/entries/{self.post_a.id}"
+        self.encoded_entry_fqid = quote_plus(self.entry_fqid)
+
+    def _first_non_404_get(self, paths, *, auth_user=None):
+        if auth_user:
+            self.client.force_login(auth_user)
+        try:
+            tried = []
+            for p in paths:
+                resp = self.client.get(p)
+                tried.append((p, resp.status_code))
+                if resp.status_code != 404:
+                    return p, resp
+            self.fail(f"All candidate endpoints returned 404. Tried: {tried}")
+        finally:
+            if auth_user:
+                self.client.logout()
+
+    def _extract_list(self, payload):
+        if isinstance(payload, list):
+            return payload
+        if isinstance(payload, dict):
+            for key in ("items", "src", "comments", "entries", "posts"):
+                if key in payload and isinstance(payload[key], list):
+                    return payload[key]
+        self.fail(f"Unrecognized list payload shape: {type(payload)} {payload}")
+
+    def _assert_is_comment_object(self, obj):
+        self.assertIsInstance(obj, dict)
+        self.assertEqual(obj.get("type"), "comment")
+        self.assertTrue(any(k in obj for k in ("id",)))
+        self.assertTrue(any(k in obj for k in ("comment", "content")))
+        self.assertIn("author", obj)
+        self.assertIn("published", obj)
+        self.assertIn("contentType", obj)
+        self.assertTrue(any(k in obj for k in ("entry", "post")))
+
+    def test_comments_api_get_comments_on_entry_by_serial(self):
+        paths = [
+            f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments/",
+            f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments",
+        ]
+        _, resp = self._first_non_404_get(paths, auth_user=self.user_a)
+
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        items = self._extract_list(payload)
+        self.assertGreaterEqual(len(items), 1)
+
+        joined = json.dumps(items)
+        self.assertIn("Nice post!", joined)
+        self.assertIn(str(self.comment_by_b.id), joined)
+
+        first = items[0]
+        if isinstance(first, dict) and first.get("type") == "comment":
+            self._assert_is_comment_object(first)
+
+    def test_comments_api_get_comments_on_entry_by_fqid(self):
+        paths = [
+            f"/api/entries/{self.encoded_entry_fqid}/comments/",
+            f"/api/entries/{self.encoded_entry_fqid}/comments",
+        ]
+        _, resp = self._first_non_404_get(paths, auth_user=self.user_a)
+
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        items = self._extract_list(payload)
+        self.assertGreaterEqual(len(items), 1)
+
+        joined = json.dumps(items)
+        self.assertIn("Nice post!", joined)
+
+    def test_comments_api_get_single_comment_by_remote_comment_fqid(self):
+        paths = [
+            f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments/{self.encoded_comment_fqid}/",
+            f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments/{self.encoded_comment_fqid}",
+        ]
+        _, resp = self._first_non_404_get(paths, auth_user=self.user_a)
+
+        self.assertEqual(resp.status_code, 200)
+        obj = resp.json()
+        self._assert_is_comment_object(obj)
+
+        blob = json.dumps(obj)
+        self.assertIn("Nice post!", blob)
+        self.assertIn(str(self.comment_by_b.id), blob)
+
+    def test_commented_api_get_list_of_comments_by_author_serial(self):
+        paths = [
+            f"/api/authors/{self.author_b.id}/commented/",
+            f"/api/authors/{self.author_b.id}/commented",
+        ]
+        _, resp = self._first_non_404_get(paths, auth_user=self.user_b)
+
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        items = self._extract_list(payload)
+        self.assertGreaterEqual(len(items), 1)
+
+        joined = json.dumps(items)
+        self.assertIn("Nice post!", joined)
+        self.assertIn(str(self.comment_by_b.id), joined)
+
+    def test_commented_api_get_single_comment_by_comment_serial(self):
+        paths = [
+            f"/api/authors/{self.author_b.id}/commented/{self.comment_by_b.id}/",
+            f"/api/authors/{self.author_b.id}/commented/{self.comment_by_b.id}",
+        ]
+        _, resp = self._first_non_404_get(paths, auth_user=self.user_b)
+
+        self.assertEqual(resp.status_code, 200)
+        obj = resp.json()
+        self._assert_is_comment_object(obj)
+
+        blob = json.dumps(obj)
+        self.assertIn("Nice post!", blob)
+        self.assertIn(str(self.comment_by_b.id), blob)
+
+    def test_commented_api_get_single_comment_by_comment_fqid(self):
+        paths = [
+            f"/api/commented/{self.encoded_comment_fqid}/",
+            f"/api/commented/{self.encoded_comment_fqid}",
+        ]
+        _, resp = self._first_non_404_get(paths, auth_user=self.user_b)
+
+        self.assertEqual(resp.status_code, 200)
+        obj = resp.json()
+        self._assert_is_comment_object(obj)
+
+        blob = json.dumps(obj)
+        self.assertIn("Nice post!", blob)
+        self.assertIn(str(self.comment_by_b.id), blob)

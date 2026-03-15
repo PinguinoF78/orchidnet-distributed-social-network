@@ -98,7 +98,9 @@ urlpatterns = [
 
     # Comments API
     path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/', views.api_entry_comments, name='api_entry_comments'),
-    path('api/entries/<path:entry_fqid>/comments/', views.api_entry_comments_fqid, name='api_entry_comments_fqid'),
+    # Comment API (FQID)
+    path('api/entries/<path:fqid>/comments', views.api_entry_comments_fqid, name='api_entry_comments_fqid'),
+    path('api/entries/<path:fqid>/comments/', views.api_entry_comments_fqid),
     path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/<path:comment_fqid>/', views.api_entry_comment_detail_fqid, name='api_entry_comment_detail_fqid'),
 
     # Commented API

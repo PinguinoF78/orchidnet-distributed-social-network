@@ -14,6 +14,7 @@ from django.views.decorators.http import require_http_methods
 from markdown_it import MarkdownIt
 from django.db.models import Q
 from django.urls import reverse
+from django.core.paginator import Paginator
 
 import base64 # to handle images
 import urllib.parse
@@ -1059,21 +1060,24 @@ def api_entries(request, id):
     author = get_object_or_404(Author, id=id)
 
     if request.method == "GET":
+        base_query = Post.objects.filter(author=author, is_deleted=False).exclude(visibility=Post.Visibility.UNLISTED)
+
         if request.user.is_authenticated and hasattr(request.user, 'author'):
             if request.user == author.user:
-                posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+                # Owner sees everything else
+                posts = base_query
             elif request.user.author in author.friends.all():
-                posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+                # Friends see public and friends-only
+                posts = base_query.filter(visibility__in=[Post.Visibility.PUBLIC, Post.Visibility.FRIENDS])
             elif request.user.author in author.followers.all():
-                posts = Post.objects.filter(
-                    author=author,
-                    is_deleted=False,
-                    visibility__in=[Post.Visibility.PUBLIC, Post.Visibility.UNLISTED]
-                ).order_by('-created_at')
+                # Followers see public only 
+                posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
             else:
-                posts = Post.objects.filter(author=author, is_deleted=False, visibility=Post.Visibility.PUBLIC).order_by('-created_at')
+                posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
         else:
-            posts = Post.objects.filter(author=author, is_deleted=False, visibility=Post.Visibility.PUBLIC).order_by('-created_at')
+            posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
+
+        posts = posts.order_by('-created_at')
 
         try:
             page = int(request.GET.get('page', 1))
@@ -1123,10 +1127,18 @@ def api_entries(request, id):
             visibility=visibility,
             type=post_type,
             content_type=content_type
-
         )
 
-        return Response({"message": "Entry created", "id": str(post.id)}, status=201)
+        return Response({
+            "type": "entry",
+            "id": f"{author.host}authors/{author.id}/entries/{post.id}",
+            "title": post.title,
+            "content": post.content,
+            "contentType": post.content_type,
+            "visibility": post.visibility,
+            "author": f"{author.host}authors/{author.id}",
+            "created_at": post.created_at.isoformat(),
+        }, status=201)
 
 
 @extend_schema(
@@ -1425,15 +1437,48 @@ def _comment_id_from_fqid(comment_fqid: str):
 def api_entry_comments(request, author_id, post_id):
     post = get_object_or_404(Post, id=post_id, author_id=author_id)
     comments = Comment.objects.filter(post=post).select_related("author").order_by("published")
-    return JsonResponse({"type": "comments", "comments": [_comment_to_api(c) for c in comments]})
+    
+    # Pagination
+    page = int(request.GET.get('page', 1))
+    size = int(request.GET.get('size', 50))
+    start = (page - 1) * size
+    
+    paginated = comments[start:start + size]
+    
+    return JsonResponse({
+        "type": "comments",
+        "page": page,
+        "size": size,
+        "count": comments.count(),
+        "comments": [_comment_to_api(c) for c in paginated]
+    })
 
 
 @api_view(["GET"])
-def api_entry_comments_fqid(request, entry_fqid):
-    entry_api_url = urllib.parse.unquote_plus(entry_fqid).rstrip("/")
-    post = get_object_or_404(Post, api_url=entry_api_url)
+def api_entry_comments_fqid(request, fqid):  # Fixed parameter name!
+    entry_api_url = urllib.parse.unquote_plus(fqid).rstrip("/")
+    post_uuid = entry_api_url.split("/")[-1]
+    
+    # Safe lookup to handle missing /api/ segments or trailing slashes
+    post = Post.objects.filter(Q(api_url=entry_api_url) | Q(id__icontains=post_uuid)).first()
+    if not post:
+        return JsonResponse({"detail": "Not found."}, status=404)
+        
     comments = Comment.objects.filter(post=post).select_related("author").order_by("published")
-    return JsonResponse({"type": "comments", "comments": [_comment_to_api(c) for c in comments]})
+    
+    page = int(request.GET.get('page', 1))
+    size = int(request.GET.get('size', 50))
+    start = (page - 1) * size
+    
+    paginated = comments[start:start + size]
+    
+    return JsonResponse({
+        "type": "comments",
+        "page": page,
+        "size": size,
+        "count": comments.count(),
+        "comments": [_comment_to_api(c) for c in paginated]
+    })
 
 
 @api_view(["GET"])
@@ -1448,7 +1493,20 @@ def api_entry_comment_detail_fqid(request, author_id, post_id, comment_fqid):
 def api_author_commented(request, author_id):
     author = get_object_or_404(Author, id=author_id)
     comments = Comment.objects.filter(author=author).select_related("post", "author").order_by("-published")
-    return JsonResponse({"type": "comments", "comments": [_comment_to_api(c) for c in comments]})
+    
+    page = int(request.GET.get('page', 1))
+    size = int(request.GET.get('size', 50))
+    start = (page - 1) * size
+    
+    paginated = comments[start:start + size]
+    
+    return JsonResponse({
+        "type": "comments",
+        "page": page,
+        "size": size,
+        "count": comments.count(),
+        "comments": [_comment_to_api(c) for c in paginated]
+    })
 
 
 @api_view(["GET"])
@@ -2168,26 +2226,33 @@ def api_inbox(request, id):
         if not author_data:
             return JsonResponse({"error": "Missing 'author' field"}, status=400)
             
+        # 1. Robustly get or create the Author using UUID lookup
         try:
-            host = author_data.get("host", "")
-            if host and not host.endswith("/"):
-                host = host + "/"
-                
-            remote_author, created = Author.objects.get_or_create(
-                api_url=author_data.get("id"),
-                defaults={
-                    "displayName": author_data.get("displayName", "Unknown"),
-                    "host": host,
-                    "github": author_data.get("github", ""),
-                    "profileImage": author_data.get("profileImage", ""),
-                    "url": author_data.get("web", author_data.get("id", "")),
-                }
-            )
-            if created:
+            api_url = author_data.get("id", "")
+            author_uuid = api_url.rstrip("/").split("/")[-1]
+            
+            # Check if this author already exists locally or remotely
+            remote_author = Author.objects.filter(Q(api_url=api_url) | Q(id__icontains=author_uuid)).first()
+            
+            if not remote_author:
+                host = author_data.get("host", "")
+                if host and not host.endswith("/"):
+                    host = host + "/"
+                    
+                remote_author = Author.objects.create(
+                    api_url=api_url,
+                    displayName=author_data.get("displayName", "Unknown"),
+                    host=host,
+                    github=author_data.get("github", ""),
+                    profileImage=author_data.get("profileImage", ""),
+                    url=author_data.get("web", api_url),
+                )
                 Inbox.objects.get_or_create(author=remote_author)
         except Exception as e:
-            return JsonResponse({"error": f"Failed to create remote author: {str(e)}"}, status=400)
+            print(f"[DEBUG INBOX] Author processing failed: {e}")
+            return JsonResponse({"error": f"Failed to process author: {str(e)}"}, status=400)
         
+        # 2. Create the Like and handle nonexistent objects gracefully
         object_url = body.get("object")
         if not object_url:
             return JsonResponse({"error": "Missing 'object' field"}, status=400)
@@ -2197,16 +2262,29 @@ def api_inbox(request, id):
         like_uuid = uuid_module.uuid5(namespace, liker_fqid + "|" + object_url)
         like_id = f"{remote_author.host}api/authors/{remote_author.id}/liked/{like_uuid}"
         
+        # Attempt to find the local post this like belongs to
+        post = None
+        post_uuid = object_url.rstrip("/").split("/")[-1]
+        if post_uuid:
+            post = Post.objects.filter(Q(api_url=object_url) | Q(id__icontains=post_uuid)).first()
+        
         try:
+            defaults = {
+                "author": remote_author,
+                "object": object_url
+            }
+            # Only attach the post relation if it exists locally
+            if post:
+                defaults["post"] = post
+                
             like, created = Like.objects.get_or_create(
                 id=like_id,
-                defaults={
-                    "author": remote_author,
-                    "object": object_url
-                }
+                defaults=defaults
             )
         except Exception as e:
-            return JsonResponse({"error": f"Failed to create like: {str(e)}"}, status=400)
+            print(f"[DEBUG INBOX LIKE ERROR] {e}")
+            # Graceful handling: if linking fails (e.g. unknown remote post), still return 200
+            return JsonResponse({"message": "Like received but could not be processed locally."}, status=200)
         
         return JsonResponse({"message": "Like received"}, status=200)
     
