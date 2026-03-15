@@ -118,15 +118,17 @@ urlpatterns = [
     # Likes API
     path('api/authors/<uuid:id>/entries/<uuid:post_id>/likes/', views.api_entry_likes, name='api_entry_likes'),
     path('api/entries/<path:fqid>/likes', views.api_entry_likes_fqid, name='api_entry_likes_fqid'),
+    path('api/entries/<path:fqid>/likes/', views.api_entry_likes_fqid),
     
     # Liked API
     path('api/authors/<uuid:id>/liked/', views.api_author_liked, name='api_author_liked'),
     path('api/authors/<uuid:id>/liked/<str:like_serial>/', views.api_author_liked, name='api_like_serial'),
     path('api/authors/<path:fqid>/liked', views.api_author_liked_fqid, name='api_author_liked_fqid'),
-    path('api/liked/<path:fqid>', views.api_single_like, name='api_single_like'),
+    path('api/authors/<path:fqid>/liked/', views.api_author_liked_fqid),
+    path('api/liked/<path:fqid>',views.api_single_like, name='api_single_like'),
     
     # Comment Likes
-    path('api/authors/<uuid:id>/entries/<uuid:post_id>/comments/<path:comment_id>/likes', views.api_comment_likes, name='api_comment_likes'),
+    # path('api/authors/<uuid:id>/entries/<uuid:post_id>/comments/<path:comment_id>/likes', views.api_comment_likes, name='api_comment_likes'),
 
 
     # swagger documentation

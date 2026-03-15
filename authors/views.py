@@ -145,7 +145,7 @@ def edit_profile(request, id):
     author = get_object_or_404(Author, id=id)
 
     # Ensure the logged-in user matches the author
-    if request.user != author.user:
+    if request.user.pk != author.user.pk:
         return HttpResponseForbidden("You cannot edit another author's profile.")
 
     if request.method == 'POST':
@@ -186,7 +186,7 @@ def manage_profile(request, id):
     author = get_object_or_404(Author, id=id)
 
     # Ensure the logged-in user matches the author
-    if request.user != author.user:
+    if request.user.pk != author.user.pk:
         return HttpResponseForbidden("You cannot manage another author's profile.")
 
     return render(request, 'authors/manage_profile.html', {
@@ -375,7 +375,7 @@ def create_post(request, id):
     author = get_object_or_404(Author, id=id)
 
     # Ensure the logged-in user matches the author
-    if request.user != author.user:
+    if request.user.pk != author.user.pk:
         return HttpResponseForbidden("You cannot create a post for another author.")
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
@@ -439,7 +439,7 @@ def edit_post(request, id, post_id):
     post = get_object_or_404(Post, id=post_id, author=author)
 
     # Ensure logged-in user matches author
-    if request.user != author.user:
+    if request.user.pk != author.user.pk:
         return HttpResponseForbidden("You cannot edit a post for another author.")
 
     if request.method == 'POST':
@@ -491,7 +491,7 @@ def delete_post(request, id, post_id):
     post = get_object_or_404(Post, id=post_id, author=author)
 
     # Ensure logged-in user matches author
-    if request.user != author.user:
+    if request.user.pk != author.user.pk:
         return HttpResponseForbidden("You cannot delete a post for another author.")
 
     if request.method == 'POST':
@@ -757,7 +757,7 @@ def api_author_posts(request, id):
         )
         return Response({"type": "posts", "items": PostSerializer(posts, many=True).data}, status=200)
 
-    if not request.user.is_authenticated or author.user_id != request.user.id:
+    if not request.user.is_authenticated or author.user.pk != request.user.pk:
         return Response({"detail": "Forbidden"}, status=403)
 
     serializer = PostCreateSerializer(data=request.data)
@@ -778,7 +778,7 @@ def api_post_detail(request, id, post_id):
         return Response(PostSerializer(post).data, status=200)
 
     # PUT/DELETE must be owner
-    if not request.user.is_authenticated or author.user_id != request.user.id:
+    if not request.user.is_authenticated or author.user.pk != request.user.pk:
         return Response({"detail": "Forbidden"}, status=403)
 
     if request.method == "PUT":
@@ -906,7 +906,7 @@ def api_author_profile(request, id):
         return JsonResponse(serializer.data)
 
     elif request.method == "PUT":
-        if not request.user.is_authenticated or request.user.id != author.user_id:
+        if not request.user.is_authenticated or request.user.pk != author.user.pk:
             return JsonResponse({"error": "Forbidden"}, status=403)
 
         try:
@@ -1104,7 +1104,7 @@ def api_entries(request, id):
 
         if not title or not content:
             return Response({"error": "Missing fields"}, status=400)
-        if not request.user.is_authenticated or author.user.id != request.user.id:
+        if not request.user.is_authenticated or request.user.pk != author.user.pk:
             return Response({"detail": "Forbidden"}, status=403)
         
         post = Post.objects.create(
@@ -1273,7 +1273,7 @@ def api_entry_detail(request, id, post_id):
         return JsonResponse(data)
 
     elif request.method == "PUT":
-        if not request.user.is_authenticated or author.user.id != request.user.id:
+        if not request.user.is_authenticated or request.user.pk != author.user.pk:
             return Response({"detail": "Forbidden"}, status=403)
         if post.is_deleted:
             return JsonResponse({"error": "Cannot update a deleted entry"}, status=404)
@@ -1291,7 +1291,7 @@ def api_entry_detail(request, id, post_id):
         return JsonResponse({"message": "Entry updated", "id": str(post.id)})
 
     elif request.method == "DELETE":
-        if not request.user.is_authenticated or request.user.id != author.user_id:
+        if not request.user.is_authenticated or request.user.pk != author.user.pk:
             return JsonResponse({"error": "Forbidden"}, status=403)
         if post.is_deleted:
             return JsonResponse({"error": "Cannot update a deleted entry"}, status=404)
@@ -1580,7 +1580,7 @@ def api_follow_requests(request, author_id):
     author = get_object_or_404(Author, id=author_id)
 
     # Only the author themselves can view their incoming requests
-    if request.user != author.user:
+    if request.user.pk != author.user.pk:
         return Response({"error": "Forbidden"}, status=403)
 
     # Get or create the inbox for the author
@@ -2041,25 +2041,33 @@ def api_followers(request, id, fqid):
         )
     ]
 )
+
 @api_view(["POST"])
 @csrf_exempt
+@authentication_classes([SessionAuthentication, BasicAuthentication])
 def api_inbox(request, id):
     """
-    GET    /api/authors/<id>/inbox - send a post or a follow request
-    
+    POST /api/authors/<id>/inbox - send a post, follow request, or like
     """
+    # US 03.02: Require authentication for inbox
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+        
     author = get_object_or_404(Author, id=id)
     
+    # Safely get JSON data
     try:
-        body = json.loads(request.body)
-    except json.JSONDecodeError:
+        body = request.data
+        if not body and request.body:
+            body = json.loads(request.body)
+    except Exception:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
     
-    type = body.get("type")
-    actor_json = body.get("actor")
-    object_json = body.get("object")
+    type_str = body.get("type", "")
+    actor_json = body.get("actor", {})
+    object_json = body.get("object", {})
 
-    if type == "follow":
+    if type_str == "follow":
         if str(author.id) not in str(object_json.get("id", "")):
             return Response({"error": "Wrong inbox"}, status=400)
         try:
@@ -2075,56 +2083,59 @@ def api_inbox(request, id):
         except:
             return JsonResponse({"error": "Incorrect json"}, status=400)
 
-    if type == "like":
-        # Import uuid at the top of the file if not already imported
+    if type_str == "like":
         import uuid as uuid_module
         
-        # Get or create remote author
         author_data = body.get("author", {})
+        if not author_data:
+            return JsonResponse({"error": "Missing 'author' field"}, status=400)
+            
         try:
+            host = author_data.get("host", "")
+            if host and not host.endswith("/"):
+                host = host + "/"
+                
             remote_author, created = Author.objects.get_or_create(
                 api_url=author_data.get("id"),
                 defaults={
                     "displayName": author_data.get("displayName", "Unknown"),
-                    "host": author_data.get("host", ""),
+                    "host": host,
                     "github": author_data.get("github", ""),
                     "profileImage": author_data.get("profileImage", ""),
                     "url": author_data.get("web", author_data.get("id", "")),
                 }
             )
             if created:
-                # Create inbox for new remote author
                 Inbox.objects.get_or_create(author=remote_author)
         except Exception as e:
             return JsonResponse({"error": f"Failed to create remote author: {str(e)}"}, status=400)
         
-        # Get object URL
         object_url = body.get("object")
         if not object_url:
             return JsonResponse({"error": "Missing 'object' field"}, status=400)
         
-        # Create like ID using uuid5 (deterministic)
         liker_fqid = remote_author.api_url
         namespace = uuid_module.UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
         like_uuid = uuid_module.uuid5(namespace, liker_fqid + "|" + object_url)
         like_id = f"{remote_author.host}api/authors/{remote_author.id}/liked/{like_uuid}"
         
-        # Create or get like (idempotent)
-        like, created = Like.objects.get_or_create(
-            id=like_id,
-            defaults={
-                "author": remote_author,
-                "object": object_url
-            }
-        )
+        try:
+            like, created = Like.objects.get_or_create(
+                id=like_id,
+                defaults={
+                    "author": remote_author,
+                    "object": object_url
+                }
+            )
+        except Exception as e:
+            return JsonResponse({"error": f"Failed to create like: {str(e)}"}, status=400)
         
         return JsonResponse({"message": "Like received"}, status=200)
     
-    
-    if type == "entry":
+    if type_str == "entry":
         try:
             actor = Author.objects.get(url=actor_json.get("web"), api_url=actor_json.get("id"))
-            post = Post.objects.get_or_create(author=actor, url=object_json.get("web"), api_url=object_json.get("id"))
+            post, _ = Post.objects.get_or_create(author=actor, url=object_json.get("web"), api_url=object_json.get("id"))
             post.title = object_json.get("title")
             post.content = object_json.get("content")
             post.content_type = object_json.get("contentType")
@@ -2134,8 +2145,8 @@ def api_inbox(request, id):
             return JsonResponse({"message": "Post saved"})
         except:
             return JsonResponse({"error": "Incorrect json"}, status=400)
+            
     return JsonResponse({"error": "Unsupported type or missing data"}, status=400)
-
     
     
 @login_required
@@ -2287,8 +2298,13 @@ def api_entry_likes(request, id, post_id):
 @api_view(["GET"])
 def api_entry_likes_fqid(request, fqid):
     api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
-    post = get_object_or_404(Post, api_url=api_url)
-    return api_entry_likes(request, post.author.id, post.id)
+    post_uuid = api_url.split("/")[-1]
+    
+    post = Post.objects.filter(Q(api_url=api_url) | Q(id__icontains=post_uuid)).first()
+    if not post:
+        return Response({"detail": "Not found."}, status=404)
+        
+    return api_entry_likes(request._request, post.author.id, post.id)
 
 @api_view(["GET"])
 @authentication_classes([SessionAuthentication, BasicAuthentication])
@@ -2326,8 +2342,14 @@ def api_author_liked(request, id, like_serial=None):
 def api_author_liked_fqid(request, fqid):
     """GET list of things liked by this author (FQID)"""
     api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
-    author = get_object_or_404(Author, api_url=api_url)
-    return api_author_liked(request, author.id)
+    author_uuid = api_url.split("/")[-1]
+    
+    # Check for exact URL match or fallback to UUID match
+    author = Author.objects.filter(Q(api_url=api_url) | Q(id__icontains=author_uuid)).first()
+    if not author:
+        return Response({"detail": "Not found."}, status=404)
+        
+    return api_author_liked(request._request, author.id)
 
 @api_view(["GET"])
 def api_single_like(request, fqid):
@@ -2346,13 +2368,3 @@ def serialize_like(like):
         "object": like.object
     }
 
-@api_view(['GET'])
-def api_comment_likes(request, id, post_id, comment_id):
-    """
-    Comment likes endpoint - not yet implemented.
-    Returns 501 Not Implemented as per test expectations.
-    """
-    return Response(
-        {"message": "Comment likes are not yet implemented"},
-        status=status.HTTP_501_NOT_IMPLEMENTED
-    )
