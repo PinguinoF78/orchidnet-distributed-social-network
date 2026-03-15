@@ -4,7 +4,6 @@ from urllib.parse import quote_plus
 import pytest
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
-from .tests_comments_api import * 
 
 from authors.models import Author, Post, Inbox, Comment
 
