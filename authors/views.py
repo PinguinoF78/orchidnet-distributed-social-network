@@ -82,7 +82,7 @@ def author_profile(request, id):
                                             author_id__exact=author.id))
         if request.user.is_authenticated and hasattr(request.user, 'author'):
             # logged-in user viewing someone else
-            inbox_posts = request.user.author.inbox.posts.filter(is_deleted=False)
+            inbox_posts = request.user.author.inbox.posts.filter(is_deleted=False, author_id__exact=author.id)
             posts = public_posts.union(inbox_posts).order_by('-created_at')
             authenticated = True
 
