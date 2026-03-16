@@ -1414,6 +1414,7 @@ def _comment_to_api(comment: Comment):
         api_base = f"{host}/api"
 
     author_api_url = f"{api_base}/authors/{comment.author.id}"
+    comment_web = getattr(comment.post, "url", None) or getattr(comment.post, "api_url", None)
 
     return {
         "type": "comment",
@@ -1428,6 +1429,7 @@ def _comment_to_api(comment: Comment):
         "contentType": comment.contentType,
         "comment": comment.content,
         "entry": comment.post.api_url,
+        "web": comment_web,
     }
 
 
