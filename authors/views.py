@@ -3359,6 +3359,79 @@ def api_author_liked(request, id, like_serial=None):
 
 
 # Documentation created with the help of Microsoft Copilot, Accessed March 16, 2026
+@extend_schema(
+    methods=["GET"],
+    summary="Get things liked by an author (FQID)",
+    description="""
+Retrieves a list of things liked by the specified author, identified by their fully-qualified ID (FQID).
+
+- Returns local and remote likes.
+- Likes are ordered newest first.
+- Pagination supported via `page` and `size` query parameters.
+- Top-level likes object includes `id` (API URL) and `web` (HTML URL).
+""",
+    parameters=[
+        OpenApiExample(
+            name="fqid",
+            value="http%3A%2F%2Fnodeaaaa%2Fapi%2Fauthors%2F111",
+            description="Fully-qualified ID of the author (URL-encoded)"
+        ),
+        OpenApiExample(
+            name="page",
+            value="1",
+            description="Page number for pagination"
+        ),
+        OpenApiExample(
+            name="size",
+            value="50",
+            description="Number of likes per page"
+        )
+    ],
+    responses={
+        200: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
+            description="Likes object or a single like object",
+            examples=[
+                OpenApiExample(
+                    name="List of likes",
+                    value={
+                        "type": "likes",
+                        "id": "http://nodeaaaa/api/authors/111/liked",
+                        "web": "http://nodeaaaa/authors/111/liked",
+                        "page_number": 1,
+                        "size": 2,
+                        "count": 2,
+                        "src": [
+                            {
+                                "type": "like",
+                                "id": "http://nodeaaaa/api/authors/111/liked/166",
+                                "author": {
+                                    "type": "author",
+                                    "id": "http://nodeaaaa/api/authors/111",
+                                    "host": "http://nodeaaaa/api/",
+                                    "web": "http://nodeaaaa/authors/111",
+                                    "displayName": "Greg Johnson",
+                                    "github": "http://github.com/gjohnson",
+                                    "profileImage": "https://i.imgur.com/k7XVwpB.jpeg"
+                                },
+                                "published": "2015-03-09T13:07:04+00:00",
+                                "object": "http://nodebbbb/api/authors/222/entries/249"
+                            }
+                        ]
+                    }
+                )
+            ]
+        ),
+        404: OpenApiResponse(description="Author not found"),
+    },
+    examples=[
+        OpenApiExample(
+            name="GET likes by FQID",
+            request_only=True,
+            value="curl -u username:password -X GET http://127.0.0.1:8000/api/authors/http%3A%2F%2Fnodeaaaa%2Fapi%2Fauthors%2F111/liked/"
+        )
+    ]
+)
 @api_view(["GET"])
 def api_author_liked_fqid(request, fqid):
     """GET list of things liked by this author (FQID)"""
@@ -3374,6 +3447,57 @@ def api_author_liked_fqid(request, fqid):
 
 
 # Documentation created with the help of Microsoft Copilot, Accessed March 16, 2026
+@extend_schema(
+    methods=["GET"],
+    summary="Get a single like by FQID",
+    description="""
+Retrieves a single like object by its fully-qualified ID (FQID).
+
+- FQID must match the `id` field of the like exactly.
+- Returns the full like object, including author info, object liked, and timestamp.
+""",
+    parameters=[
+        OpenApiExample(
+            name="fqid",
+            value="http%3A%2F%2Fnodeaaaa%2Fapi%2Fauthors%2F111%2Fliked%2F166",
+            description="Fully-qualified ID of the like (URL-encoded)"
+        )
+    ],
+    responses={
+        200: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
+            description="Single like object",
+            examples=[
+                OpenApiExample(
+                    name="Single like response",
+                    value={
+                        "type": "like",
+                        "id": "http://nodeaaaa/api/authors/111/liked/166",
+                        "author": {
+                            "type": "author",
+                            "id": "http://nodeaaaa/api/authors/111",
+                            "host": "http://nodeaaaa/api/",
+                            "web": "http://nodeaaaa/authors/111",
+                            "displayName": "Greg Johnson",
+                            "github": "http://github.com/gjohnson",
+                            "profileImage": "https://i.imgur.com/k7XVwpB.jpeg"
+                        },
+                        "published": "2015-03-09T13:07:04+00:00",
+                        "object": "http://nodebbbb/api/authors/222/entries/249"
+                    }
+                )
+            ]
+        ),
+        404: OpenApiResponse(description="Like not found"),
+    },
+    examples=[
+        OpenApiExample(
+            name="GET single like by FQID",
+            request_only=True,
+            value="curl -X GET http://127.0.0.1:8000/api/liked/http%3A%2F%2Fnodeaaaa%2Fapi%2Fauthors%2F111%2Fliked%2F166/"
+        )
+    ]
+)
 @api_view(["GET"])
 def api_single_like(request, fqid):
     """GET a single like object by its full FQID"""
