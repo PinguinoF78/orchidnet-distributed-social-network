@@ -954,7 +954,7 @@ def api_author_profile(request, id):
     ],
     responses={
         200: OpenApiResponse(
-            response=PostSerializer(many=True),
+            response=EntrySerializer(many=True),
             description="List of entries visible to the requester.",
             examples=[
                 OpenApiExample(
@@ -1148,7 +1148,7 @@ def api_entries(request, id):
     """,
     responses={
         200: OpenApiResponse(
-            response=PostSerializer,
+            response=EntrySerializer,
             description="Entry retrieved successfully.",
             examples=[
                 OpenApiExample(
@@ -2228,7 +2228,7 @@ def api_author_stream(request, author_id):
     paginated_posts = posts[start:end]
 
 
-    serializer = PostSerializer(paginated_posts, many=True)
+    serializer = EntrySerializer(paginated_posts, many=True)
 
     return JsonResponse({
         "type": "posts",
