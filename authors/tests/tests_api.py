@@ -1496,3 +1496,36 @@ class APICommentsAndCommentedTests(TestCase):
         blob = json.dumps(obj)
         self.assertIn("Nice post!", blob)
         self.assertIn(str(self.comment_by_b.id), blob)
+
+
+
+    def test_commented_api_post_creates_comment_for_author(self):
+        path = f"/api/authors/{self.author_b.id}/commented/"
+        payload = {
+            "type": "comment",
+            "entry": self.entry_fqid,
+            "contentType": "text/plain",
+            "comment": "Posted through commented API",
+        }
+
+        self.client.force_login(self.user_b)
+        try:
+            resp = self.client.post(path, data=json.dumps(payload), content_type="application/json")
+        finally:
+            self.client.logout()
+
+        self.assertEqual(resp.status_code, 201)
+        obj = resp.json()
+        self._assert_is_comment_object(obj)
+        self.assertEqual(obj.get("comment"), "Posted through commented API")
+        self.assertEqual(
+            str(obj.get("author", {}).get("id")).rstrip("/"),
+            f"http://testserver/api/authors/{self.author_b.id}".rstrip("/")
+        )
+        self.assertTrue(
+            Comment.objects.filter(
+                author=self.author_b,
+                post=self.post_a,
+                content="Posted through commented API"
+            ).exists()
+        )

@@ -750,10 +750,6 @@ def api_authors_list(request):
 
 
 
-
-""" TODO: Will need to change/remove these to follow specs: START """
-
-
 @api_view(["GET", "POST"])
 def api_author_posts(request, id):
     author = get_object_or_404(Author, id=id)
@@ -1409,14 +1405,21 @@ def entry_image_fqid(request, fqid):
         return JsonResponse("This post doesn't have an image file", status=404)
 
 
-
 def _comment_to_api(comment: Comment):
+    host = (comment.author.host or "http://testserver/api/").rstrip("/")
+    if host.endswith("/api"):
+        api_base = host
+    else:
+        api_base = f"{host}/api"
+
+    author_api_url = f"{api_base}/authors/{comment.author.id}"
+
     return {
         "type": "comment",
-        "id": f"{comment.author.host}authors/{comment.author.id}/commented/{comment.id}",
+        "id": f"{author_api_url}/commented/{comment.id}",
         "author": {
             "type": "author",
-            "id": f"{comment.author.host}authors/{comment.author.id}",
+            "id": author_api_url,
             "displayName": comment.author.displayName,
             "host": comment.author.host,
         },
@@ -1425,6 +1428,7 @@ def _comment_to_api(comment: Comment):
         "comment": comment.content,
         "entry": comment.post.api_url,
     }
+
 
 
 def _comment_id_from_fqid(comment_fqid: str):
@@ -1489,24 +1493,71 @@ def api_entry_comment_detail_fqid(request, author_id, post_id, comment_fqid):
     return JsonResponse(_comment_to_api(comment))
 
 
-@api_view(["GET"])
+
+@api_view(["GET", "POST"])
 def api_author_commented(request, author_id):
     author = get_object_or_404(Author, id=author_id)
-    comments = Comment.objects.filter(author=author).select_related("post", "author").order_by("-published")
-    
-    page = int(request.GET.get('page', 1))
-    size = int(request.GET.get('size', 50))
-    start = (page - 1) * size
-    
-    paginated = comments[start:start + size]
-    
-    return JsonResponse({
-        "type": "comments",
-        "page": page,
-        "size": size,
-        "count": comments.count(),
-        "comments": [_comment_to_api(c) for c in paginated]
-    })
+
+    if request.method == "GET":
+        comments = Comment.objects.filter(author=author).select_related("post", "author").order_by("-published")
+
+        try:
+            page = int(request.GET.get("page", 1))
+            size = int(request.GET.get("size", 10))
+            if page < 1 or size < 1:
+                raise ValueError
+        except ValueError:
+            return JsonResponse({"error": "Invalid page or size"}, status=400)
+
+        start = (page - 1) * size
+        end = start + size
+        paginated_comments = comments[start:end]
+
+        return JsonResponse({
+            "type": "comments",
+            "page": page,
+            "size": size,
+            "count": comments.count(),
+            "comments": [_comment_to_api(c) for c in paginated_comments],
+        })
+
+    if not request.user.is_authenticated or not hasattr(request.user, "author") or request.user.author != author:
+        return JsonResponse({"error": "Forbidden"}, status=403)
+
+    try:
+        body = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+    if body.get("type") != "comment":
+        return JsonResponse({"error": "type must be comment"}, status=400)
+
+    entry_fqid = body.get("entry")
+    content = (body.get("comment") or body.get("content") or "").strip()
+    content_type = body.get("contentType", "text/plain")
+
+    if not entry_fqid or not content:
+        return JsonResponse({"error": "entry and comment are required"}, status=400)
+
+    entry_api_url = urllib.parse.unquote_plus(entry_fqid).rstrip("/")
+
+    post = Post.objects.filter(api_url=entry_api_url).first()
+    if post is None:
+        try:
+            post_id = uuid.UUID(entry_api_url.split("/")[-1])
+        except ValueError:
+            return JsonResponse({"error": "Entry not found"}, status=404)
+
+        post = get_object_or_404(Post, id=post_id)
+
+    comment = Comment.objects.create(
+        author=author,
+        post=post,
+        content=content,
+        contentType=content_type,
+    )
+    return JsonResponse(_comment_to_api(comment), status=201)
+ 
 
 
 @api_view(["GET"])
