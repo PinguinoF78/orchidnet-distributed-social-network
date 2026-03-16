@@ -15,7 +15,8 @@ class AuthorSerializer(serializers.ModelSerializer):
 
     def get_id(self, obj):
         # Full API URL: http://node/api/authors/<uuid>
-        return f"{obj.host}api/authors/{obj.id}"
+        # return f"{obj.host}api/authors/{obj.id}"
+        return obj.api_url
 
     def get_web(self, obj):
         # Browser-facing HTML profile URL

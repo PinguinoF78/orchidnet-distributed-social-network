@@ -1,12 +1,18 @@
-<h2>Delete Post</h2>
+{% extends "base.html" %}
+{% block title %}
+Delete Post
+{%endblock%}
 
-<p>Are you sure you want to delete "{{ post.title }}"?</p>
+{% block page %}
+<div class="main-content">
+    <h1>Delete Post</h1>
 
-<form method="post">
-    {% csrf_token %}
-    <input type="submit" value="Confirm Delete">
-</form>
+    <p>Are you sure you want to delete "{{ post.title }}"?</p>
 
-<p>
-    <a href="{% url 'post_list' author.id %}">Cancel</a>
-</p>
+    <form method="post">
+        {% csrf_token %}
+        <input type="submit" value="Confirm Delete">
+        <a class="link-as-button" href="{% url 'post_detail' author.id post.id%}">Cancel</a>
+    </form>
+</div>
+{%endblock%}

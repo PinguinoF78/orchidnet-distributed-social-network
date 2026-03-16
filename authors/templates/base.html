@@ -1,35 +1,51 @@
 <!DOCTYPE html>
 {% load static %}
-<html>
-    <head>
+<html lang="en">
+<head>
     <meta charset="UTF-8">
-    <link rel="stylesheet" type="text/css" href='{% static "stylesheets/base.css" %}'>
-    {% block css %}
-    {% endblock %}
-    </head>
-    <body>
-        {% block title %}{% endblock %}
-        <nav>
-            <span class="left">
-                <span><button><a href="{% url 'home' %}">Home</a></button></span>
-            </span>
-            <span class="right">
-                {% if user.is_authenticated and user.author|default:False %}
-                    <span><button><a href="{% url 'friend_requests' %}">Friend Requests</a></button></span>
-                    <span><button><a href="{% url 'author_profile' user.author.id%}">My Profile</a></button></span>
-                    <span><button><a href="{% url 'authors_list'%}">Authors List</a></button></span>
-                    <form method="post" action="{% url 'logout' %}">
-                        {% csrf_token %}
-                        <span><button type="submit">Logout</button></span>
-                    </form>
-                {% else %}
-                    <span><button><a href="{% url 'login' %}">Login</a></button></span>
-                    <span><button><a href="{% url 'signup' %}">Sign Up</a></button></span>
-                {% endif %}
-            </span>
-            </nav>
-    {% block page %}
-    {% endblock %}
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}OrchidNet{% endblock %}</title>
+    <link rel="stylesheet" type="text/css" href="{% static 'stylesheets/app.css' %}">
+    <link rel ="icon" href="{% static 'images/favicon.png' %}" type="image/png">
+    {% block css %}{% endblock %}
+</head>
+<body>
+    <!-- Vertical left sidebar -->
+    <div class="sidebar">
+        <!-- Logo + Name (both clickable to home) -->
+        <div class="brand">
+            <a href="{% url 'home' %}" class="logo-link">
+                <div class="logo-text">OrchidNet</div>
+                <img src="{% static 'images/logo.png' %}" 
+                    alt="Logo" 
+                    class="logo-image">
+            </a>
+        </div>
+        
+        <!-- Navigation -->
+        <nav class="sidebar-nav">
+            {% if user.is_authenticated and user.author %}
+                <a href="{% url 'home' %}">Home</a>
+                <a href="{% url 'follow_requests' %}">Follow Requests</a>
+                <a href="{% url 'author_profile' user.author.id %}">My Profile</a>
+                <a href="{% url 'authors_list' %}">Authors List</a>
+                {% comment %}<a href="{% url 'stream' %}">Stream</a>{% endcomment %}
+                <a href="{% url 'create_post' id=user.author.id %}">Add Post</a>
+                <form method="post" action="{% url 'logout' %}" class="logout-form">
+                    {% csrf_token %}
+                    <button type="submit">Logout</button>
+                </form>
+            {% else %}
+                <a href="{% url 'login' %}">Login</a>
+                <a href="{% url 'signup' %}">Sign Up</a>
+            {% endif %}
+        </nav>
+    </div>
+
+    <main class="main-content">
+        {% block page %}{% endblock %}
+    </main>
+
     {% block scripts %}{% endblock %}
-    </body>
+</body>
 </html>

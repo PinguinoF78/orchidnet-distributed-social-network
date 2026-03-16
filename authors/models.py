@@ -15,10 +15,6 @@ class Author(models.Model):
     profileImage = models.URLField(blank=True, null=True)
     host = models.URLField() # our node (e.g., http://127.0.0.1:8000/)
     url = models.URLField(unique=True, blank=True, editable=False) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>)
-    github = models.URLField(blank=True)
-    profileImage = models.URLField(blank=True)
-    host = models.URLField() # our node (e.g., http://127.0.0.1:8000/api/)
-    url = models.URLField(unique=True, blank=True) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>/)
     api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>/)
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True)
     
@@ -149,6 +145,13 @@ class Post(models.Model):
 
         # friends only
         if self.visibility == self.Visibility.FRIENDS:
+            if user and user.is_authenticated:
+                try:
+                    # Check if requesting user is in author's friends list
+                    if user.author in self.author.friends.all():
+                        return True
+                except Author.DoesNotExist:
+                    pass
             return False
 
         return False
@@ -176,8 +179,39 @@ class Inbox(models.Model):
     incoming_follow_requests = models.ManyToManyField(Author, symmetrical=False, related_name="outgoing_follow_requests")
     posts = models.ManyToManyField(Post, symmetrical=False)
 
-
+class Comment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False) 
+    author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='comments')
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='comments')
+    content = models.TextField()
+    contentType = models.CharField(max_length=50, default="text/plain")
+    published = models.DateTimeField(auto_now_add=True)
     
+    def __str__(self):
+        """
+        String representation of the Comment model, showing the content.
+        """
+        return f"Comment by {self.author.displayName} on {self.post.title}"
+    
+class Like(models.Model):
+    id = models.URLField(primary_key=True)
+    author = models.ForeignKey(Author, on_delete=models.CASCADE)
+    object = models.URLField(null=True, blank=True) 
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
+    comment = models.ForeignKey(Comment, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
+    published = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        unique_together = [
+            ("author", "object")]  
+        
+    def __str__(self):
+        """
+        String representation of the Like model, showing the author and the object liked.
+        """
+        if self.post:
+            return f"{self.author.displayName} likes post {self.post.title}"
+        return f"{self.author.displayName} likes a comment on {self.comment.post.title}"
 
 class Entry(models.Model):
     # US 08.11: Well-indexed relational structure
@@ -197,12 +231,3 @@ class Entry(models.Model):
         ('UNLISTED', 'Unlisted'),
         ('DELETED', 'Deleted'),
     ]
-    visibility = models.CharField(max_length=20, choices=VISIBILITY_CHOICES, default='PUBLIC')
-
-class Like(models.Model):
-    # US 08.12: No arrays for likes. Each like is a separate row.
-    
-    id = models.URLField(primary_key=True)
-    author = models.ForeignKey(Author, on_delete=models.CASCADE)
-    object = models.URLField(db_index=True) 
-    published = models.DateTimeField(auto_now_add=True)

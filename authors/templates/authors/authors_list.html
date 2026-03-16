@@ -1,51 +1,33 @@
 {% extends "base.html" %}
-{% block title %}
-    <title>Authors on This Node</title>
-{%endblock%}
 
-{% block css%}
-<style>
-        body { 
-            font-family: Arial, sans-serif; 
-            max-width: 800px; 
-            margin: 0 auto; 
-            padding: 60px; 
-            background-color: #f9f9f9;
-        }
-        h1 { 
-            color: #333; 
-            margin-top: 0;
-        }
-</style>
-{%endblock%}
+{% block title %}
+    Authors on This Node
+{% endblock %}
+
+{% block css %}
+    <!-- page-specific tweaks – minimal -->
+    <style>
+        /* Use app.css */
+    </style>
+{% endblock %}
 
 {% block page %}
-    <h1>Authors on This Node</h1>
-    <p>Welcome to our node! Here are the authors currently hosted here.</p>
+    <div class="main-content authors-list-page">
+        <h1>Authors on This Node</h1>
+        <p>Welcome to our node! Here are the authors currently hosted here.</p>
 
-    <!--
-    This loop displays all authors stored on this node.
-    This visually proves that the node can host multiple authors.
-    Each author has their own permanent identity & profile page.
-    -->
-    {% if authors %}
-        <ul>
-            {% for author in authors %}
-                <li>
-                    <!--
-                    Each author name links to their permanent UUID-based identity page.
-                    This ensures identities remain stable & accessible.
-                    -->
-                    <!-- <a href="/{{ author.url }}">
-                        {{ author.displayName }}
-                    </a> -->
-                    <a href="{% url 'author_profile' id=author.id %}">
-                        {{ author.displayName }}
-                    </a>
-                </li>
-            {% endfor %}
-        </ul>
-     {% else %}
-        <p>No authors yet. Be the first!</p>
-     {% endif %}
+        {% if authors %}
+            <ul class='authors-list'>
+                {% for author in authors %}
+                    <li>
+                        <a href="{% url 'author_profile' id=author.id %}">
+                            {{ author.displayName }}
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p>No authors yet. Be the first!</p>
+        {% endif %}
+    </div>
 {% endblock %}

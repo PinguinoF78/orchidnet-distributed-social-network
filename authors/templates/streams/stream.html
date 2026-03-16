@@ -1,35 +1,22 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>My Stream</title>
-    <style>
-        body { font-family: Arial, sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background: #f9f9f9; }
-        h1 { color: #333; }
-        .post { background: white; padding: 15px; margin: 15px 0; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-        .post-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-        .post-author { font-weight: bold; color: #0066cc; }
-        .post-date { color: #666; font-size: 0.9em; }
-        .post-content { line-height: 1.6; }
-    </style>
-</head>
-<body>
-    <h1>My Stream</h1>
+{% extends "base.html" %}
+
+{% block title %}My Stream{% endblock %}
+
+{% block page %}
+<main class="main-content stream-page">
+    <h1 style="color: var(--text-primary);">My Stream</h1>
 
     {% if posts %}
         {% for post in posts %}
             <div class="post">
                 <div class="post-header">
-                    <!-- show author: stream aggregates posts from multiple authors, so users must know who posted it -->
                     <span class="post-author">
                         <a href="{% url 'author_profile' id=post.author.id %}">{{ post.author.displayName }}</a>
                     </span>
-                    <!-- timestamp: Users rely on timestamps to understand recency in a stream -->
                     <span class="post-date">{{ post.created_at|date:"M d, Y • H:i" }}</span>
                 </div>
 
-                <!-- show title: helps users quickly scan content in chronological feeds -->
-                <h3>
+                <h3 class="post-title">
                     <a href="{% url 'post_detail' id=post.author.id post_id=post.id %}">
                         {{ post.title }}
                     </a>
@@ -37,11 +24,10 @@
 
                 <div class="post-content">
                     {% if post.type == 'IMAGE' %}
-                    <img src="data:{{ post.content_type }};base64,{{ post.content }}" 
-                        alt="{{ post.title }}" 
-                        style="max-width: 100%; height: auto; border-radius: 8px;">
+                        <img src="data:{{ post.content_type }};base64,{{ post.content }}" 
+                             alt="{{ post.title }}" 
+                             style="max-width: 100%; height: auto; border-radius: 8px;">
                     {% else %}
-                        <!-- safe filter: Markdown was converted to HTML in view, so safe rendering is required -->
                         {% if post.type == 'COMMONMARK' %}
                             <div>{{ post.content|safe }}</div>
                         {% else %}
@@ -50,7 +36,7 @@
                     {% endif %}
                 </div>
 
-                <p style="margin-top: 10px; font-size: 0.9em; color: #555;">
+                <p style="font-size: 0.9rem; color: var(--text-secondary); font-style: italic; margin-top: 8px;">
                     Visibility: {{ post.get_visibility_display }}
                 </p>
             </div>
@@ -58,6 +44,5 @@
     {% else %}
         <p>No posts in your stream yet. Create one or follow some authors!</p>
     {% endif %}
-
-</body>
-</html>
+</main>
+{% endblock %}
