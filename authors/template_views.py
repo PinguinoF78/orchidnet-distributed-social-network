@@ -36,7 +36,7 @@ from rest_framework import status
 
 from drf_spectacular.types import OpenApiTypes
 
-from helpers import helper_post_detail # all other functions that are not views
+from .helpers import helper_post_detail # all other functions that are not views
 
 # ────────────────────────────────────────────────────────────────
 # HTML / Browser views (non-API)
