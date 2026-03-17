@@ -164,17 +164,3 @@ def api_author_stream(request, author_id):
         "total_posts": posts.count(),
         "items": serializer.data
     }, status=200)
-
-class StreamView(APIView):
-    """
-    US 08.14: Stream shows all entries the node knows about, 
-    but MUST NOT show entries that have been deleted.
-    """
-    def get(self, request):
-        queryset = Entry.objects.exclude(visibility='DELETED').order_by('-published')
-    
-        serializer = EntrySerializer(queryset, many=True)
-        return Response({
-            "type": "entries",
-            "src": serializer.data
-        }, status=status.HTTP_200_OK)
