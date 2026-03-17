@@ -194,16 +194,21 @@ class Comment(models.Model):
         return f"Comment by {self.author.displayName} on {self.post.title}"
     
 class Like(models.Model):
-    id = models.URLField(primary_key=True)
+    # id = models.URLField(primary_key=True)
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     author = models.ForeignKey(Author, on_delete=models.CASCADE)
     object = models.URLField(null=True, blank=True) 
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
     comment = models.ForeignKey(Comment, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
     published = models.DateTimeField(auto_now_add=True)
     
+    # class Meta:
+    #     unique_together = [
+    #         ("author", "object")]  
     class Meta:
         unique_together = [
-            ("author", "object")]  
+            ("author", "post"), 
+            ("author", "comment")]  # prevents duplicates in db
         
     def __str__(self):
         """
