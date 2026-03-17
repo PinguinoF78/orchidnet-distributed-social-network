@@ -3111,7 +3111,7 @@ def api_entry_likes(request, id, post_id):
         except:
             return Response({"detail": "Not authorized"}, status=status.HTTP_403_FORBIDDEN)
         
-    likes = Like.objects.filter(object__icontains=str(post.id)).order_by('-published')
+    likes = Like.objects.filter(post=post).order_by('-published')
     
     page = int(request.GET.get('page', 1))
     size = int(request.GET.get('size', 50))
