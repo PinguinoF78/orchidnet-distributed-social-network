@@ -62,31 +62,53 @@ def helper_post_detail(request, author, post):
         "user_liked": user_liked,
         "like_comment_ids": like_comment_ids
     }
+    
+def serialize_like(like):
+    """Helper to format like objects as per spec example"""
+    return {
+        "type":"like",
+        "author":{
+            "type":"author",
+            "id": like.author.api_url, 
+            "web": like.author.url,
+            "host": like.author.host,
+            "displayName": like.author.displayName,
+            "github": like.author.github or "",
+            "profileImage": like.author.profileImage or "",
+        },
+        "published": like.published.isoformat(),
+        "id": like.api_url, # was like.id — that was a UUID, not a URL string
+        "object": like.object,
+    }
 
 def _comment_to_api(comment: Comment):
-    host = (comment.author.host or "http://testserver/api/").rstrip("/")
-    if host.endswith("/api"):
-        api_base = host
-    else:
-        api_base = f"{host}/api"
-
-    author_api_url = f"{api_base}/authors/{comment.author.id}"
-    comment_web = getattr(comment.post, "url", None) or getattr(comment.post, "api_url", None)
-
+    comment_likes = comment.likes.select_related("author").order_by("-published")[:50]
     return {
         "type": "comment",
-        "id": f"{author_api_url}/commented/{comment.id}",
         "author": {
             "type": "author",
-            "id": author_api_url,
-            "displayName": comment.author.displayName,
+            "id": comment.author.api_url,
+            "web": comment.author.url,
             "host": comment.author.host,
+            "displayName": comment.author.displayName,
+            "github": comment.author.github or "",
+            "profileImage": comment.author.profileImage or "",
         },
-        "published": comment.published.isoformat(),
-        "contentType": comment.contentType,
         "comment": comment.content,
+        "contentType": comment.contentType,
+        "published": comment.published.isoformat(),
+        "id": comment.api_url,       # use stored vals from api, not reconstructed
         "entry": comment.post.api_url,
-        "web": comment_web,
+        "web": comment.url,
+        "likes": {
+            "type": "likes",
+            "web": comment.url,
+            "id": f"{comment.api_url}/likes",
+            "page_number": 1,
+            "size": 50,
+            "count": comment.likes.count(),
+            "src": [serialize_like(like) for like in comment_likes],
+        },
     }
 
 def _comment_id_from_fqid(comment_fqid: str):
@@ -94,12 +116,4 @@ def _comment_id_from_fqid(comment_fqid: str):
     comment_id = decoded.split("/")[-1]
     return comment_id
 
-def serialize_like(like):
-    """Helper to format like objects as per spec example"""
-    return {
-        "type": "like",
-        "author": AuthorSerializer(like.author).data,
-        "published": like.published.isoformat(),
-        "id": like.id,
-        "object": like.object
-    }
+    
