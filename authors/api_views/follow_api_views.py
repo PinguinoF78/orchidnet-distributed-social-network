@@ -64,14 +64,7 @@ from drf_spectacular.types import OpenApiTypes
                                         ]})]),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="Author does not exist")
-    },
-    examples=[
-        OpenApiExample(
-            name="get a list of following",
-            value="curl -u \"username:password\" -X GET http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/",
-            request_only=True
-        )
-    ]
+    }
 )
 @api_view(["GET"])
 @authentication_classes([SessionAuthentication, BasicAuthentication])
@@ -117,14 +110,7 @@ def api_following_list(request, id):
                                         ]})]),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="Author does not exist")
-    },
-    examples=[
-        OpenApiExample(
-            name="get a list of followers",
-            value="curl -u \"username:password\" -X GET http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/followers/",
-            request_only=True
-        )
-    ]
+    }
 )
 @api_view(["GET"])
 @authentication_classes([SessionAuthentication, BasicAuthentication])
@@ -174,15 +160,7 @@ def api_followers_list(request, id):
         200: OpenApiResponse(description="Successfully sent follow request to fqid"),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="Problem with foreign node of fqid author")
-    },
-    request=OpenApiTypes.OBJECT, 
-    examples=[
-        OpenApiExample(
-            name="send a friend request to fqid author",
-            value="curl -u \"username:password\" -X PUT http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/http://127.0.0.1:8000/api/authors/f3e32f7d-2411-47ce-ae4b-3db74103a599/",
-            request_only=True
-        )
-    ]
+    }
 )
 @extend_schema(
     methods=["DELETE"],
@@ -195,15 +173,7 @@ def api_followers_list(request, id):
         200: OpenApiResponse(description="Successfully unfollowed fqid author or revoked follow request"),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="not following fqid author")
-    },
-    request=OpenApiTypes.OBJECT, 
-    examples=[
-        OpenApiExample(
-            name="unfollow fqid author",
-            value="curl -u \"username:password\" -X DELETE http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/http://127.0.0.1:8000/api/authors/f3e32f7d-2411-47ce-ae4b-3db74103a599/",
-            request_only=True
-        )
-    ]
+    }
 )
 @api_view(["GET", "PUT", "DELETE"])
 @authentication_classes([SessionAuthentication, BasicAuthentication])
@@ -281,15 +251,7 @@ def api_following(request, id, fqid):
                                "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"})]),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="fqid author is not in followers")
-    },
-    request=OpenApiTypes.OBJECT, 
-    examples=[
-        OpenApiExample(
-            name="check if fqid author is a follower",
-            value="curl -u \"username:password\" -X GET http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/http://127.0.0.1:8000/api/authors/f3e32f7d-2411-47ce-ae4b-3db74103a599/",
-            request_only=True
-        )
-    ]
+    }
 )
 @extend_schema(
     methods=["PUT"],
@@ -302,15 +264,7 @@ def api_following(request, id, fqid):
         200: OpenApiResponse(description="Successfully accepted fqid author's request"),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="fqid author has not requested to follow")
-    },
-    request=OpenApiTypes.OBJECT, 
-    examples=[
-        OpenApiExample(
-            name="accept fqid author's friend request",
-            value="curl -u \"username:password\" -X PUT http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/http://127.0.0.1:8000/api/authors/f3e32f7d-2411-47ce-ae4b-3db74103a599/",
-            request_only=True
-        )
-    ]
+    }
 )
 @extend_schema(
     methods=["DELETE"],
@@ -323,15 +277,7 @@ def api_following(request, id, fqid):
         200: OpenApiResponse(description="Successfully removed fqid author form followers and/or request their request"),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="fqid author is not a follower and has not requested")
-    },
-    request=OpenApiTypes.OBJECT, 
-    examples=[
-        OpenApiExample(
-            name="remove fqid author from followers",
-            value="curl -u \"username:password\" -X DELETE http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/http://127.0.0.1:8000/api/authors/f3e32f7d-2411-47ce-ae4b-3db74103a599/",
-            request_only=True
-        )
-    ]
+    }
 )
 @api_view(["GET", "PUT", "DELETE"])
 @authentication_classes([SessionAuthentication, BasicAuthentication])
