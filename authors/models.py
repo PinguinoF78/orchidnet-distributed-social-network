@@ -259,3 +259,16 @@ class Entry(models.Model):
         ('UNLISTED', 'Unlisted'),
         ('DELETED', 'Deleted'),
     ]
+    
+class Node(models.Model):
+    """
+    Represents a remote node that this node can communicate with.
+    Node admins can disable connections to nodes that go bad.
+    """
+    url = models.URLField(unique = True)
+    username = models.CharField(max_length = 100)
+    password = models.CharField(max_length = 100)
+    is_enabled = models.BooleanField(default = True)   # admin can disable without deleting
+
+    def __str__(self):
+        return f"{self.url} ({'enabled' if self.is_enabled else 'disabled'})"
