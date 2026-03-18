@@ -1,5 +1,6 @@
 from rest_framework import serializers
-from .models import Author, Post, Entry
+from .models import Author, Post, Entry, Like, Comment, Inbox
+
 
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
@@ -42,14 +43,15 @@ class PostSerializer(serializers.ModelSerializer):
     - safe exposure of only intended fields
     - automatic documentation generation via drf-spectacular
     """
-
+    id = serializers.CharField(source="api_url")
     author = serializers.SerializerMethodField()
     contentType = serializers.CharField(source="content_type")
+    likes = serializers.SerializerMethodField()
 
     class Meta:
         model = Post
-        fields = ["id", "title", "content", "contentType",  "type", "visibility", "author", "created_at"]
-
+        fields = ['type', 'title', 'id', 'url', 'description', 'contentType', 'content', 'author', 'comments', 'likes', 'published', 'visibility']
+    
     def get_author(self, obj):
         """
         We return author as URL instead of raw database reference because:
@@ -57,6 +59,15 @@ class PostSerializer(serializers.ModelSerializer):
         This allows federation across nodes where database IDs have no meaning.
         """
         return obj.author.url
+    
+    def get_likes(self, obj):
+        likes_qs = Like.objects.filter(post=obj).order_by('-published')
+        return {
+            "type": "likes",
+            "id": f"{obj.api_url}/likes",
+            "count": likes_qs.count(),
+            "src": LikeSerializer(likes_qs[:5], many=True).data
+        }
     
 class EntrySerializer(serializers.ModelSerializer):
     author = AuthorSerializer(read_only=True)
@@ -66,3 +77,9 @@ class EntrySerializer(serializers.ModelSerializer):
         model = Entry
         # US 08.11 & 08.14: Include visibility and relational fields
         fields = ['type', 'title', 'id', 'author', 'content', 'contentType', 'published', 'visibility']
+
+class LikeSerializer(serializers.ModelSerializer):
+    author = AuthorSerializer(read_only=True)
+    class Meta:
+        model = Like
+        fields = ['type', 'author', 'published', 'id', 'object']
