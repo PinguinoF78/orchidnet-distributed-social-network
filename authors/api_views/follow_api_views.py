@@ -161,15 +161,7 @@ def api_followers_list(request, id):
                                "web": "http://darkorchid/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb"})]),
         403: OpenApiResponse(description="You are not authorized"),
         404: OpenApiResponse(description="Operation not successfull")
-    },
-    request=OpenApiTypes.OBJECT, 
-    examples=[
-        OpenApiExample(
-            name="check if following fqid author",
-            value="curl -u \"username:password\" -X GET http://127.0.0.1:8000/api/authors/0a083be8-e6ca-458e-a0b0-3abf5e012aeb/following/http://127.0.0.1:8000/api/authors/f3e32f7d-2411-47ce-ae4b-3db74103a599/",
-            request_only=True
-        )
-    ]
+    }
 )
 @extend_schema(
     methods=["PUT"],
