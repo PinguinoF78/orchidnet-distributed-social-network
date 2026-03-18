@@ -104,7 +104,7 @@ class Post(models.Model):
         Overall, this method ensures that each post has a unique & accessible URL.
         """
         if not self.url:
-            self.url = f"{self.author.url}/entries/{self.id}"
+            self.url = f"{self.author.url}/posts/{self.id}"
         
         if not self.api_url:
             self.api_url = f"{self.author.api_url}/entries/{self.id}"
@@ -186,6 +186,16 @@ class Comment(models.Model):
     content = models.TextField()
     contentType = models.CharField(max_length=50, default="text/plain")
     published = models.DateTimeField(auto_now_add=True)
+    url = models.URLField(blank=True) # the url of the post
+    api_url = models.URLField(unique=True, blank=True) # http://nodeaaaa/api/authors/111/commented/130
+
+    def save(self, *args, **kwargs):
+        """ Automatically generate the URLs if it's not set """
+        if not self.url:
+            self.url = self.post.url
+        if not self.api_url:
+            self.api_url = f"{self.author.api_url}/commented/{self.id}"
+        super().save(*args, **kwargs)
     
     def __str__(self):
         """
@@ -194,18 +204,35 @@ class Comment(models.Model):
         return f"Comment by {self.author.displayName} on {self.post.title}"
     
 class Like(models.Model):
-    id = models.URLField(primary_key=True, default=uuid.uuid4, editable=False) 
+    # id = models.URLField(primary_key=True)
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     author = models.ForeignKey(Author, on_delete=models.CASCADE)
     object = models.URLField(null=True, blank=True) 
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
     comment = models.ForeignKey(Comment, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
     published = models.DateTimeField(auto_now_add=True)
-    
+    url = models.URLField(blank=True) # the url of the post
+    api_url = models.URLField(unique=True, blank=True) # http://nodeaaaa/api/authors/111/liked/130
+
+    # class Meta:
+    #     unique_together = [
+    #         ("author", "object")]  
     class Meta:
         unique_together = [
-            ("author", "post"),
-            ("author", "comment")]  
+            ("author", "post"), 
+            ("author", "comment")]  # prevents duplicates in db
         
+    def save(self, *args, **kwargs):
+        """ Automatically generate the URLs if it's not set """
+        if not self.url:
+            if self.post != None:
+                self.url = self.post.url
+            else:
+                self.url = self.comment.post.url
+        if not self.api_url:
+            self.api_url = f"{self.author.api_url}/liked/{self.id}"
+        super().save(*args, **kwargs)
+
     def __str__(self):
         """
         String representation of the Like model, showing the author and the object liked.

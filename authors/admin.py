@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Author, Post, Inbox, Entry, Like
+from .models import Author, Post, Inbox, Entry, Like, Comment
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
 
@@ -33,5 +33,6 @@ class AuthorAdmin(admin.ModelAdmin):
     readonly_fields = ('inbox',)
 
 admin.site.register(Post)
+admin.site.register(Comment)
 admin.site.register(Like)
 admin.site.register(Inbox)
