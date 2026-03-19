@@ -54,7 +54,9 @@ body {
     text-align: center;
     margin-bottom: 24px;
 }
-
+.logo-link {
+    text-decoration: none;
+}
 .logo-text {
     margin-top: 50px;
     font-family: 'Cormorant Garamond', serif;
