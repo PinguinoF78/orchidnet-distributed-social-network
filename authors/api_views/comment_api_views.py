@@ -136,10 +136,12 @@ def api_entry_comments(request, author_id, post_id):
     
     return JsonResponse({
         "type": "comments",
-        "page": page,
+        "id": post.api_url + "/comments", # added — spec requires this
+        "web": post.url,
+        "page_number": page,
         "size": size,
         "count": comments.count(),
-        "comments": [_comment_to_api(c) for c in paginated]
+        "src": [_comment_to_api(c) for c in paginated],
     })
 
 
@@ -253,10 +255,12 @@ def api_entry_comments_fqid(request, fqid):  # Fixed parameter name!
     
     return JsonResponse({
         "type": "comments",
-        "page": page,
+        "id": post.api_url + "/comments",
+        "web": post.url,
+        "page_number": page,
         "size": size,
         "count": comments.count(),
-        "comments": [_comment_to_api(c) for c in paginated]
+        "src": [_comment_to_api(c) for c in paginated],
     })
 
 
@@ -525,10 +529,10 @@ def api_author_commented(request, author_id):
 
         return JsonResponse({
             "type": "comments",
-            "page": page,
+            "page_number": page,
             "size": size,
             "count": comments.count(),
-            "comments": [_comment_to_api(c) for c in paginated_comments],
+            "src": [_comment_to_api(c) for c in paginated_comments],
         })
 
     if not request.user.is_authenticated or not hasattr(request.user, "author") or request.user.author != author:

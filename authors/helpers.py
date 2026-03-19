@@ -62,31 +62,53 @@ def helper_post_detail(request, author, post):
         "user_liked": user_liked,
         "like_comment_ids": like_comment_ids
     }
+    
+def serialize_like(like):
+    """Helper to format like objects as per spec example"""
+    return {
+        "type":"like",
+        "author":{
+            "type":"author",
+            "id": like.author.api_url, 
+            "web": like.author.url,
+            "host": like.author.host,
+            "displayName": like.author.displayName,
+            "github": like.author.github or "",
+            "profileImage": like.author.profileImage or "",
+        },
+        "published": like.published.isoformat(),
+        "id": like.api_url, # was like.id — that was a UUID, not a URL string
+        "object": like.object,
+    }
 
 def _comment_to_api(comment: Comment):
-    host = (comment.author.host or "http://testserver/api/").rstrip("/")
-    if host.endswith("/api"):
-        api_base = host
-    else:
-        api_base = f"{host}/api"
-
-    author_api_url = f"{api_base}/authors/{comment.author.id}"
-    comment_web = getattr(comment.post, "url", None) or getattr(comment.post, "api_url", None)
-
+    comment_likes = comment.likes.select_related("author").order_by("-published")[:50]
     return {
         "type": "comment",
-        "id": f"{author_api_url}/commented/{comment.id}",
         "author": {
             "type": "author",
-            "id": author_api_url,
-            "displayName": comment.author.displayName,
+            "id": comment.author.api_url,
+            "web": comment.author.url,
             "host": comment.author.host,
+            "displayName": comment.author.displayName,
+            "github": comment.author.github or "",
+            "profileImage": comment.author.profileImage or "",
         },
-        "published": comment.published.isoformat(),
-        "contentType": comment.contentType,
         "comment": comment.content,
+        "contentType": comment.contentType,
+        "published": comment.published.isoformat(),
+        "id": comment.api_url,       # use stored vals from api, not reconstructed
         "entry": comment.post.api_url,
-        "web": comment_web,
+        "web": comment.url,
+        "likes": {
+            "type": "likes",
+            "web": comment.url,
+            "id": f"{comment.api_url}/likes",
+            "page_number": 1,
+            "size": 50,
+            "count": comment.likes.count(),
+            "src": [serialize_like(like) for like in comment_likes],
+        },
     }
 
 def _comment_id_from_fqid(comment_fqid: str):
@@ -94,12 +116,59 @@ def _comment_id_from_fqid(comment_fqid: str):
     comment_id = decoded.split("/")[-1]
     return comment_id
 
-def serialize_like(like):
-    """Helper to format like objects as per spec example"""
-    return {
-        "type": "like",
-        "author": AuthorSerializer(like.author).data,
-        "published": like.published.isoformat(),
-        "id": like.id,
-        "object": like.object
+def push_post_to_remote(post, author):
+    """
+    Push a post to the inboxes of all remote followers and friends.
+    Only sends to nodes that are enabled.
+    Remote followers are those whose host differs from the local author's host.
+    """
+    from .models import Node
+
+    if post.visibility == Post.Visibility.PUBLIC or post.visibility == Post.Visibility.UNLISTED:
+        reciever = list(author.followers.all()) + list(author.friends.all())
+    elif post.visibility == Post.Visibility.FRIENDS:
+        reciever = list(author.friends.all())
+    else:
+        return  # dont push if deleted or unknown visibility
+
+    post_body = {
+        "type": "entry",
+        "title": post.title,
+        "id": post.api_url,
+        "web": post.url,
+        "contentType": post.content_type,
+        "content": post.content,
+        "visibility": post.visibility,
+        "author": {
+            "type": "author",
+            "id": author.api_url,
+            "host": author.host,
+            "displayName": author.displayName,
+            "web": author.url,
+            "github": author.github or "",
+            "profileImage": author.profileImage or "",
+        },
     }
+
+    for follower in reciever:
+        # only push to remote followers (different host)
+        if follower.host == author.host:
+            continue
+
+        # check if the remote node is enabled
+        node = Node.objects.filter(url=follower.host, is_enabled=True).first()
+        if not node:
+            continue
+
+        # got help from Claude, Accessed 18 March 2026
+        inbox_url = f"{follower.api_url}/inbox"
+        try:
+            requests.post(
+                inbox_url,
+                json=post_body,
+                auth=(node.username, node.password),
+                timeout=5,
+            )
+        except requests.RequestException:
+            # dont let a failed push crash the local operation
+            pass
