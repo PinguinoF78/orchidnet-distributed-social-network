@@ -7,7 +7,7 @@ import pytest
 import uuid
 from django.contrib.auth.models import User
 from django.utils import timezone
-from authors.models import Author, Post, Inbox, Like, Comment
+from authors.models import Author, Post, Inbox, Like, Comment, Entry
 
 import json
 from datetime import timedelta
@@ -725,14 +725,14 @@ def make_author(user_or_username, display_name: str) -> Author:
     return author
 
 
-def make_post(author: Author, title="Test", visibility=Post.Visibility.PUBLIC) -> Post:
-    return Post.objects.create(
+def make_post(author: Author, title="Test", visibility='PUBLIC'):
+    fqid = f"{author.api_url}entries/{uuid.uuid4()}"
+    return Entry.objects.create(
+        id=fqid,
         author=author,
         title=title,
-        content="content",
-        content_type="text/plain",
         visibility=visibility,
-        type=Post.Type.TEXT,
+        content="test content"
     )
 
 

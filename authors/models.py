@@ -105,6 +105,10 @@ class Post(models.Model):
         """
         if not self.url:
             self.url = f"{self.author.url}/posts/{self.id}"
+            if self.entry is not None:
+                self.url = self.entry.id
+            elif self.comment is not None:
+                self.url = self.comment.entry.id
         
         if not self.api_url:
             self.api_url = f"{self.author.api_url}/entries/{self.id}"
