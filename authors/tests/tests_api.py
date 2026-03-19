@@ -7,7 +7,8 @@ import pytest
 import uuid
 from django.contrib.auth.models import User
 from django.utils import timezone
-from authors.models import Author, Post, Inbox, Like, Comment
+from authors.models import Author, Post, Inbox, Like, Comment, Node
+
 
 import json
 from datetime import timedelta
@@ -15,6 +16,7 @@ from urllib.parse import quote_plus
 from django.test import Client, TestCase
 from django.apps import apps 
 from rest_framework.test import APIClient
+from unittest.mock import patch
 
 pytestmark = pytest.mark.django_db
 
@@ -1630,35 +1632,6 @@ class APIInboxEntryAndCommentTests(TestCase):
         self.assertEqual(post.content_type, "text/plain")
         self.assertEqual(post.visibility, "PUBLIC")
 
-    def test_inbox_entry_unknown_author_returns_400(self):
-        """Entry from an author not in the local db returns 400."""
-        self.client.login(username="inbox_local", password="pw")
-
-        post_api_url = f"http://unknownnode/api/authors/{uuid.uuid4()}/entries/{uuid.uuid4()}"
-        body = {
-            "type": "entry",
-            "id": post_api_url,
-            "web": "http://unknownnode/authors/x/posts/x",
-            "title": "Ghost",
-            "content": "...",
-            "contentType": "text/plain",
-            "visibility": "PUBLIC",
-            "author": {
-                "type": "author",
-                "id": "http://unknownnode/api/authors/doesnotexist",
-                "host": "http://unknownnode/api/",
-                "displayName": "Ghost",
-                "web": "http://unknownnode/authors/doesnotexist",
-            },
-        }
-
-        resp = self.client.post(
-            self.inbox_url,
-            data=json.dumps(body),
-            content_type="application/json",
-        )
-
-        self.assertEqual(resp.status_code, 400)
 
     def test_inbox_entry_unauthenticated_returns_401(self):
         """Unauthenticated POST to inbox is rejected."""
@@ -1754,6 +1727,40 @@ class APIInboxEntryAndCommentTests(TestCase):
 
         self.assertEqual(resp.status_code, 404)
 
+    def test_inbox_entry_unknown_author_creates_minimal_and_saves(self):
+        """Entry from an unknown author creates a bare minimum author and saves the post."""
+        self.client.login(username="inbox_local", password="pw")
+
+        post_api_url = f"http://unknownnode/api/authors/{uuid.uuid4()}/entries/{uuid.uuid4()}"
+        body = {
+            "type": "entry",
+            "id": post_api_url,
+            "web": "http://unknownnode/authors/x/posts/x",
+            "title": "Ghost Entry",
+            "content": "...",
+            "contentType": "text/plain",
+            "visibility": "PUBLIC",
+            "author": {
+                "type": "author",
+                "id": "http://unknownnode/api/authors/doesnotexist",
+                "host": "http://unknownnode/api/",
+                "displayName": "Ghost",
+                "web": "http://unknownnode/authors/doesnotexist",
+                "github": "",
+                "profileImage": "",
+            },
+        }
+
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(body),
+            content_type="application/json",
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(Post.objects.filter(api_url=post_api_url).exists())
+        self.assertTrue(Author.objects.filter(api_url="http://unknownnode/api/authors/doesnotexist").exists())
+        
     def test_inbox_comment_unknown_author_returns_400(self):
         """Comment from an author not in the local db returns 400."""
         self.client.login(username="inbox_local", password="pw")
@@ -1789,3 +1796,136 @@ class APIInboxEntryAndCommentTests(TestCase):
         )
 
         self.assertEqual(resp.status_code, 400)
+        
+class PushToRemoteTests(TestCase):
+    def setUp(self):
+        self.user_local = User.objects.create_user(username="push_local", password="pw")
+        self.author_local = Author.objects.create(
+            user=self.user_local,
+            displayName="Local Author",
+            host="http://testserver/api/",
+        )
+        Inbox.objects.get_or_create(author=self.author_local)
+
+        # remote follower on a different node
+        self.user_remote = User.objects.create_user(username="push_remote", password="pw")
+        self.author_remote = Author.objects.create(
+            displayName="Remote Follower",
+            host="http://remotenode/api/",
+        )
+        Inbox.objects.get_or_create(author=self.author_remote)
+
+        # make remote author a follower of local author
+        self.author_local.followers.add(self.author_remote)
+
+        # enabled node for remotenode
+        self.node = Node.objects.create(
+            url="http://remotenode/api/",
+            username="remoteuser",
+            password="remotepass",
+            is_enabled=True,
+        )
+
+    def _make_post(self, visibility):
+        return Post.objects.create(
+            author=self.author_local,
+            title="Test Push",
+            content="Hello remote",
+            content_type="text/plain",
+            visibility=visibility,
+            type=Post.Type.TEXT,
+        )
+
+    @patch("authors.helpers.requests.post")
+    def test_public_post_pushed_to_remote(self, mock_post):
+        """Public post is pushed to remote follower's inbox."""
+        from authors.helpers import push_post_to_remote
+        post = self._make_post(Post.Visibility.PUBLIC)
+        push_post_to_remote(post, self.author_local)
+
+        self.assertTrue(mock_post.called)
+        called_url = mock_post.call_args[0][0]
+        self.assertIn(str(self.author_remote.id), called_url)
+        self.assertIn("inbox", called_url)
+
+    @patch("authors.helpers.requests.post")
+    def test_friends_only_post_not_pushed_to_follower(self, mock_post):
+        """Friends-only post is not pushed to a follower who is not a friend."""
+        from authors.helpers import push_post_to_remote
+        post = self._make_post(Post.Visibility.FRIENDS)
+        push_post_to_remote(post, self.author_local)
+
+        self.assertFalse(mock_post.called)
+
+    @patch("authors.helpers.requests.post")
+    def test_friends_only_post_pushed_to_friend(self, mock_post):
+        """Friends-only post is pushed to a remote friend."""
+        from authors.helpers import push_post_to_remote
+        # upgrade remote author from follower to friend
+        self.author_local.followers.remove(self.author_remote)
+        self.author_local.friends.add(self.author_remote)
+
+        post = self._make_post(Post.Visibility.FRIENDS)
+        push_post_to_remote(post, self.author_local)
+
+        self.assertTrue(mock_post.called)
+
+    @patch("authors.helpers.requests.post")
+    def test_disabled_node_not_pushed_to(self, mock_post):
+        """
+        US: node admin can disable connections.
+        Disabled node should not receive any pushes.
+        """
+        from authors.helpers import push_post_to_remote
+        self.node.is_enabled = False
+        self.node.save()
+
+        post = self._make_post(Post.Visibility.PUBLIC)
+        push_post_to_remote(post, self.author_local)
+
+        self.assertFalse(mock_post.called)
+
+    @patch("authors.helpers.requests.post")
+    def test_local_follower_not_pushed_to(self, mock_post):
+        """Local followers are not pushed to via HTTP — they get posts through inbox directly."""
+        from authors.helpers import push_post_to_remote
+        # add a local follower (same host)
+        local_follower = Author.objects.create(
+            displayName="Local Follower",
+            host="http://testserver/api/",
+        )
+        self.author_local.followers.add(local_follower)
+
+        post = self._make_post(Post.Visibility.PUBLIC)
+        push_post_to_remote(post, self.author_local)
+
+        # only the remote follower should be pushed to, not the local one
+        for c in mock_post.call_args_list:
+            self.assertNotIn(str(local_follower.id), c[0][0])
+
+    @patch("authors.helpers.requests.post")
+    def test_push_uses_node_credentials(self, mock_post):
+        """Push uses the node's HTTP Basic Auth credentials."""
+        from authors.helpers import push_post_to_remote
+        post = self._make_post(Post.Visibility.PUBLIC)
+        push_post_to_remote(post, self.author_local)
+
+        self.assertTrue(mock_post.called)
+        kwargs = mock_post.call_args[1]
+        self.assertEqual(kwargs["auth"], ("remoteuser", "remotepass"))
+
+    @patch("authors.helpers.requests.post")
+    def test_push_body_contains_correct_fields(self, mock_post):
+        """Push body contains all required entry fields."""
+        from authors.helpers import push_post_to_remote
+        post = self._make_post(Post.Visibility.PUBLIC)
+        push_post_to_remote(post, self.author_local)
+
+        self.assertTrue(mock_post.called)
+        kwargs = mock_post.call_args[1]
+        body = kwargs["json"]
+        self.assertEqual(body["type"], "entry")
+        self.assertEqual(body["title"], "Test Push")
+        self.assertEqual(body["content"], "Hello remote")
+        self.assertEqual(body["visibility"], "PUBLIC")
+        self.assertIn("author", body)

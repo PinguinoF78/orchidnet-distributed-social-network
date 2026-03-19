@@ -236,11 +236,22 @@ def api_inbox(request, id):
     
     if type_str == "entry":
         try:
-            actor = Author.objects.get(api_url=body.get("author", {}).get("id"))
-            post, _ = Post.objects.get_or_create( # same as before, will make duplicates and so will fail the unique contrainto
-            api_url=body.get("id"),
-            defaults={"author": actor, "url": body.get("web", "")}
-        )
+            author_data = body.get("author", {}) # changing to get or create for remote node logic
+            actor, _ = Author.objects.get_or_create(
+                api_url=author_data.get("id"),
+                defaults={
+                    "url": author_data.get("web", ""),
+                    "host": author_data.get("host", ""),
+                    "displayName": author_data.get("displayName", "Unknown"),
+                    "github": author_data.get("github", ""),
+                    "profileImage": author_data.get("profileImage", ""),
+                }
+            )
+            Inbox.objects.get_or_create(author=actor)
+            post, _ = Post.objects.get_or_create(
+                api_url=body.get("id"),
+                defaults={"author": actor, "url": body.get("web", "")}
+            )
             post.title = body.get("title")
             post.content = body.get("content")
             post.content_type = body.get("contentType")

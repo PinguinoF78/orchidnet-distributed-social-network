@@ -116,4 +116,59 @@ def _comment_id_from_fqid(comment_fqid: str):
     comment_id = decoded.split("/")[-1]
     return comment_id
 
-    
+def push_post_to_remote(post, author):
+    """
+    Push a post to the inboxes of all remote followers and friends.
+    Only sends to nodes that are enabled.
+    Remote followers are those whose host differs from the local author's host.
+    """
+    from .models import Node
+
+    if post.visibility == Post.Visibility.PUBLIC or post.visibility == Post.Visibility.UNLISTED:
+        reciever = list(author.followers.all()) + list(author.friends.all())
+    elif post.visibility == Post.Visibility.FRIENDS:
+        reciever = list(author.friends.all())
+    else:
+        return  # dont push if deleted or unknown visibility
+
+    post_body = {
+        "type": "entry",
+        "title": post.title,
+        "id": post.api_url,
+        "web": post.url,
+        "contentType": post.content_type,
+        "content": post.content,
+        "visibility": post.visibility,
+        "author": {
+            "type": "author",
+            "id": author.api_url,
+            "host": author.host,
+            "displayName": author.displayName,
+            "web": author.url,
+            "github": author.github or "",
+            "profileImage": author.profileImage or "",
+        },
+    }
+
+    for follower in reciever:
+        # only push to remote followers (different host)
+        if follower.host == author.host:
+            continue
+
+        # check if the remote node is enabled
+        node = Node.objects.filter(url=follower.host, is_enabled=True).first()
+        if not node:
+            continue
+
+        # got help from Claude, Accessed 18 March 2026
+        inbox_url = f"{follower.api_url}/inbox"
+        try:
+            requests.post(
+                inbox_url,
+                json=post_body,
+                auth=(node.username, node.password),
+                timeout=5,
+            )
+        except requests.RequestException:
+            # dont let a failed push crash the local operation
+            pass
