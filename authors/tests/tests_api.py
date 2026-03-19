@@ -145,7 +145,7 @@ def test_api_create_post(client_a, author_a):
     US 02.01 + US 02.06 - Create plain text entry
     """
     response = client_a.post(
-        f"/api/authors/{author_a.id}/posts/",
+        f"/api/authors/{author_a.id}/entries/",
         data={
             "title": "API Post",
             "content": "Hello",
@@ -173,7 +173,7 @@ def test_api_edit_post_owner(client_a, author_a):
     )
 
     response = client_a.put(
-        f"/api/authors/{author_a.id}/posts/{post.id}/",
+        f"/api/authors/{author_a.id}/entries/{post.id}/",
         data={
             "title": "Updated",
             "content": "Updated",
@@ -202,7 +202,7 @@ def test_api_edit_post_forbidden(client_b, author_a):
     )
 
     response = client_b.put(
-        f"/api/authors/{author_a.id}/posts/{post.id}/",
+        f"/api/authors/{author_a.id}/entries/{post.id}/",
         data={"title": "Hack"},
         content_type="application/json"
     )
@@ -214,7 +214,7 @@ def test_api_create_markdown_post(client_a, author_a):
     US 02.05 - API supports CommonMark
     """
     response = client_a.post(
-        f"/api/authors/{author_a.id}/posts/",
+        f"/api/authors/{author_a.id}/entries/",
         data={
             "title": "Markdown Post",
             "content": "# Heading",
@@ -233,7 +233,7 @@ def test_api_create_plain_text_content_type(client_a, author_a):
     US 02.06 - API supports plain text explicitly
     """
     response = client_a.post(
-        f"/api/authors/{author_a.id}/posts/",
+        f"/api/authors/{author_a.id}/entries/",
         data={
             "title": "Plain",
             "content": "Hello",
@@ -260,7 +260,7 @@ def test_api_soft_delete(client_a, author_a):
     )
 
     response = client_a.delete(
-        f"/api/authors/{author_a.id}/posts/{post.id}/"
+        f"/api/authors/{author_a.id}/entries/{post.id}/"
     )
 
     assert response.status_code in (200, 204)
@@ -270,7 +270,7 @@ def test_api_soft_delete(client_a, author_a):
 
     # should not be visible through API
     hidden = client_a.get(
-        f"/api/authors/{author_a.id}/posts/{post.id}/"
+        f"/api/authors/{author_a.id}/entries/{post.id}/"
     )
     assert hidden.status_code == 404
 
@@ -321,7 +321,7 @@ def test_api_public_visible_to_anonymous(client, author_a):
     )
 
     response = client.get(
-        f"/api/authors/{author_a.id}/posts/{post.id}/"
+        f"/api/authors/{author_a.id}/entries/{post.id}/"
     )
 
     assert response.status_code == 200
@@ -341,7 +341,7 @@ def test_api_unlisted_not_in_author_posts(client_a, author_a):
     )
 
     response = client_a.get(
-        f"/api/authors/{author_a.id}/posts/"
+        f"/api/authors/{author_a.id}/entries/"
     )
 
     data = response.json()
@@ -404,7 +404,7 @@ def test_unlisted_accessible_by_link_anonymous(client, author_a):
     )
 
     response = client.get(
-        f"/api/authors/{author_a.id}/posts/{post.id}/"
+        f"/api/authors/{author_a.id}/entries/{post.id}/"
     )
 
     assert response.status_code == 200
@@ -424,7 +424,7 @@ def test_deleted_hidden_from_normal_users(client_a, author_a):
     )
 
     response = client_a.get(
-        f"/api/authors/{author_a.id}/posts/{post.id}/"
+        f"/api/authors/{author_a.id}/entries/{post.id}/"
     )
 
     assert response.status_code == 404
@@ -461,7 +461,7 @@ def test_deleted_visible_to_admin(admin_client, author_a):
     )
 
     response = admin_client.get(
-        f"/api/authors/{author_a.id}/posts/{post.id}/"
+        f"/api/authors/{author_a.id}/entries/{post.id}/"
     )
 
     # Admin should still see it
