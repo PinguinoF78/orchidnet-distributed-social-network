@@ -2,16 +2,14 @@ from rest_framework import serializers
 from .models import Author, Post, Entry
 
 class AuthorSerializer(serializers.ModelSerializer):
-    type = serializers.SerializerMethodField()
+    type = serializers.CharField(default="author", read_only=True)
     id = serializers.SerializerMethodField()
     web = serializers.SerializerMethodField()
+    host = serializers.SerializerMethodField()
 
     class Meta:
         model = Author
         fields = ['type', 'id', 'displayName', 'description', 'github', 'profileImage', 'host', 'web']
-
-    def get_type(self, obj):
-        return "author"
 
     def get_id(self, obj):
         # Full API URL: http://node/api/authors/<uuid>
@@ -21,42 +19,49 @@ class AuthorSerializer(serializers.ModelSerializer):
     def get_web(self, obj):
         # Browser-facing HTML profile URL
         return obj.url  # assuming obj.url already stores the /authors/<uuid> browser URL
+    
+    def get_host(self, obj):        # formats host to include trailing /api/
+        base = obj.host.rstrip("/")     # obj.host is only the node (e.g., http://127.0.0.1:8000/)
+        if not base.endswith("/api"):
+            base += "/api"
+        return base + "/"
 
-class PostCreateSerializer(serializers.ModelSerializer):
-    contentType = serializers.CharField(source="content_type")
 
-    class Meta:
-        model = Post
-        fields = ['title', 'content', 'contentType', 'type', 'visibility']
+# class PostCreateSerializer(serializers.ModelSerializer):
+#     contentType = serializers.CharField(source="content_type")
 
-class PostSerializer(serializers.ModelSerializer):
-    """
-    This serializer defines the API representation of a Post.
+#     class Meta:
+#         model = Post
+#         fields = ['title', 'content', 'contentType', 'type', 'visibility']
 
-    The database model contains internal Django objects and fields that cannot be safely or consistently
-    exposed over a federated API. Serializers convert database objects into standardized JSON format
-    that other nodes and clients can understand.
+# class PostSerializer(serializers.ModelSerializer):
+#     """
+#     This serializer defines the API representation of a Post.
 
-    This ensures:
-    - consistent federation format
-    - safe exposure of only intended fields
-    - automatic documentation generation via drf-spectacular
-    """
+#     The database model contains internal Django objects and fields that cannot be safely or consistently
+#     exposed over a federated API. Serializers convert database objects into standardized JSON format
+#     that other nodes and clients can understand.
 
-    author = serializers.SerializerMethodField()
-    contentType = serializers.CharField(source="content_type")
+#     This ensures:
+#     - consistent federation format
+#     - safe exposure of only intended fields
+#     - automatic documentation generation via drf-spectacular
+#     """
 
-    class Meta:
-        model = Post
-        fields = ["id", "title", "content", "contentType",  "type", "visibility", "author", "created_at"]
+#     author = serializers.SerializerMethodField()
+#     contentType = serializers.CharField(source="content_type")
 
-    def get_author(self, obj):
-        """
-        We return author as URL instead of raw database reference because:
-        Distributed social networks identify authors using URLs, not database IDs.
-        This allows federation across nodes where database IDs have no meaning.
-        """
-        return obj.author.url
+#     class Meta:
+#         model = Post
+#         fields = ["id", "title", "content", "contentType",  "type", "visibility", "author", "created_at"]
+
+#     def get_author(self, obj):
+#         """
+#         We return author as URL instead of raw database reference because:
+#         Distributed social networks identify authors using URLs, not database IDs.
+#         This allows federation across nodes where database IDs have no meaning.
+#         """
+#         return obj.author.url
     
 class EntrySerializer(serializers.ModelSerializer):
     author = AuthorSerializer(read_only=True)

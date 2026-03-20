@@ -34,11 +34,16 @@ class Author(models.Model):
         
         Overall, this method ensures that each author has a unique & accessible URL.
         """
+
+        base = self.host.rstrip("/")  # remove trailing slash if exists
+        if base.endswith('/api'):       # replacement for prev splicing
+            base = base[:-4]
+
         if not self.url:
-            self.url = f"{self.host[0:-4]}authors/{self.id}"
+            self.url = f"{base}/authors/{self.id}"
         
         if not self.api_url:
-            self.api_url = f"{self.host}authors/{self.id}"
+            self.api_url = f"{base}/api/authors/{self.id}"
 
         super().save(*args, **kwargs)
 
