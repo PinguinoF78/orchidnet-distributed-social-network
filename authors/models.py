@@ -15,7 +15,7 @@ class Author(models.Model):
     profileImage = models.URLField(blank=True, null=True)
     host = models.URLField() # our node (e.g., http://127.0.0.1:8000/)
     url = models.URLField(unique=True, blank=True, editable=False) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>)
-    api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>/)
+    api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>)
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True)
     
     followers = models.ManyToManyField("self", symmetrical=False, related_name='following', blank=True)
@@ -92,7 +92,7 @@ class Post(models.Model):
     )
     content_type = models.CharField(max_length=18, null=True)
     type = models.CharField(choices = Type.choices, default = Type.TEXT)
-    url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/authors/<uuid>/entries/<post_id>/)
+    url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/authors/<uuid>/posts/<post_id>/)
     api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>/entries/<post_id>/)
 
     def save(self, *args, **kwargs):

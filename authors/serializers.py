@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Author, Post, Entry
+from .models import Author, Post, Entry, Comment, Like
 
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="author", read_only=True)
@@ -63,14 +63,45 @@ class AuthorSerializer(serializers.ModelSerializer):
 #         """
 #         return obj.author.url
     
+# class EntrySerializer(serializers.ModelSerializer):
+#     author = AuthorSerializer(read_only=True)
+#     type = serializers.CharField(default="entry", read_only=True)
+
+#     class Meta:
+#         model = Entry
+#         # US 08.11 & 08.14: Include visibility and relational fields
+#         fields = ['type', 'title', 'id', 'web', 'description', 'contentType', 'content', 'author', 'comments', 'likes', 'published', 'visibility']
+
 class EntrySerializer(serializers.ModelSerializer):
-    author = AuthorSerializer(read_only=True)
     type = serializers.CharField(default="entry", read_only=True)
+    id = serializers.SerializerMethodField()
+    web = serializers.SerializerMethodField()
+    description = serializers.SerializerMethodField()
+    published = serializers.SerializerMethodField()
+    author = AuthorSerializer(read_only=True)
+    # comments = CommentsSerializer(read_only=True)
+    # likes = LikesSerializer(read_only=True)
 
     class Meta:
-        model = Entry
+        model = Post
         # US 08.11 & 08.14: Include visibility and relational fields
         fields = ['type', 'title', 'id', 'web', 'description', 'contentType', 'content', 'author', 'comments', 'likes', 'published', 'visibility']
+
+    def get_published(self, obj):
+        return obj.created_at
+    
+    def get_description(self, obj):
+        return obj.title        # TODO: temporary solution
+    
+    def get_web(self, obj):
+        # Browser-facing HTML profile URL: "http://nodebbbb/authors/222/posts/293
+        return obj.url
+    
+    def get_id(self, obj):
+        # Full API URL: http://nodebbbb/api/authors/222/entries/249
+        return obj.api_url
+
+
 
 
 class FollowRequestSerializer(serializers.Serializer):
@@ -82,8 +113,18 @@ class FollowRequestSerializer(serializers.Serializer):
     def get_summary(self, obj):
         return f"{obj['actor'].displayName} wants to follow {obj['object'].displayName}"
     
+
+
 class CommentSerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="comment", read_only=True)
 
+class CommentsSerializer(serializers.ModelSerializer):
+    type = serializers.CharField(default="comments", read_only=True)
+
+
+
 class LikeSerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="like", read_only=True)
+
+class LikesSerializer(serializers.ModelSerializer):
+    type = serializers.CharField(default="likes", read_only=True)
