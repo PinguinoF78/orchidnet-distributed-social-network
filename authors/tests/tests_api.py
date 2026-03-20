@@ -16,6 +16,7 @@ from django.test import Client, TestCase
 from django.apps import apps 
 from rest_framework.test import APIClient
 from unittest.mock import patch
+from django.urls import reverse
 
 pytestmark = pytest.mark.django_db
 
@@ -1935,3 +1936,83 @@ class PushToRemoteTests(TestCase):
         self.assertEqual(body["content"], "Hello remote")
         self.assertEqual(body["visibility"], "PUBLIC")
         self.assertIn("author", body)
+
+class NodeAdminTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        
+        # Create a superuser (Node Admin)
+        self.superuser = User.objects.create_superuser(
+            username="admin_user", email="admin@test.com", password="admin_pw"
+        )
+        
+        self.normal_user = User.objects.create_user(
+            username="user_a", email="user@test.com", password="user_pw"
+        )
+        
+        self.node = Node.objects.create(
+            url="http://remote-node.com/",
+            username="remote_user",
+            password="remote_password",
+            is_enabled=True
+        )
+
+    def test_node_str_representation(self):
+        """Test the __str__ method of the Node model."""
+        self.assertEqual(str(self.node), "http://remote-node.com/ (enabled)")
+        
+        self.node.is_enabled = False
+        self.node.save()
+        self.assertEqual(str(self.node), "http://remote-node.com/ (disabled)")
+
+    def test_superuser_can_access_node_admin(self):
+        """Superusers should be able to view the Node list in the admin panel."""
+        self.client.login(username="admin_user", password="admin_pw")
+    
+        url = reverse('admin:authors_node_changelist')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, 200)
+
+    def test_normal_user_cannot_access_node_admin(self):
+        """Normal users should be redirected to the login page when trying to access admin."""
+        self.client.login(username="regular_user", password="user_pw")
+        
+        url = reverse('admin:authors_node_changelist')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, 302)
+
+    def test_superuser_can_add_node(self):
+        """Superusers should be able to create a new Node via the admin interface."""
+        self.client.login(username="admin_user", password="admin_pw")
+        url = reverse('admin:authors_node_add')
+        data = {
+            'url': 'http://new-team-node.com/',
+            'username': 'their_user',
+            'password': 'their_password',
+            'is_enabled': 'on' 
+        }
+        response = self.client.post(url, data)
+
+        self.assertEqual(response.status_code, 302)
+        
+        # Verify the node actually exists in the database 
+        self.assertTrue(Node.objects.filter(url='http://new-team-node.com/').exists())
+
+    def test_superuser_can_disable_node(self):
+        """Superusers should be able to edit an existing Node to disable it."""
+        self.client.login(username="admin_user", password="admin_pw")
+        url = reverse('admin:authors_node_change', args=[self.node.id])
+        
+        data = {
+            'url': self.node.url,
+            'username': self.node.username,
+            'password': 'updated_password',
+        }
+        response = self.client.post(url, data)
+        
+        self.assertEqual(response.status_code, 302)
+        self.node.refresh_from_db()
+        self.assertFalse(self.node.is_enabled)
+        self.assertEqual(self.node.password, 'updated_password')

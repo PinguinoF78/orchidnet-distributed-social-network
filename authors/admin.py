@@ -32,8 +32,13 @@ class EntryAdmin(admin.ModelAdmin):
 class AuthorAdmin(admin.ModelAdmin):
     readonly_fields = ('inbox',)
 
+@admin.register(Node)
+class NodeAdmin(admin.ModelAdmin):
+    list_display = ('url', 'username', 'is_enabled')
+    list_filter = ('is_enabled',)
+    search_fields = ('url', 'username')
+
 admin.site.register(Post)
 admin.site.register(Comment)
 admin.site.register(Like)
 admin.site.register(Inbox)
-admin.site.register(Node)
