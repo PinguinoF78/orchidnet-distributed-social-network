@@ -192,6 +192,7 @@ def api_entries(request, id):
         end = start + size
         posts = posts[start:end]
 
+        # TODO: reformat to fit EntriesSerializer
         data = {
             "type": "entries",
             "items": [

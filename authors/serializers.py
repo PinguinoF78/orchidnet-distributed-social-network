@@ -102,6 +102,12 @@ class EntrySerializer(serializers.ModelSerializer):
         return obj.api_url
 
 
+class EntriesSerializer(serializers.Serializer):
+    type = serializers.CharField(default="entries", read_only=True)
+    page_number = serializers.IntegerField()
+    size = serializers.IntegerField()
+    count = serializers.IntegerField()
+    src = EntrySerializer(many=True, read_only=True)
 
 
 class FollowRequestSerializer(serializers.Serializer):
