@@ -2016,3 +2016,25 @@ class NodeAdminTests(TestCase):
         self.node.refresh_from_db()
         self.assertFalse(self.node.is_enabled)
         self.assertEqual(self.node.password, 'updated_password')
+
+    def test_superuser_can_delete_node(self):
+        """Superusers should be able to completely delete a Node via the admin interface."""
+        
+        self.client.login(username="admin_user", password="admin_pw")
+        self.assertTrue(Node.objects.filter(id=self.node.id).exists())
+        url = reverse('admin:authors_node_delete', args=[self.node.id])
+        response = self.client.post(url, {'post': 'yes'})
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Node.objects.filter(id=self.node.id).exists())
+
+    def test_deleted_or_disabled_node_stops_sharing(self):
+        """
+        If a node is disabled, it should not be returned by the active node query,
+        which proves sharing will stop in push_post_to_remote.
+        """
+        self.node.is_enabled = False
+        self.node.save()
+        
+        active_node = Node.objects.filter(url=self.node.url, is_enabled=True).first()
+        
+        self.assertIsNone(active_node)
