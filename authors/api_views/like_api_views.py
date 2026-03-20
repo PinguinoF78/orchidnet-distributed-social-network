@@ -190,7 +190,9 @@ def api_entry_likes(request, id, post_id):
 
     author = get_object_or_404(Author, id=id)
 
-    entry = get_object_or_404(Entry, id=post_id, author=author)
+    entry = Entry.objects.filter(Q(uuid=post_id) | Q(id__icontains=str(post_id))).first()
+    if not entry:
+        entry = get_object_or_404(Post, id=post_id)
     
     if entry.visibility == 'DELETED':
         return Response({"error": "Entry not found"}, status=404)

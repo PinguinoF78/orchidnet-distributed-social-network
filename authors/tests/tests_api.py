@@ -7,8 +7,7 @@ import pytest
 import uuid
 from django.contrib.auth.models import User
 from django.utils import timezone
-from authors.models import Author, Post, Inbox, Like, Comment, Node
-, Entry
+from authors.models import Author, Post, Inbox, Like, Comment, Node, Entry
 
 import json
 from datetime import timedelta
@@ -728,10 +727,9 @@ def make_author(user_or_username, display_name: str) -> Author:
 
 
 def make_post(author, title="Test Post", visibility='PUBLIC'):
-    # Since you want to use ENTRY for Part 4, make the helper create an Entry
-    fqid = f"{author.api_url}entries/{uuid.uuid4()}"
+    # fqid = f"{author.api_url}entries/{uuid.uuid4()}"
     return Entry.objects.create(
-        id=fqid,
+        # id=fqid,
         author=author,
         title=title,
         content="Test Content",
@@ -751,7 +749,7 @@ def make_like(liker, target):
     }
     
     # Link to the correct foreign key
-    if isinstance(target, Entry):
+    if isinstance(target, Post):
         kwargs["entry"] = target
     elif isinstance(target, Post):
         kwargs["post"] = target

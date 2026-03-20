@@ -3,9 +3,9 @@ from .models import Author, Post, Entry, Like, Comment, Inbox
 
 
 class AuthorSerializer(serializers.ModelSerializer):
-    type = serializers.SerializerMethodField()
-    id = serializers.SerializerMethodField()
-    web = serializers.SerializerMethodField()
+    type = serializers.CharField(default="author", read_only=True)
+    id = serializers.CharField(source="api_url")
+    web = serializers.CharField(source="url")
 
     class Meta:
         model = Author
@@ -44,7 +44,8 @@ class PostSerializer(serializers.ModelSerializer):
     - automatic documentation generation via drf-spectacular
     """
     id = serializers.CharField(source="api_url")
-    author = serializers.SerializerMethodField()
+    author = AuthorSerializer(read_only=True)
+    comments = serializers.SerializerMethodField()
     contentType = serializers.CharField(source="content_type")
     likes = serializers.SerializerMethodField()
 
@@ -77,6 +78,14 @@ class EntrySerializer(serializers.ModelSerializer):
         model = Entry
         # US 08.11 & 08.14: Include visibility and relational fields
         fields = ['type', 'title', 'id', 'author', 'content', 'contentType', 'published', 'visibility']
+
+    def get_likes(self, obj):
+        count = Like.objects.filter(entry=obj).count()
+        return {
+            "type": "likes",
+            "id": f"{obj.id}/likes",
+            "count": count
+        }
 
 class LikeSerializer(serializers.ModelSerializer):
     author = AuthorSerializer(read_only=True)

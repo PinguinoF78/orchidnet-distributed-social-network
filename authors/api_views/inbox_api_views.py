@@ -164,27 +164,26 @@ def api_inbox(request, id):
             return JsonResponse({"message": "Friend request added"})
         except:
             return JsonResponse({"error": "Incorrect json"}, status=400)
-
+         
     if type_str == "like":
         author_data = body.get("author", {})
-        object_url = body.get("object") 
-        like_id = body.get("id") 
-
-        if not author_data or not object_url:
-            return JsonResponse({"error": "Missing required fields"}, status=400)
-
-        api_url = author_data.get("id")
-        remote_author = Author.objects.filter(api_url=api_url).first()
+        api_url = author_data.get("id") 
+        object_url = body.get("object")
         
-        if not remote_author:
-            remote_author = Author.objects.create(
-                displayName=author_data.get("displayName", "Unknown"),
-                host=author_data.get("host"),
-                api_url=api_url,
-                url=author_data.get("web", api_url)
-            )
-            Inbox.objects.get_or_create(author=remote_author)
+        if not api_url:
+            return JsonResponse({"error": "Missing author ID"}, status=400)
 
+        remote_author, created = Author.objects.get_or_create(
+            api_url=api_url,
+            defaults={
+                "displayName": author_data.get("displayName", "Unknown"),
+                "host": author_data.get("host", ""),
+                "url": author_data.get("web", api_url)
+            }
+        )
+        
+        if created:
+            Inbox.objects.get_or_create(author=remote_author)
         target_entry = Entry.objects.filter(api_url=object_url).first()
         target_comment = Comment.objects.filter(api_url=object_url).first()
 
