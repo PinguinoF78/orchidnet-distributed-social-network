@@ -70,4 +70,20 @@ class EntrySerializer(serializers.ModelSerializer):
     class Meta:
         model = Entry
         # US 08.11 & 08.14: Include visibility and relational fields
-        fields = ['type', 'title', 'id', 'author', 'content', 'contentType', 'published', 'visibility']
+        fields = ['type', 'title', 'id', 'web', 'description', 'contentType', 'content', 'author', 'comments', 'likes', 'published', 'visibility']
+
+
+class FollowRequestSerializer(serializers.Serializer):
+    type = serializers.CharField(default="follow", read_only=True)
+    summary = serializers.SerializerMethodField()
+    actor = AuthorSerializer()
+    object = AuthorSerializer()
+
+    def get_summary(self, obj):
+        return f"{obj['actor'].displayName} wants to follow {obj['object'].displayName}"
+    
+class CommentSerializer(serializers.ModelSerializer):
+    type = serializers.CharField(default="comment", read_only=True)
+
+class LikeSerializer(serializers.ModelSerializer):
+    type = serializers.CharField(default="like", read_only=True)
