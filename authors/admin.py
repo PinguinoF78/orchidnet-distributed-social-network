@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Author, Post, Inbox, Entry, Like, Comment
+from .models import Author, Post, Inbox, Entry, Like, Comment, Node
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
 
@@ -36,3 +36,4 @@ admin.site.register(Post)
 admin.site.register(Comment)
 admin.site.register(Like)
 admin.site.register(Inbox)
+admin.site.register(Node)
