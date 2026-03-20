@@ -725,28 +725,36 @@ def make_author(user_or_username, display_name: str) -> Author:
     return author
 
 
-def make_post(author: Author, title="Test", visibility='PUBLIC'):
+def make_post(author, title="Test Post", visibility='PUBLIC'):
+    # Since you want to use ENTRY for Part 4, make the helper create an Entry
     fqid = f"{author.api_url}entries/{uuid.uuid4()}"
     return Entry.objects.create(
         id=fqid,
         author=author,
         title=title,
-        visibility=visibility,
-        content="test content"
+        content="Test Content",
+        contentType="text/plain",
+        visibility=visibility
     )
 
-
-def make_like(liker: Author, post: Post) -> Like:
-    """
-    Create a Like following the same id convention as _make_like_id() in api_views.py.
-    """
-    import uuid as _uuid
-    object_url = f"{post.author.host}api/authors/{post.author.id}/entries/{post.id}"
-    liker_fqid = f"{liker.host}api/authors/{liker.id}"
-    namespace = _uuid.UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
-    like_uuid = _uuid.uuid5(namespace, liker_fqid + "|" + object_url)
-    like_id = f"{liker.host}api/authors/{liker.id}/liked/{like_uuid}"
-    return Like.objects.create(id=like_id, author=liker, object=object_url)
+def make_like(liker, target):
+    # 'target' could be a Post or an Entry
+    like_id = str(uuid.uuid4())
+    object_url = getattr(target, 'id', getattr(target, 'url', ""))
+    
+    kwargs = {
+        "id": like_id,
+        "author": liker,
+        "object": object_url
+    }
+    
+    # Link to the correct foreign key
+    if isinstance(target, Entry):
+        kwargs["entry"] = target
+    elif isinstance(target, Post):
+        kwargs["post"] = target
+        
+    return Like.objects.create(**kwargs)
 
 
 def entry_api_url(post: Post) -> str:

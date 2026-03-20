@@ -173,7 +173,7 @@ def api_inbox(request, id):
         if not author_data or not object_url:
             return JsonResponse({"error": "Missing required fields"}, status=400)
 
-        api_url = author_data.get("id", "")
+        api_url = author_data.get("id")
         remote_author = Author.objects.filter(api_url=api_url).first()
         
         if not remote_author:

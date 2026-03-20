@@ -105,10 +105,6 @@ class Post(models.Model):
         """
         if not self.url:
             self.url = f"{self.author.url}/posts/{self.id}"
-            if self.entry is not None:
-                self.url = self.entry.id
-            elif self.comment is not None:
-                self.url = self.comment.entry.id
         
         if not self.api_url:
             self.api_url = f"{self.author.api_url}/entries/{self.id}"
@@ -212,7 +208,7 @@ class Like(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     author = models.ForeignKey(Author, on_delete=models.CASCADE)
     object = models.URLField(null=True, blank=True) 
-    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
+    entry = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
     comment = models.ForeignKey(Comment, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
     published = models.DateTimeField(auto_now_add=True)
     url = models.URLField(blank=True) # the url of the post
@@ -223,16 +219,16 @@ class Like(models.Model):
     #         ("author", "object")]  
     class Meta:
         unique_together = [
-            ("author", "post"), 
+            ("author", "entry"), 
             ("author", "comment")]  # prevents duplicates in db
         
     def save(self, *args, **kwargs):
         """ Automatically generate the URLs if it's not set """
         if not self.url:
-            if self.post != None:
-                self.url = self.post.url
-            else:
-                self.url = self.comment.post.url
+            if self.entry:
+                self.url = self.entry.id
+            elif self.comment:
+                self.url = self.comment.entry.id if hasattr(self.comment, 'entry') else ""
         if not self.api_url:
             self.api_url = f"{self.author.api_url}/liked/{self.id}"
         super().save(*args, **kwargs)
@@ -249,13 +245,20 @@ class Entry(models.Model):
     # US 08.11: Well-indexed relational structure
 
     id = models.URLField(primary_key=True) 
-    author = models.ForeignKey(Author, on_delete=models.CASCADE)
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='entries')
     title = models.CharField(max_length=255)
     published = models.DateTimeField(auto_now_add=True, db_index=True)
     visibility = models.CharField(max_length=20, default='PUBLIC')
     content = models.TextField()
     contentType = models.CharField(max_length=50, default="text/plain")
 
+    def save(self, *args, **kwargs):
+        if not self.id:
+            # Construct: http://node/api/authors/{uuid}/entries/{uuid}
+            self.id = f"{self.author.api_url}entries/{self.uuid}"
+        super().save(*args, **kwargs)
+        
     # US 08.14: Logic for deleted entries
     VISIBILITY_CHOICES = [
         ('PUBLIC', 'Public'),
