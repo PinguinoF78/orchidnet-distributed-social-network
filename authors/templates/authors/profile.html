@@ -155,17 +155,18 @@
                     </a>
 
                 {% else %}
-
                     <a href="{% url 'followers' id=author.id %}">
                         <strong>{{ followers_count }}</strong>
                         Followers
                     </a>
-
                     <a href="{% url 'following' id=author.id %}">
                         <strong>{{ following_count }}</strong>
                         Following
                     </a>
-
+                    <span style="display: flex; flex-direction: column; align-items: center;">
+                        <strong>{{ friends_count }}</strong>
+                        Friends
+                    </span>
                 {% endif %}
 
             </div>
