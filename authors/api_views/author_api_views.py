@@ -163,7 +163,7 @@ def api_authors_list(request):
     summary="Update a single author by ID",
     description="""PUT: Updates the author's profile fields.
 
-    When to use PUT: When an author wants to update their displayName, github, or profileImage via the API.
+    When to use PUT: When an author wants o update their displayName, github, or profileImage via the API.
 
     How to use PUT: Send a PUT request with a JSON body containing the fields to update. Must be authenticated as the author.
 
