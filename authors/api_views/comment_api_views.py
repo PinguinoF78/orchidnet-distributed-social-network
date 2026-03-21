@@ -560,7 +560,7 @@ def api_author_commented(request, author_id):
 
     entry_fqid = body.get("entry")
     content = (body.get("comment") or body.get("content") or "").strip()
-    content_type = body.get("contentType", "text/plain")
+    contentType = body.get("contentType", "text/plain")
 
     if not entry_fqid or not content:
         return JsonResponse({"error": "entry and comment are required"}, status=400)
@@ -580,7 +580,7 @@ def api_author_commented(request, author_id):
         author=author,
         post=post,
         content=content,
-        contentType=content_type,
+        contentType=contentType,
     )
     return JsonResponse(_comment_to_api(comment), status=201)
  

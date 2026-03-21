@@ -386,22 +386,22 @@ def create_post(request, id):
         type = request.POST.get('type')
         if type == Post.Type.TEXT:
             content = request.POST.get('content', '').strip()
-            content_type = "text/plain"
+            contentType = "text/plain"
         elif type == Post.Type.COMMONMARK:
             content = request.POST.get('content', '').strip()
-            content_type = "text/markdown"
+            contentType = "text/markdown"
         else:
             # https://stackoverflow.com/questions/18747730/storing-images-in-db-using-django-models
             # https://www.geeksforgeeks.org/python/python-convert-image-to-string-and-vice-versa/
             # https://tutorialreference.com/python/examples/faq/python-how-to-convert-image-to-base64-string-and-viceversa 
-            content_type = request.FILES['img'].content_type
+            contentType = request.FILES['img'].contentType
             content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
             
         visibility = request.POST.get('visibility')
 
         # basic validation
         if title and content:
-            post = Post.objects.create(author=author, title=title, type=type, content=content, content_type=content_type, visibility=visibility)
+            post = Post.objects.create(author=author, title=title, type=type, content=content, contentType=contentType, visibility=visibility)
             push_post_to_remote(post, author) # for remote
             # send to inbox
             if visibility == Post.Visibility.UNLISTED:
@@ -452,16 +452,16 @@ def edit_post(request, id, post_id):
         type = request.POST.get('type')
         if type == Post.Type.TEXT:
             content = request.POST.get('content', '').strip()
-            content_type = "text/plain"
+            contentType = "text/plain"
         elif type == Post.Type.COMMONMARK:
             content = request.POST.get('content', '').strip()
-            content_type = "text/markdown"
+            contentType = "text/markdown"
         elif type == Post.Type.IMAGE:
             if request.FILES:
-                content_type = request.FILES['img'].content_type
+                contentType = request.FILES['img'].contentType
                 content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
             elif type == post.type:
-                content_type = post.content_type
+                contentType = post.contentType
                 content = post.content
             else: 
                 content = None
@@ -472,7 +472,7 @@ def edit_post(request, id, post_id):
             post.title = title
             post.type = type
             post.content = content
-            post.content_type = content_type
+            post.contentType = contentType
             post.visibility = new_visibility
             post.save()
             push_post_to_remote(post, author)

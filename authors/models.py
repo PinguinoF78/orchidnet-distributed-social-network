@@ -1,7 +1,6 @@
 import uuid
 from django.db import models
 from django.conf import settings
-from .helpers import resend_deleted_node
 
 class Author(models.Model):
     """
@@ -95,18 +94,18 @@ class Post(models.Model):
         choices = Visibility.choices,
         default = Visibility.PUBLIC,
     )
-    contentType = models.CharField(max_length=18, null=True, db_column="content_type")
+    contentType = models.CharField(max_length=18, null=True, db_column="contentType")
     def __init__(self, *args, **kwargs):
-        if "content_type" in kwargs and "contentType" not in kwargs:
-            kwargs["contentType"] = kwargs.pop("content_type")
+        if "contentType" in kwargs and "contentType" not in kwargs:
+            kwargs["contentType"] = kwargs.pop("contentType")
         super().__init__(*args, **kwargs)
 
     @property
-    def content_type(self):
+    def contentType(self):
         return self.contentType
 
-    @content_type.setter
-    def content_type(self, value):
+    @contentType.setter
+    def contentType(self, value):
         self.contentType = value
 
     type = models.CharField(choices = Type.choices, default = Type.TEXT)
@@ -180,9 +179,9 @@ class Post(models.Model):
         return False
     
     def setType(self):
-        if self.content_type == "text/plain":
+        if self.contentType == "text/plain":
             self.type = self.Type.TEXT
-        elif self.content_type == "text/markdown":
+        elif self.contentType == "text/markdown":
             self.type = self.Type.COMMONMARK
         else:
             self.type = self.Type.IMAGE
@@ -202,6 +201,9 @@ class Post(models.Model):
         self.visibility = "DELETED"
         self.save()
 
+        # Import locally to avoid circular import
+        from .helpers import resend_deleted_node  
+
         # Send to all nodes we sent this to before
         resend_deleted_node(self)
     
@@ -219,18 +221,18 @@ class Comment(models.Model):
     author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='comments')
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='comments')
     content = models.TextField()
-    contentType = models.CharField(max_length=50, default="text/plain", db_column="content_type")
+    contentType = models.CharField(max_length=50, default="text/plain", db_column="contentType")
     def __init__(self, *args, **kwargs):
-        if "content_type" in kwargs and "contentType" not in kwargs:
-            kwargs["contentType"] = kwargs.pop("content_type")
+        if "contentType" in kwargs and "contentType" not in kwargs:
+            kwargs["contentType"] = kwargs.pop("contentType")
         super().__init__(*args, **kwargs)
 
     @property
-    def content_type(self):
+    def contentType(self):
         return self.contentType
 
-    @content_type.setter
-    def content_type(self, value):
+    @contentType.setter
+    def contentType(self, value):
         self.contentType = value
 
     published = models.DateTimeField(auto_now_add=True)
@@ -300,18 +302,18 @@ class Entry(models.Model):
     published = models.DateTimeField(auto_now_add=True, db_index=True)
     visibility = models.CharField(max_length=20, default='PUBLIC')
     content = models.TextField()
-    contentType = models.CharField(max_length=50, default="text/plain", db_column="content_type")
+    contentType = models.CharField(max_length=50, default="text/plain", db_column="contentType")
     def __init__(self, *args, **kwargs):
-        if "content_type" in kwargs and "contentType" not in kwargs:
-            kwargs["contentType"] = kwargs.pop("content_type")
+        if "contentType" in kwargs and "contentType" not in kwargs:
+            kwargs["contentType"] = kwargs.pop("contentType")
         super().__init__(*args, **kwargs)
 
     @property
-    def content_type(self):
+    def contentType(self):
         return self.contentType
 
-    @content_type.setter
-    def content_type(self, value):
+    @contentType.setter
+    def contentType(self, value):
         self.contentType = value
     # US 08.14: Logic for deleted entries
     VISIBILITY_CHOICES = [

@@ -64,7 +64,7 @@ class Migration(migrations.Migration):
                 ('updated_at', models.DateTimeField(auto_now=True)),
                 ('is_deleted', models.BooleanField(default=False)),
                 ('visibility', models.CharField(choices=[('PUBLIC', 'Public'), ('UNLISTED', 'Unlisted'), ('FRIENDS', 'Only Friends')], default='PUBLIC', max_length=8)),
-                ('content_type', models.CharField(max_length=18, null=True)),
+                ('contentType', models.CharField(max_length=18, null=True)),
                 ('type', models.CharField(choices=[('TEXT', 'Text'), ('COMMONMARK', 'CommonMark'), ('IMAGE', 'Image')], default='TEXT')),
                 ('url', models.URLField(blank=True, unique=True)),
                 ('api_url', models.URLField(blank=True, unique=True)),

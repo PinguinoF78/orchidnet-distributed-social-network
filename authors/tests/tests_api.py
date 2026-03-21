@@ -117,7 +117,7 @@ def test_api_edit_profile_owner_only(client_a, author_a):
             "displayName": "Updated Name",
             "description": "New Bio"
         },
-        content_type="application/json"
+        contentType="application/json"
     )
 
     assert response.status_code == 200
@@ -127,7 +127,7 @@ def test_api_edit_profile_forbidden(client_b, author_a):
     response = client_b.put(
         f"/api/authors/{author_a.id}/",
         data={"displayName": "Hacked"},
-        content_type="application/json"
+        contentType="application/json"
     )
 
     assert response.status_code == 403
@@ -139,7 +139,7 @@ def test_api_manage_profile_requires_owner(client_b, author_a):
     response = client_b.put(
         f"/api/authors/{author_a.id}/",
         data={"displayName": "Unauthorized"},
-        content_type="application/json"
+        contentType="application/json"
     )
 
     assert response.status_code == 403
@@ -156,7 +156,7 @@ def test_api_create_post(client_a, author_a):
             "contentType": "text/plain",
             "visibility": "PUBLIC"
         },
-        content_type="application/json"
+        contentType="application/json"
     )
 
     assert response.status_code == 201
@@ -184,7 +184,7 @@ def test_api_edit_post_owner(client_a, author_a):
             "contentType": "text/plain",
             "visibility": "PUBLIC"
         },
-        content_type="application/json"
+        contentType="application/json"
     )
 
     assert response.status_code == 200
@@ -208,7 +208,7 @@ def test_api_edit_post_forbidden(client_b, author_a):
     response = client_b.put(
         f"/api/authors/{author_a.id}/entries/{post.id}/",
         data={"title": "Hack"},
-        content_type="application/json"
+        contentType="application/json"
     )
 
     assert response.status_code == 403
@@ -225,14 +225,14 @@ def test_api_create_markdown_post(client_a, author_a):
             "contentType": "text/markdown",
             "visibility": "PUBLIC"
         },
-        content_type="application/json"
+        contentType="application/json"
     )
 
     assert response.status_code == 201
     data = response.json()
     assert data["contentType"] == "text/markdown"
 
-def test_api_create_plain_text_content_type(client_a, author_a):
+def test_api_create_plain_text_contentType(client_a, author_a):
     """
     US 02.06 - API supports plain text explicitly
     """
@@ -244,7 +244,7 @@ def test_api_create_plain_text_content_type(client_a, author_a):
             "contentType": "text/plain",
             "visibility": "PUBLIC"
         },
-        content_type="application/json"
+        contentType="application/json"
     )
 
     assert response.status_code == 201
@@ -501,24 +501,24 @@ class APIFollowAndStreamTests(TestCase):
 
     # helpers
 
-    def _first_existing(self, method: str, paths, *, data=None, content_type=None):
+    def _first_existing(self, method: str, paths, *, data=None, contentType=None):
         """
         Try candidate URLs and return the first non-404 response.
         If all are 404, skip the test (endpoint not implemented yet).
 
         For PUT/POST/PATCH, default to JSON so Django's test client doesn't crash
-        when content_type is None.
+        when contentType is None.
         """
         method = method.lower()
 
         needs_body = method in ("post", "put", "patch")
-        if needs_body and content_type is None:
-            content_type = "application/json"
+        if needs_body and contentType is None:
+            contentType = "application/json"
         if needs_body and data is None:
             data = {}  # safe no-op body for JSON encoding
 
         for p in paths:
-            resp = getattr(self.client, method)(p, data=data, content_type=content_type)
+            resp = getattr(self.client, method)(p, data=data, contentType=contentType)
             if resp.status_code != 404:
                 return p, resp
 
@@ -670,7 +670,7 @@ class APIFollowAndStreamTests(TestCase):
         # If any of these are missing, skip if not implemented yet
         self._first_existing("get", following_list_paths)
         self._first_existing("get", followers_list_paths)
-        self._first_existing("post", inbox_paths, data=json.dumps({}), content_type="application/json")
+        self._first_existing("post", inbox_paths, data=json.dumps({}), contentType="application/json")
 
         fqid_b = quote_plus(str(self.author_b.api_url))
         fqid_a = quote_plus(str(self.author_a.api_url))
@@ -799,7 +799,7 @@ class InboxLikeTests(TestCase):
         resp = self.client.post(
             f"/api/authors/{self.alice.id}/inbox",
             data=json.dumps(self._like_body(self.rachel, self.post)),
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(Like.objects.count(), 1)
@@ -813,8 +813,8 @@ class InboxLikeTests(TestCase):
         """
         self.client.login(username=self.rachel.user.username, password="pw")
         body = json.dumps(self._like_body(self.rachel, self.post))
-        self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
-        self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
+        self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, contentType="application/json")
+        self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, contentType="application/json")
         self.assertEqual(Like.objects.count(), 1)
 
     def test_like_via_inbox_creates_remote_author_stub(self):
@@ -838,7 +838,7 @@ class InboxLikeTests(TestCase):
         resp = self.client.post(
             f"/api/authors/{self.alice.id}/inbox",
             data=json.dumps(remote_body),
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(Like.objects.count(), 1)
@@ -853,7 +853,7 @@ class InboxLikeTests(TestCase):
         resp = self.client.post(
             f"/api/authors/{self.alice.id}/inbox",
             data=json.dumps({"type": "banana"}),
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertEqual(resp.status_code, 400)
 
@@ -868,7 +868,7 @@ class InboxLikeTests(TestCase):
                 "type": "like",
                 "author": {"id": f"{self.rachel.host}api/authors/{self.rachel.id}", "web": self.rachel.url, "host": "http://testserver/"},
             }),
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertEqual(resp.status_code, 400)
 
@@ -880,7 +880,7 @@ class InboxLikeTests(TestCase):
         resp = self.client.post(
             f"/api/authors/{self.alice.id}/inbox",
             data="not-json",
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertEqual(resp.status_code, 400)
 
@@ -892,7 +892,7 @@ class InboxLikeTests(TestCase):
         resp = self.client.post(
             f"/api/authors/{uuid.uuid4()}/inbox",
             data=json.dumps(self._like_body(self.rachel, self.post)),
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertEqual(resp.status_code, 404)
 
@@ -1297,7 +1297,7 @@ class LikedFqidTests(TestCase):
         resp = self.client.post(
             f"/api/authors/{self.alice.id}/inbox",
             data=json.dumps(self._like_body(self.rachel, self.post)),
-            content_type="application/json"
+            contentType="application/json"
         )
   
         self.assertIn(resp.status_code, [401, 403])
@@ -1342,7 +1342,7 @@ class LikedFqidTests(TestCase):
         resp = self.client.post(
             f"/api/authors/{self.alice.id}/inbox",
             data=json.dumps(remote_body),
-            content_type="application/json"
+            contentType="application/json"
         )
         self.assertEqual(resp.status_code, 200)   
 
@@ -1622,7 +1622,7 @@ class APICommentsAndCommentedTests(TestCase):
 
         self.client.force_login(self.user_b)
         try:
-            resp = self.client.post(path, data=json.dumps(payload), content_type="application/json")
+            resp = self.client.post(path, data=json.dumps(payload), contentType="application/json")
         finally:
             self.client.logout()
 
@@ -1714,7 +1714,7 @@ class APIInboxEntryAndCommentTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(self._entry_body(self.author_remote, post_api_url, post_web_url)),
-            content_type="application/json",
+            contentType="application/json",
         )
 
         self.assertEqual(resp.status_code, 200)
@@ -1733,7 +1733,7 @@ class APIInboxEntryAndCommentTests(TestCase):
         self.client.post(
             self.inbox_url,
             data=json.dumps(self._entry_body(self.author_remote, post_api_url, post_web_url)),
-            content_type="application/json",
+            contentType="application/json",
         )
 
         post = Post.objects.get(api_url=post_api_url)
@@ -1751,7 +1751,7 @@ class APIInboxEntryAndCommentTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(self._entry_body(self.author_remote, post_api_url, post_web_url)),
-            content_type="application/json",
+            contentType="application/json",
         )
 
         self.assertIn(resp.status_code, [401, 403])
@@ -1775,7 +1775,7 @@ class APIInboxEntryAndCommentTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(self._comment_body(self.author_remote, local_post, comment_api_url)),
-            content_type="application/json",
+            contentType="application/json",
         )
 
         self.assertEqual(resp.status_code, 200)
@@ -1801,8 +1801,8 @@ class APIInboxEntryAndCommentTests(TestCase):
         comment_api_url = f"{self.author_remote.api_url}/commented/{uuid.uuid4()}"
         body = json.dumps(self._comment_body(self.author_remote, local_post, comment_api_url))
 
-        self.client.post(self.inbox_url, data=body, content_type="application/json")
-        self.client.post(self.inbox_url, data=body, content_type="application/json")
+        self.client.post(self.inbox_url, data=body, contentType="application/json")
+        self.client.post(self.inbox_url, data=body, contentType="application/json")
 
         self.assertEqual(Comment.objects.filter(api_url=comment_api_url).count(), 1)
 
@@ -1832,7 +1832,7 @@ class APIInboxEntryAndCommentTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(body),
-            content_type="application/json",
+            contentType="application/json",
         )
 
         self.assertEqual(resp.status_code, 404)
@@ -1864,7 +1864,7 @@ class APIInboxEntryAndCommentTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(body),
-            content_type="application/json",
+            contentType="application/json",
         )
 
         self.assertEqual(resp.status_code, 200)
@@ -1904,7 +1904,7 @@ class APIInboxEntryAndCommentTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(body),
-            content_type="application/json",
+            contentType="application/json",
         )
 
         self.assertEqual(resp.status_code, 200)
@@ -1945,8 +1945,8 @@ class APIInboxEntryAndCommentTests(TestCase):
         }
         payload = json.dumps(body)
 
-        first = self.client.post(self.inbox_url, data=payload, content_type="application/json")
-        second = self.client.post(self.inbox_url, data=payload, content_type="application/json")
+        first = self.client.post(self.inbox_url, data=payload, contentType="application/json")
+        second = self.client.post(self.inbox_url, data=payload, contentType="application/json")
 
         self.assertEqual(first.status_code, 200)
         self.assertEqual(second.status_code, 200)
@@ -2440,7 +2440,7 @@ class NodeBasicAuthTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(self._entry_body()),
-            content_type="application/json",
+            contentType="application/json",
         )
         # 200 means the entry was accepted
         self.assertEqual(resp.status_code, 200)
@@ -2457,7 +2457,7 @@ class NodeBasicAuthTests(TestCase):
         self.client.post(
             self.inbox_url,
             data=json.dumps(body),
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertTrue(Post.objects.filter(api_url=body["id"]).exists())
 
@@ -2471,7 +2471,7 @@ class NodeBasicAuthTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(self._entry_body()),
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertIn(resp.status_code, [401, 403])
 
@@ -2488,7 +2488,7 @@ class NodeBasicAuthTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(self._entry_body()),
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertIn(resp.status_code, [401, 403])
 
@@ -2503,7 +2503,7 @@ class NodeBasicAuthTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(self._entry_body()),
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertIn(resp.status_code, [401, 403])
 
@@ -2519,7 +2519,7 @@ class NodeBasicAuthTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(self._entry_body()),
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertIn(resp.status_code, [401, 403])
 
@@ -2540,7 +2540,7 @@ class NodeBasicAuthTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(self._entry_body()),
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertIn(resp.status_code, [401, 403])
 
@@ -2587,7 +2587,7 @@ class NodeBasicAuthTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(follow_body),
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertEqual(resp.status_code, 200)
 
@@ -2600,7 +2600,7 @@ class NodeBasicAuthTests(TestCase):
         resp = self.client.post(
             self.inbox_url,
             data=json.dumps(self._entry_body()),
-            content_type="application/json",
+            contentType="application/json",
         )
         self.assertIn(resp.status_code, [400, 401, 403])
 
@@ -2675,3 +2675,60 @@ class APIFollowRemoteTests(TestCase):
         response = self.client.put(f"/api/authors/{self.author_a.id}/following/{remote_author.api_url}")
         self.assertEqual(response.status_code, 200)
         self.assertIn("Already following", response.json().get("message", ""))
+
+
+class APIResendRemoteEntriesTests(TestCase):
+    # Run tests with command: pytest authors/tests/tests_api.py::APIResendRemoteEntriesTests -v
+
+    def setUp(self):
+        # Create a local author and user
+        self.user = User.objects.create_user(username="alice", password="password")
+        self.author = Author.objects.create(
+            user=self.user,
+            displayName="Alice",
+            host="http://127.0.0.1:8000",
+            url="http://127.0.0.1:8000/authors/alice",
+            api_url="http://127.0.0.1:8000/api/authors/alice"
+        )
+
+    @patch("authors.models.requests.post")
+    def test_api_delete_post_resends_to_remote_nodes(self, mock_requests_post):
+        # Create a post
+        post = Post.objects.create(
+            author=self.author,
+            title="x",
+            content="y",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+            contentType="text/plain",
+            sent_to_nodes=[]
+        )
+
+        # Create some remote nodes and mark the post as sent to them
+        node1 = Node.objects.create(url="http://remote-node-1.com", username="user1", password="pass1", is_enabled=True)
+        node2 = Node.objects.create(url="http://remote-node-2.com", username="user2", password="pass2", is_enabled=True)
+        post.sent_to_nodes = [node1.url, node2.url]
+        post.save()
+
+        # Delete via API
+        url = reverse("api_entry_detail", kwargs={"id": self.author.id, "post_id": post.id})
+        self.client.force_login(self.user)
+        resp = self.client.delete(url)
+        self.assertIn(resp.status_code, (200, 204))
+
+        # Refresh post and check flags
+        post.refresh_from_db()
+        self.assertTrue(post.is_deleted)
+        self.assertEqual(post.visibility, Post.Visibility.DELETED)
+
+        # Check requests sent to each remote node
+        self.assertEqual(mock_requests_post.call_count, 2)
+        urls_called = [call_args[0][0] for call_args in mock_requests_post.call_args_list]
+        self.assertIn(f"{node1.url}/inbox", urls_called)
+        self.assertIn(f"{node2.url}/inbox", urls_called)
+
+        # Check payloads
+        for call_args in mock_requests_post.call_args_list:
+            payload = call_args.kwargs["json"]
+            self.assertEqual(payload["visibility"], Post.Visibility.DELETED)
+            self.assertEqual(payload["id"], post.api_url)

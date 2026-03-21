@@ -2,7 +2,7 @@
 # Imports
 # ────────────────────────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
-from authors.models import Author, Post, Inbox, Entry, Comment, Like
+from authors.models import Author, Post, Inbox, Entry, Comment, Like, Node
 from authors.forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -33,7 +33,6 @@ from authors.serializers import AuthorSerializer, EntrySerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
-from .models import Node
 
 from drf_spectacular.types import OpenApiTypes
 
@@ -201,7 +200,6 @@ def resend_deleted_post(post):
             "profileImage": post.author.profileImage or "",
         },
     }
-
 
     for node_url in post.sent_to_nodes:
         node = Node.objects.filter(url=node_url, is_enabled=True).first()
