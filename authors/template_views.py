@@ -29,14 +29,14 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from .serializers import AuthorSerializer, PostCreateSerializer, PostSerializer, EntrySerializer
+from .serializers import AuthorSerializer, EntrySerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 
 from drf_spectacular.types import OpenApiTypes
 
-from .helpers import helper_post_detail # all other functions that are not views
+from .helpers import helper_post_detail, push_post_to_remote # all other functions that are not views
 
 # ────────────────────────────────────────────────────────────────
 # HTML / Browser views (non-API)
@@ -401,6 +401,7 @@ def create_post(request, id):
         # basic validation
         if title and content:
             post = Post.objects.create(author=author, title=title, type=type, content=content, content_type=content_type, visibility=visibility)
+            push_post_to_remote(post, author) # for remote
             # send to inbox
             if visibility == Post.Visibility.UNLISTED:
                 for follower in author.followers.all() | author.friends.all():
@@ -473,6 +474,7 @@ def edit_post(request, id, post_id):
             post.content_type = content_type
             post.visibility = new_visibility
             post.save()
+            push_post_to_remote(post, author)
 
             # Remove from inboxes if visibility is restricted
             if old_visibility != new_visibility:

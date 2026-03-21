@@ -15,7 +15,7 @@ class Author(models.Model):
     profileImage = models.URLField(blank=True, null=True)
     host = models.URLField() # our node (e.g., http://127.0.0.1:8000/)
     url = models.URLField(unique=True, blank=True, editable=False) # full author URL (e.g., http://127.0.0.1:8000/authors/<uuid>)
-    api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>/)
+    api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>)
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True)
     
     followers = models.ManyToManyField("self", symmetrical=False, related_name='following', blank=True)
@@ -34,11 +34,16 @@ class Author(models.Model):
         
         Overall, this method ensures that each author has a unique & accessible URL.
         """
+
+        base = self.host.rstrip("/")  # remove trailing slash if exists
+        if base.endswith('/api'):       # replacement for prev splicing
+            base = base[:-4]
+
         if not self.url:
-            self.url = f"{self.host[0:-4]}authors/{self.id}"
+            self.url = f"{base}/authors/{self.id}"
         
         if not self.api_url:
-            self.api_url = f"{self.host}authors/{self.id}"
+            self.api_url = f"{base}/api/authors/{self.id}"
 
         super().save(*args, **kwargs)
 
@@ -85,9 +90,22 @@ class Post(models.Model):
         choices = Visibility.choices,
         default = Visibility.PUBLIC,
     )
-    content_type = models.CharField(max_length=18, null=True)
+    contentType = models.CharField(max_length=18, null=True, db_column="content_type")
+    def __init__(self, *args, **kwargs):
+        if "content_type" in kwargs and "contentType" not in kwargs:
+            kwargs["contentType"] = kwargs.pop("content_type")
+        super().__init__(*args, **kwargs)
+
+    @property
+    def content_type(self):
+        return self.contentType
+
+    @content_type.setter
+    def content_type(self, value):
+        self.contentType = value
+
     type = models.CharField(choices = Type.choices, default = Type.TEXT)
-    url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/authors/<uuid>/entries/<post_id>/)
+    url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/authors/<uuid>/posts/<post_id>/)
     api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>/entries/<post_id>/)
 
     def save(self, *args, **kwargs):
@@ -184,7 +202,20 @@ class Comment(models.Model):
     author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='comments')
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='comments')
     content = models.TextField()
-    contentType = models.CharField(max_length=50, default="text/plain")
+    contentType = models.CharField(max_length=50, default="text/plain", db_column="content_type")
+    def __init__(self, *args, **kwargs):
+        if "content_type" in kwargs and "contentType" not in kwargs:
+            kwargs["contentType"] = kwargs.pop("content_type")
+        super().__init__(*args, **kwargs)
+
+    @property
+    def content_type(self):
+        return self.contentType
+
+    @content_type.setter
+    def content_type(self, value):
+        self.contentType = value
+
     published = models.DateTimeField(auto_now_add=True)
     url = models.URLField(blank=True) # the url of the post
     api_url = models.URLField(unique=True, blank=True) # http://nodeaaaa/api/authors/111/commented/130
@@ -250,8 +281,19 @@ class Entry(models.Model):
     published = models.DateTimeField(auto_now_add=True, db_index=True)
     visibility = models.CharField(max_length=20, default='PUBLIC')
     content = models.TextField()
-    contentType = models.CharField(max_length=50, default="text/plain")
+    contentType = models.CharField(max_length=50, default="text/plain", db_column="content_type")
+    def __init__(self, *args, **kwargs):
+        if "content_type" in kwargs and "contentType" not in kwargs:
+            kwargs["contentType"] = kwargs.pop("content_type")
+        super().__init__(*args, **kwargs)
 
+    @property
+    def content_type(self):
+        return self.contentType
+
+    @content_type.setter
+    def content_type(self, value):
+        self.contentType = value
     # US 08.14: Logic for deleted entries
     VISIBILITY_CHOICES = [
         ('PUBLIC', 'Public'),
@@ -259,3 +301,16 @@ class Entry(models.Model):
         ('UNLISTED', 'Unlisted'),
         ('DELETED', 'Deleted'),
     ]
+    
+class Node(models.Model):
+    """
+    Represents a remote node that this node can communicate with.
+    Node admins can disable connections to nodes that go bad.
+    """
+    url = models.URLField(unique = True)
+    username = models.CharField(max_length = 100)
+    password = models.CharField(max_length = 100)
+    is_enabled = models.BooleanField(default = True)   # admin can disable without deleting
+
+    def __str__(self):
+        return f"{self.url} ({'enabled' if self.is_enabled else 'disabled'})"

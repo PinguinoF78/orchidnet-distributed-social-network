@@ -29,7 +29,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from authors.serializers import AuthorSerializer, PostCreateSerializer, PostSerializer, EntrySerializer
+from authors.serializers import AuthorSerializer, EntrySerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
@@ -153,13 +153,13 @@ def api_inbox(request, id):
         if str(author.id) not in str(object_json.get("id", "")):
             return Response({"error": "Wrong inbox"}, status=400)
         try:
-            actor, created = Author.objects.get_or_create(url=actor_json.get("web"), api_url=actor_json.get("id"))
-            if created:
-                actor.host = actor_json.get("host")
-                actor.displayName = actor_json.get("displayName")
-                actor.github = actor_json.get("github")
-                actor.profileImage = actor_json.get("profileImage")
-                actor.save()
+            actor, created = Author.objects.get_or_create(api_url=actor_json.get("id"), defaults={ # should look up by api_url, not both api and url cause then it will make duplicates
+        "url": actor_json.get("web", ""),
+        "host": actor_json.get("host", ""),
+        "displayName": actor_json.get("displayName", "Unknown"),
+        "github": actor_json.get("github", ""),
+        "profileImage": actor_json.get("profileImage", ""),
+    })
             author.inbox.incoming_follow_requests.add(actor)
             return JsonResponse({"message": "Friend request added"})
         except:
@@ -236,16 +236,78 @@ def api_inbox(request, id):
     
     if type_str == "entry":
         try:
-            actor = Author.objects.get(url=actor_json.get("web"), api_url=actor_json.get("id"))
-            post, _ = Post.objects.get_or_create(author=actor, url=object_json.get("web"), api_url=object_json.get("id"))
-            post.title = object_json.get("title")
-            post.content = object_json.get("content")
-            post.content_type = object_json.get("contentType")
+            author_data = body.get("author", {}) # changing to get or create for remote node logic
+            actor, _ = Author.objects.get_or_create(
+                api_url=author_data.get("id"),
+                defaults={
+                    "url": author_data.get("web", ""),
+                    "host": author_data.get("host", ""),
+                    "displayName": author_data.get("displayName", "Unknown"),
+                    "github": author_data.get("github", ""),
+                    "profileImage": author_data.get("profileImage", ""),
+                }
+            )
+            Inbox.objects.get_or_create(author=actor)
+            post, _ = Post.objects.get_or_create(
+                api_url=body.get("id"),
+                defaults={"author": actor, "url": body.get("web", "")}
+            )
+            post.title = body.get("title")
+            post.content = body.get("content")
+            post.content_type = body.get("contentType")
+            post.visibility = body.get("visibility", "PUBLIC")
             post.setType()
             post.save()        
             author.inbox.posts.add(post)
             return JsonResponse({"message": "Post saved"})
         except:
             return JsonResponse({"error": "Incorrect json"}, status=400)
+        
+    if type_str == "comment":
+        try:
+            author_data = body.get("author", {})
+            commenter_api_url = (author_data.get("id") or "").rstrip("/")
+            if not commenter_api_url:
+                return JsonResponse({"error": "Missing comment author id"}, status=400)
+
+            commenter, _ = Author.objects.get_or_create(
+                api_url=commenter_api_url,
+                defaults={
+                    "url": author_data.get("web", commenter_api_url),
+                    "host": author_data.get("host", ""),
+                    "displayName": author_data.get("displayName", "Unknown"),
+                    "github": author_data.get("github", ""),
+                    "profileImage": author_data.get("profileImage", ""),
+                },
+            )
+
+            entry_fqid = (body.get("entry") or "").rstrip("/")
+            if not entry_fqid:
+                return JsonResponse({"error": "Missing comment entry"}, status=400)
+            post_uuid_str = entry_fqid.rstrip("/").split("/")[-1]
+            # got help from claude for the logic below 
+            # match by full API URL or fall back to UUID if there's a trailing slash mismatch
+            post = Post.objects.filter(
+                Q(api_url=entry_fqid) | Q(api_url=entry_fqid + "/") | Q(id__icontains=post_uuid_str)
+            ).first()
+
+            if not post:
+                return JsonResponse({"error": "Entry not found on this node"}, status=404)
+
+            comment_api_url = (body.get("id") or "").rstrip("/")
+            if not comment_api_url:
+                return JsonResponse({"error": "Missing comment id"}, status=400)
+            Comment.objects.get_or_create(
+                api_url=comment_api_url,
+                defaults={
+                    "author": commenter,
+                    "post": post,
+                    "content": body.get("comment", ""),
+                    "contentType": body.get("contentType", "text/plain"),
+                }
+            )
+            return JsonResponse({"message": "Comment saved"}, status=200)
+        except Exception as e:
+            return JsonResponse({"error": f"Incorrect comment json: {e}"}, status=400)
             
     return JsonResponse({"error": "Unsupported type or missing data"}, status=400)

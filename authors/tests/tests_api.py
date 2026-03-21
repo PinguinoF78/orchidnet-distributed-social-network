@@ -7,7 +7,8 @@ import pytest
 import uuid
 from django.contrib.auth.models import User
 from django.utils import timezone
-from authors.models import Author, Post, Inbox, Like, Comment
+from authors.models import Author, Post, Inbox, Like, Comment, Node
+
 
 import json
 from datetime import timedelta
@@ -15,6 +16,7 @@ from urllib.parse import quote_plus
 from django.test import Client, TestCase
 from django.apps import apps 
 from rest_framework.test import APIClient
+from unittest.mock import patch
 
 pytestmark = pytest.mark.django_db
 
@@ -145,7 +147,7 @@ def test_api_create_post(client_a, author_a):
     US 02.01 + US 02.06 - Create plain text entry
     """
     response = client_a.post(
-        f"/api/authors/{author_a.id}/posts/",
+        f"/api/authors/{author_a.id}/entries/",
         data={
             "title": "API Post",
             "content": "Hello",
@@ -173,7 +175,7 @@ def test_api_edit_post_owner(client_a, author_a):
     )
 
     response = client_a.put(
-        f"/api/authors/{author_a.id}/posts/{post.id}/",
+        f"/api/authors/{author_a.id}/entries/{post.id}/",
         data={
             "title": "Updated",
             "content": "Updated",
@@ -202,7 +204,7 @@ def test_api_edit_post_forbidden(client_b, author_a):
     )
 
     response = client_b.put(
-        f"/api/authors/{author_a.id}/posts/{post.id}/",
+        f"/api/authors/{author_a.id}/entries/{post.id}/",
         data={"title": "Hack"},
         content_type="application/json"
     )
@@ -214,7 +216,7 @@ def test_api_create_markdown_post(client_a, author_a):
     US 02.05 - API supports CommonMark
     """
     response = client_a.post(
-        f"/api/authors/{author_a.id}/posts/",
+        f"/api/authors/{author_a.id}/entries/",
         data={
             "title": "Markdown Post",
             "content": "# Heading",
@@ -233,7 +235,7 @@ def test_api_create_plain_text_content_type(client_a, author_a):
     US 02.06 - API supports plain text explicitly
     """
     response = client_a.post(
-        f"/api/authors/{author_a.id}/posts/",
+        f"/api/authors/{author_a.id}/entries/",
         data={
             "title": "Plain",
             "content": "Hello",
@@ -260,7 +262,7 @@ def test_api_soft_delete(client_a, author_a):
     )
 
     response = client_a.delete(
-        f"/api/authors/{author_a.id}/posts/{post.id}/"
+        f"/api/authors/{author_a.id}/entries/{post.id}/"
     )
 
     assert response.status_code in (200, 204)
@@ -270,7 +272,7 @@ def test_api_soft_delete(client_a, author_a):
 
     # should not be visible through API
     hidden = client_a.get(
-        f"/api/authors/{author_a.id}/posts/{post.id}/"
+        f"/api/authors/{author_a.id}/entries/{post.id}/"
     )
     assert hidden.status_code == 404
 
@@ -321,7 +323,7 @@ def test_api_public_visible_to_anonymous(client, author_a):
     )
 
     response = client.get(
-        f"/api/authors/{author_a.id}/posts/{post.id}/"
+        f"/api/authors/{author_a.id}/entries/{post.id}/"
     )
 
     assert response.status_code == 200
@@ -341,7 +343,7 @@ def test_api_unlisted_not_in_author_posts(client_a, author_a):
     )
 
     response = client_a.get(
-        f"/api/authors/{author_a.id}/posts/"
+        f"/api/authors/{author_a.id}/entries/"
     )
 
     data = response.json()
@@ -404,7 +406,7 @@ def test_unlisted_accessible_by_link_anonymous(client, author_a):
     )
 
     response = client.get(
-        f"/api/authors/{author_a.id}/posts/{post.id}/"
+        f"/api/authors/{author_a.id}/entries/{post.id}/"
     )
 
     assert response.status_code == 200
@@ -424,7 +426,7 @@ def test_deleted_hidden_from_normal_users(client_a, author_a):
     )
 
     response = client_a.get(
-        f"/api/authors/{author_a.id}/posts/{post.id}/"
+        f"/api/authors/{author_a.id}/entries/{post.id}/"
     )
 
     assert response.status_code == 404
@@ -461,7 +463,7 @@ def test_deleted_visible_to_admin(admin_client, author_a):
     )
 
     response = admin_client.get(
-        f"/api/authors/{author_a.id}/posts/{post.id}/"
+        f"/api/authors/{author_a.id}/entries/{post.id}/"
     )
 
     # Admin should still see it
@@ -1421,6 +1423,32 @@ class APICommentsAndCommentedTests(TestCase):
         if isinstance(first, dict) and first.get("type") == "comment":
             self._assert_is_comment_object(first)
 
+    def test_comments_api_list_is_newest_first(self):
+        newer_comment = Comment.objects.create(
+            author=self.author_b,
+            post=self.post_a,
+            content="Newest comment",
+            contentType="text/plain",
+        )
+
+        paths = [
+            f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments/",
+            f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments",
+        ]
+        _, resp = self._first_non_404_get(paths, auth_user=self.user_a)
+        self.assertEqual(resp.status_code, 200)
+
+        items = self._extract_list(resp.json())
+        self.assertGreaterEqual(len(items), 2)
+
+        first_blob = json.dumps(items[0])
+        second_blob = json.dumps(items[1])
+        self.assertIn(str(newer_comment.id), first_blob)
+        self.assertIn(str(self.comment_by_b.id), second_blob)
+
+
+
+
     def test_comments_api_get_comments_on_entry_by_fqid(self):
         paths = [
             f"/api/entries/{self.encoded_entry_fqid}/comments/",
@@ -1435,6 +1463,75 @@ class APICommentsAndCommentedTests(TestCase):
 
         joined = json.dumps(items)
         self.assertIn("Nice post!", joined)
+
+
+    def test_comments_api_invalid_page_and_size_return_400_serial_and_fqid(self):
+        serial_path = f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments/"
+        fqid_path = f"/api/entries/{self.encoded_entry_fqid}/comments/"
+
+        self.client.force_login(self.user_a)
+        try:
+            for path in (serial_path, fqid_path):
+                for bad_query in ({"page": 0, "size": 5}, {"page": 1, "size": 0}):
+                    resp = self.client.get(path, bad_query)
+                    self.assertEqual(resp.status_code, 400)
+        finally:
+            self.client.logout()
+
+    # Mar20-This test is separate from the previous one because it needs 
+    # to create a new comment with a later timestamp, and we want to be 
+    # sure that the API returns that comment first regardless of whether we're 
+    # querying by serial or fqid.
+    def test_comments_api_list_is_newest_first(self):
+        newer_comment = Comment.objects.create(
+            author=self.author_b,
+            post=self.post_a,
+            content="Newest comment",
+            contentType="text/plain",
+        )
+
+        paths = [
+            f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments/",
+            f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments",
+        ]
+        _, resp = self._first_non_404_get(paths, auth_user=self.user_a)
+        self.assertEqual(resp.status_code, 200)
+
+        items = self._extract_list(resp.json())
+        self.assertGreaterEqual(len(items), 2)
+
+        first_blob = json.dumps(items[0])
+        second_blob = json.dumps(items[1])
+        self.assertIn(str(newer_comment.id), first_blob)
+        self.assertIn(str(self.comment_by_b.id), second_blob)
+
+        def test_comments_api_invalid_page_and_size_return_400_serial_and_fqid(self):
+            serial_path = f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments/"
+            fqid_path = f"/api/entries/{self.encoded_entry_fqid}/comments/"
+
+            self.client.force_login(self.user_a)
+            try:
+                for path in (serial_path, fqid_path):
+                    for bad_query in ({"page": 0, "size": 5}, {"page": 1, "size": 0}):
+                        resp = self.client.get(path, bad_query)
+                        self.assertEqual(resp.status_code, 400)
+            finally:
+                self.client.logout()
+
+
+    def test_comments_api_invalid_page_and_size_return_400_serial_and_fqid(self):
+        serial_path = f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments/"
+        fqid_path = f"/api/entries/{self.encoded_entry_fqid}/comments/"
+
+        self.client.force_login(self.user_a)
+        try:
+            for path in (serial_path, fqid_path):
+                for bad_query in ({"page": 0, "size": 5}, {"page": 1, "size": 0}):
+                    resp = self.client.get(path, bad_query)
+                    self.assertEqual(resp.status_code, 400)
+        finally:
+            self.client.logout()
+
 
     def test_comments_api_get_single_comment_by_remote_comment_fqid(self):
         paths = [
@@ -1462,6 +1559,12 @@ class APICommentsAndCommentedTests(TestCase):
         payload = resp.json()
         items = self._extract_list(payload)
         self.assertGreaterEqual(len(items), 1)
+        if isinstance(payload, dict):
+            self.assertEqual(payload.get("type"), "comments")
+            self.assertIn("id", payload)
+            self.assertIn("web", payload)
+            self.assertIn("src", payload)
+            self.assertGreaterEqual(len(payload["src"]), 1)
 
         joined = json.dumps(items)
         self.assertIn("Nice post!", joined)
@@ -1529,3 +1632,446 @@ class APICommentsAndCommentedTests(TestCase):
                 content="Posted through commented API"
             ).exists()
         )
+
+class APIInboxEntryAndCommentTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+
+        # local author who receives things in their inbox
+        self.user_local = User.objects.create_user(username="inbox_local", password="pw")
+        self.author_local = Author.objects.create(
+            user=self.user_local,
+            displayName="Local Author",
+            host="http://testserver/api/",
+        )
+        Inbox.objects.get_or_create(author=self.author_local)
+
+        # remote author who sends entries/comments (already known to this node)
+        self.user_remote = User.objects.create_user(username="inbox_remote", password="pw")
+        self.author_remote = Author.objects.create(
+            user=self.user_remote,
+            displayName="Remote Author",
+            host="http://remotenode/api/",
+        )
+        Inbox.objects.get_or_create(author=self.author_remote)
+
+        self.inbox_url = f"/api/authors/{self.author_local.id}/inbox"
+
+    def _entry_body(self, author, post_api_url, post_web_url):
+        return {
+            "type": "entry",
+            "id": post_api_url,
+            "web": post_web_url,
+            "title": "Remote Entry",
+            "content": "Hello from remote",
+            "contentType": "text/plain",
+            "visibility": "PUBLIC",
+            "author": {
+                "type": "author",
+                "id": author.api_url,
+                "host": author.host,
+                "displayName": author.displayName,
+                "github": author.github or "",
+                "profileImage": author.profileImage or "",
+                "web": author.url,
+            },
+        }
+
+    def _comment_body(self, commenter, post, comment_api_url):
+        return {
+            "type": "comment",
+            "id": comment_api_url,
+            "author": {
+                "type": "author",
+                "id": commenter.api_url,
+                "host": commenter.host,
+                "displayName": commenter.displayName,
+                "github": commenter.github or "",
+                "profileImage": commenter.profileImage or "",
+                "web": commenter.url,
+            },
+            "comment": "Nice entry!",
+            "contentType": "text/plain",
+            "entry": post.api_url,
+        }
+
+    def test_inbox_entry_saved_to_db(self):
+        """Entry POSTed to inbox is saved as a Post and added to inbox."""
+        self.client.login(username="inbox_remote", password="pw")
+
+        post_api_url = f"{self.author_remote.api_url}/entries/{uuid.uuid4()}"
+        post_web_url = f"{self.author_remote.url}/posts/{uuid.uuid4()}"
+
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(self._entry_body(self.author_remote, post_api_url, post_web_url)),
+            content_type="application/json",
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json().get("message"), "Post saved")
+        self.assertTrue(Post.objects.filter(api_url=post_api_url).exists())
+        post = Post.objects.get(api_url=post_api_url)
+        self.assertIn(post, self.author_local.inbox.posts.all())
+
+    def test_inbox_entry_fields_saved_correctly(self):
+        """Entry title, content, contentType, visibility are stored correctly."""
+        self.client.login(username="inbox_remote", password="pw")
+
+        post_api_url = f"{self.author_remote.api_url}/entries/{uuid.uuid4()}"
+        post_web_url = f"{self.author_remote.url}/posts/{uuid.uuid4()}"
+
+        self.client.post(
+            self.inbox_url,
+            data=json.dumps(self._entry_body(self.author_remote, post_api_url, post_web_url)),
+            content_type="application/json",
+        )
+
+        post = Post.objects.get(api_url=post_api_url)
+        self.assertEqual(post.title, "Remote Entry")
+        self.assertEqual(post.content, "Hello from remote")
+        self.assertEqual(post.content_type, "text/plain")
+        self.assertEqual(post.visibility, "PUBLIC")
+
+
+    def test_inbox_entry_unauthenticated_returns_401(self):
+        """Unauthenticated POST to inbox is rejected."""
+        post_api_url = f"{self.author_remote.api_url}/entries/{uuid.uuid4()}"
+        post_web_url = f"{self.author_remote.url}/posts/{uuid.uuid4()}"
+
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(self._entry_body(self.author_remote, post_api_url, post_web_url)),
+            content_type="application/json",
+        )
+
+        self.assertIn(resp.status_code, [401, 403])
+        
+
+    def test_inbox_comment_saved_to_db(self):
+        """Comment POSTed to inbox is saved against the correct local post."""
+        self.client.login(username="inbox_remote", password="pw")
+
+        local_post = Post.objects.create(
+            author=self.author_local,
+            title="Local Post",
+            content="content",
+            content_type="text/plain",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+        )
+
+        comment_api_url = f"{self.author_remote.api_url}/commented/{uuid.uuid4()}"
+
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(self._comment_body(self.author_remote, local_post, comment_api_url)),
+            content_type="application/json",
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json().get("message"), "Comment saved")
+        self.assertTrue(Comment.objects.filter(api_url=comment_api_url).exists())
+        comment = Comment.objects.get(api_url=comment_api_url)
+        self.assertEqual(comment.post, local_post)
+        self.assertEqual(comment.content, "Nice entry!")
+
+    def test_inbox_comment_duplicate_is_idempotent(self):
+        """Sending the same comment twice does not create a duplicate."""
+        self.client.login(username="inbox_remote", password="pw")
+
+        local_post = Post.objects.create(
+            author=self.author_local,
+            title="Post",
+            content="content",
+            content_type="text/plain",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+        )
+
+        comment_api_url = f"{self.author_remote.api_url}/commented/{uuid.uuid4()}"
+        body = json.dumps(self._comment_body(self.author_remote, local_post, comment_api_url))
+
+        self.client.post(self.inbox_url, data=body, content_type="application/json")
+        self.client.post(self.inbox_url, data=body, content_type="application/json")
+
+        self.assertEqual(Comment.objects.filter(api_url=comment_api_url).count(), 1)
+
+    def test_inbox_comment_unknown_entry_returns_404(self):
+        """Comment referencing an entry not on this node returns 404."""
+        self.client.login(username="inbox_remote", password="pw")
+
+        # make a fake post object just to build the body, but don't save it to db
+        fake_post_api_url = f"http://remotenode/api/authors/{uuid.uuid4()}/entries/{uuid.uuid4()}"
+        comment_api_url = f"{self.author_remote.api_url}/commented/{uuid.uuid4()}"
+
+        body = {
+            "type": "comment",
+            "id": comment_api_url,
+            "author": {
+                "type": "author",
+                "id": self.author_remote.api_url,
+                "host": self.author_remote.host,
+                "displayName": self.author_remote.displayName,
+                "web": self.author_remote.url,
+            },
+            "comment": "This entry doesn't exist here",
+            "contentType": "text/plain",
+            "entry": fake_post_api_url,
+        }
+
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(body),
+            content_type="application/json",
+        )
+
+        self.assertEqual(resp.status_code, 404)
+
+    def test_inbox_entry_unknown_author_creates_minimal_and_saves(self):
+        """Entry from an unknown author creates a bare minimum author and saves the post."""
+        self.client.login(username="inbox_local", password="pw")
+
+        post_api_url = f"http://unknownnode/api/authors/{uuid.uuid4()}/entries/{uuid.uuid4()}"
+        body = {
+            "type": "entry",
+            "id": post_api_url,
+            "web": "http://unknownnode/authors/x/posts/x",
+            "title": "Ghost Entry",
+            "content": "...",
+            "contentType": "text/plain",
+            "visibility": "PUBLIC",
+            "author": {
+                "type": "author",
+                "id": "http://unknownnode/api/authors/doesnotexist",
+                "host": "http://unknownnode/api/",
+                "displayName": "Ghost",
+                "web": "http://unknownnode/authors/doesnotexist",
+                "github": "",
+                "profileImage": "",
+            },
+        }
+
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(body),
+            content_type="application/json",
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(Post.objects.filter(api_url=post_api_url).exists())
+        self.assertTrue(Author.objects.filter(api_url="http://unknownnode/api/authors/doesnotexist").exists())
+        
+    def test_inbox_comment_unknown_author_is_accepted_and_creates_author_and_comment(self):
+        """Comment from unknown remote author is accepted and creates Author + Comment."""
+        self.client.login(username="inbox_local", password="pw")
+
+        local_post = Post.objects.create(
+            author=self.author_local,
+            title="Post",
+            content="content",
+            content_type="text/plain",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+        )
+
+        body = {
+            "type": "comment",
+            "id": f"http://unknownnode/api/authors/x/commented/{uuid.uuid4()}",
+            "author": {
+                "type": "author",
+                "id": "http://unknownnode/api/authors/doesnotexist",
+                "host": "http://unknownnode/api/",
+                "displayName": "Ghost",
+                "web": "http://unknownnode/authors/doesnotexist",
+                "github": "",
+                "profileImage": "",
+            },
+            "comment": "Ghost comment",
+            "contentType": "text/plain",
+            "entry": local_post.api_url,
+        }
+
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(body),
+            content_type="application/json",
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(
+            Author.objects.filter(api_url="http://unknownnode/api/authors/doesnotexist").exists()
+        )
+        self.assertTrue(Comment.objects.filter(api_url=body["id"]).exists())
+
+    def test_inbox_comment_unknown_author_duplicate_is_idempotent(self):
+        """Duplicate payload for unknown author comment is idempotent."""
+        self.client.login(username="inbox_local", password="pw")
+
+        local_post = Post.objects.create(
+            author=self.author_local,
+            title="Post",
+            content="content",
+            content_type="text/plain",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+        )
+
+        comment_id = f"http://unknownnode/api/authors/x/commented/{uuid.uuid4()}"
+        body = {
+            "type": "comment",
+            "id": comment_id,
+            "author": {
+                "type": "author",
+                "id": "http://unknownnode/api/authors/ghost-dup",
+                "host": "http://unknownnode/api/",
+                "displayName": "Ghost Dup",
+                "web": "http://unknownnode/authors/ghost-dup",
+                "github": "",
+                "profileImage": "",
+            },
+            "comment": "Ghost duplicate comment",
+            "contentType": "text/plain",
+            "entry": local_post.api_url,
+        }
+        payload = json.dumps(body)
+
+        first = self.client.post(self.inbox_url, data=payload, content_type="application/json")
+        second = self.client.post(self.inbox_url, data=payload, content_type="application/json")
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(Comment.objects.filter(api_url=comment_id).count(), 1)
+        
+class PushToRemoteTests(TestCase):
+    def setUp(self):
+        self.user_local = User.objects.create_user(username="push_local", password="pw")
+        self.author_local = Author.objects.create(
+            user=self.user_local,
+            displayName="Local Author",
+            host="http://testserver/api/",
+        )
+        Inbox.objects.get_or_create(author=self.author_local)
+
+        # remote follower on a different node
+        self.user_remote = User.objects.create_user(username="push_remote", password="pw")
+        self.author_remote = Author.objects.create(
+            displayName="Remote Follower",
+            host="http://remotenode/api/",
+        )
+        Inbox.objects.get_or_create(author=self.author_remote)
+
+        # make remote author a follower of local author
+        self.author_local.followers.add(self.author_remote)
+
+        # enabled node for remotenode
+        self.node = Node.objects.create(
+            url="http://remotenode/api/",
+            username="remoteuser",
+            password="remotepass",
+            is_enabled=True,
+        )
+
+    def _make_post(self, visibility):
+        return Post.objects.create(
+            author=self.author_local,
+            title="Test Push",
+            content="Hello remote",
+            content_type="text/plain",
+            visibility=visibility,
+            type=Post.Type.TEXT,
+        )
+
+    @patch("authors.helpers.requests.post")
+    def test_public_post_pushed_to_remote(self, mock_post):
+        """Public post is pushed to remote follower's inbox."""
+        from authors.helpers import push_post_to_remote
+        post = self._make_post(Post.Visibility.PUBLIC)
+        push_post_to_remote(post, self.author_local)
+
+        self.assertTrue(mock_post.called)
+        called_url = mock_post.call_args[0][0]
+        self.assertIn(str(self.author_remote.id), called_url)
+        self.assertIn("inbox", called_url)
+
+    @patch("authors.helpers.requests.post")
+    def test_friends_only_post_not_pushed_to_follower(self, mock_post):
+        """Friends-only post is not pushed to a follower who is not a friend."""
+        from authors.helpers import push_post_to_remote
+        post = self._make_post(Post.Visibility.FRIENDS)
+        push_post_to_remote(post, self.author_local)
+
+        self.assertFalse(mock_post.called)
+
+    @patch("authors.helpers.requests.post")
+    def test_friends_only_post_pushed_to_friend(self, mock_post):
+        """Friends-only post is pushed to a remote friend."""
+        from authors.helpers import push_post_to_remote
+        # upgrade remote author from follower to friend
+        self.author_local.followers.remove(self.author_remote)
+        self.author_local.friends.add(self.author_remote)
+
+        post = self._make_post(Post.Visibility.FRIENDS)
+        push_post_to_remote(post, self.author_local)
+
+        self.assertTrue(mock_post.called)
+
+    @patch("authors.helpers.requests.post")
+    def test_disabled_node_not_pushed_to(self, mock_post):
+        """
+        US: node admin can disable connections.
+        Disabled node should not receive any pushes.
+        """
+        from authors.helpers import push_post_to_remote
+        self.node.is_enabled = False
+        self.node.save()
+
+        post = self._make_post(Post.Visibility.PUBLIC)
+        push_post_to_remote(post, self.author_local)
+
+        self.assertFalse(mock_post.called)
+
+    @patch("authors.helpers.requests.post")
+    def test_local_follower_not_pushed_to(self, mock_post):
+        """Local followers are not pushed to via HTTP — they get posts through inbox directly."""
+        from authors.helpers import push_post_to_remote
+        # add a local follower (same host)
+        local_follower = Author.objects.create(
+            displayName="Local Follower",
+            host="http://testserver/api/",
+        )
+        self.author_local.followers.add(local_follower)
+
+        post = self._make_post(Post.Visibility.PUBLIC)
+        push_post_to_remote(post, self.author_local)
+
+        # only the remote follower should be pushed to, not the local one
+        for c in mock_post.call_args_list:
+            self.assertNotIn(str(local_follower.id), c[0][0])
+
+    @patch("authors.helpers.requests.post")
+    def test_push_uses_node_credentials(self, mock_post):
+        """Push uses the node's HTTP Basic Auth credentials."""
+        from authors.helpers import push_post_to_remote
+        post = self._make_post(Post.Visibility.PUBLIC)
+        push_post_to_remote(post, self.author_local)
+
+        self.assertTrue(mock_post.called)
+        kwargs = mock_post.call_args[1]
+        self.assertEqual(kwargs["auth"], ("remoteuser", "remotepass"))
+
+    @patch("authors.helpers.requests.post")
+    def test_push_body_contains_correct_fields(self, mock_post):
+        """Push body contains all required entry fields."""
+        from authors.helpers import push_post_to_remote
+        post = self._make_post(Post.Visibility.PUBLIC)
+        push_post_to_remote(post, self.author_local)
+
+        self.assertTrue(mock_post.called)
+        kwargs = mock_post.call_args[1]
+        body = kwargs["json"]
+        self.assertEqual(body["type"], "entry")
+        self.assertEqual(body["title"], "Test Push")
+        self.assertEqual(body["content"], "Hello remote")
+        self.assertEqual(body["visibility"], "PUBLIC")
+        self.assertIn("author", body)

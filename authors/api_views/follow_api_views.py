@@ -29,7 +29,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from authors.serializers import AuthorSerializer, PostCreateSerializer, PostSerializer, EntrySerializer
+from authors.serializers import AuthorSerializer, EntrySerializer, FollowRequestSerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
@@ -40,7 +40,7 @@ from drf_spectacular.types import OpenApiTypes
     summary="Get a list authors that the selected author is following",
     description="""**When to use**: When the author wants a list of authors they are following.  
     **Why use it**: Allows the use of third-party ui while communicating with our server.
-    **How to use**: Send GET \"/api/authors/<id>/following/<url_encoded_fqid>/\"."""
+    **How to use**: Send GET \"/api/authors/{id}/following/\"."""
     ,
     responses={
         200: OpenApiResponse(response=AuthorSerializer(many=True), description="Operation successfull", examples=[
@@ -86,7 +86,7 @@ def api_following_list(request, id):
     summary="Get a list of the selected author's followers",
     description="""**When to use**: When the author wants a list of followers.  
     **Why use it**: Allows the use of third-party ui while communicating with our server.
-    **How to use**: Send GET \"/api/authors/<id>/followers/<url_encoded_fqid>/\"."""
+    **How to use**: Send GET \"/api/authors/{id}/followers/\"."""
     ,
     responses={
         200: OpenApiResponse(response=AuthorSerializer(many=True), description="Operation successfull", examples=[
@@ -133,7 +133,7 @@ def api_followers_list(request, id):
     summary="Check if following author",
     description="""**When to use**: When the author wants check if they are following another author.  
     **Why use it**: Allows the use of third-party ui while communicating with our server.
-    **How to use**: Send GET to \"/api/authors/<id>/following/<url_encoded_fqid>/\"."""
+    **How to use**: Send GET to \"/api/authors/{id}/following/{fqid}/\"."""
     ,
     responses={
         200: OpenApiResponse(response=AuthorSerializer(), description="Operation successfull", examples=[OpenApiExample(
@@ -154,7 +154,7 @@ def api_followers_list(request, id):
     summary="send follow request",
     description="""**When to use**: When the author wants follow (send request) to another author.  
     **Why use it**: Allows the use of third-party ui while communicating with our server.
-    **How to use**: Send PUT to \"/api/authors/<id>/following/<url_encoded_fqid>/\"."""
+    **How to use**: Send PUT to \"/api/authors/{id}/following/{fqid}/\"."""
     ,
     responses={
         200: OpenApiResponse(description="Successfully sent follow request to fqid"),
@@ -167,7 +167,7 @@ def api_followers_list(request, id):
     summary="unfollow an author",
     description="""**When to use**: When the author wants to unfollow another author.  
     **Why use it**: Allows the use of third-party ui while communicating with our server.
-    **How to use**: Send DELETE to \"/api/authors/<id>/following/<url_encoded_fqid>/\"."""
+    **How to use**: Send DELETE to \"/api/authors/{id}/following/{fqid}/\"."""
     ,
     responses={
         200: OpenApiResponse(description="Successfully unfollowed fqid author or revoked follow request"),
@@ -180,9 +180,9 @@ def api_followers_list(request, id):
 @permission_classes([IsAuthenticated])
 def api_following(request, id, fqid):
     """
-    GET    /api/authors/{id}/following/{url_encoded_fqid} - check if following fqid author
-    PUT    /api/authors/{id}/following/{url_encoded_fqid} - send a follow request to fqid author
-    DELETE /api/authors/{id}/following/{url_encoded_fqid} - unfollow fqid author
+    GET    /api/authors/{id}/following/{fqid} - check if following fqid author
+    PUT    /api/authors/{id}/following/{fqid} - send a follow request to fqid author
+    DELETE /api/authors/{id}/following/{fqid} - unfollow fqid author
     """
     author = get_object_or_404(Author, id=id)
     if not (hasattr(request.user, "author") and request.user.author==author):
@@ -237,7 +237,7 @@ def api_following(request, id, fqid):
     summary="Check if an author in followers",
     description="""**When to use**: When the author wants check if another author is a follower.  
     **Why use it**: Allows the use of third-party ui while communicating with our server and communication between node servers.
-    **How to use**: Send GET to \"/api/authors/<id>/followers/<url_encoded_fqid>/\"."""
+    **How to use**: Send GET to \"/api/authors/{id}/followers/{fqid}/\"."""
     ,
     responses={
         200: OpenApiResponse(response=AuthorSerializer(), description="fqid author is a follower", examples=[OpenApiExample(
@@ -258,7 +258,7 @@ def api_following(request, id, fqid):
     summary="To accept follow request",
     description="""**When to use**: When the author wants to accept a follow request.  
     **Why use it**: Allows the use of third-party ui while communicating with our server.
-    **How to use**: Send PUT to \"/api/authors/<id>/followers/<url_encoded_fqid>/\"."""
+    **How to use**: Send PUT to \"/api/authors/{id}/followers/{fqid}/\"."""
     ,
     responses={
         200: OpenApiResponse(description="Successfully accepted fqid author's request"),
@@ -271,7 +271,7 @@ def api_following(request, id, fqid):
     summary="decline follow request/remove follower",
     description="""**When to use**: When the author wants to deny follow request or remove another author from followers.  
     **Why use it**: Allows the use of third-party ui while communicating with our server.
-    **How to use**: Send DELETE to \"/api/authors/<id>/followers/<url_encoded_fqid>/\"."""
+    **How to use**: Send DELETE to \"/api/authors/{id}/followers/{fqid}/\"."""
     ,
     responses={
         200: OpenApiResponse(description="Successfully removed fqid author form followers and/or request their request"),
@@ -401,11 +401,10 @@ def api_follow_requests(request, author_id):
     # Loop directly over incoming_follow_requests to match API specs
     follow_requests = []
     for actor in inbox.incoming_follow_requests.all():
-        follow_requests.append({
-            "type": "follow",
-            "summary": f"{actor.displayName} wants to follow {author.displayName}",
-            "actor": AuthorSerializer(actor).data,      # serializer already displays full ids
-            "object": AuthorSerializer(author).data
-        })
+        data = {
+            "actor": actor,
+            "object": author
+        }
+        follow_requests.append(FollowRequestSerializer(data).data)
 
     return Response({"type": "follow_requests", "items": follow_requests})

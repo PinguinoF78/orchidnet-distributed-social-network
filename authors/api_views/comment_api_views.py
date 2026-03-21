@@ -29,7 +29,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from authors.serializers import AuthorSerializer, PostCreateSerializer, PostSerializer, EntrySerializer
+from authors.serializers import AuthorSerializer, EntrySerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
@@ -125,21 +125,28 @@ Comments should be returned newest first.
 @api_view(["GET"])
 def api_entry_comments(request, author_id, post_id):
     post = get_object_or_404(Post, id=post_id, author_id=author_id)
-    comments = Comment.objects.filter(post=post).select_related("author").order_by("published")
-    
+    comments = Comment.objects.filter(post=post).select_related("author").order_by("-published")
+
     # Pagination
-    page = int(request.GET.get('page', 1))
-    size = int(request.GET.get('size', 50))
+    try:
+        page = int(request.GET.get("page", 1))
+        size = int(request.GET.get("size", 5))
+        if page < 1 or size < 1:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({"error": "Invalid page or size"}, status=400)
+
     start = (page - 1) * size
-    
     paginated = comments[start:start + size]
     
     return JsonResponse({
         "type": "comments",
-        "page": page,
+        "id": post.api_url + "/comments", # added — spec requires this
+        "web": post.url,
+        "page_number": page,
         "size": size,
         "count": comments.count(),
-        "comments": [_comment_to_api(c) for c in paginated]
+        "src": [_comment_to_api(c) for c in paginated],
     })
 
 
@@ -243,20 +250,27 @@ def api_entry_comments_fqid(request, fqid):  # Fixed parameter name!
     if not post:
         return JsonResponse({"detail": "Not found."}, status=404)
         
-    comments = Comment.objects.filter(post=post).select_related("author").order_by("published")
-    
-    page = int(request.GET.get('page', 1))
-    size = int(request.GET.get('size', 50))
+    comments = Comment.objects.filter(post=post).select_related("author").order_by("-published")
+
+    try:
+        page = int(request.GET.get("page", 1))
+        size = int(request.GET.get("size", 5))
+        if page < 1 or size < 1:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({"error": "Invalid page or size"}, status=400)
+
     start = (page - 1) * size
-    
     paginated = comments[start:start + size]
     
     return JsonResponse({
         "type": "comments",
-        "page": page,
+        "id": post.api_url + "/comments",
+        "web": post.url,
+        "page_number": page,
         "size": size,
         "count": comments.count(),
-        "comments": [_comment_to_api(c) for c in paginated]
+        "src": [_comment_to_api(c) for c in paginated],
     })
 
 
@@ -525,10 +539,12 @@ def api_author_commented(request, author_id):
 
         return JsonResponse({
             "type": "comments",
-            "page": page,
+            "id": f"{author.api_url}/commented",
+            "web": author.url,
+            "page_number": page,
             "size": size,
             "count": comments.count(),
-            "comments": [_comment_to_api(c) for c in paginated_comments],
+            "src": [_comment_to_api(c) for c in paginated_comments],
         })
 
     if not request.user.is_authenticated or not hasattr(request.user, "author") or request.user.author != author:
