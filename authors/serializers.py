@@ -50,6 +50,7 @@ class EntrySerializer(serializers.ModelSerializer):
     description = serializers.SerializerMethodField()
     published = serializers.SerializerMethodField()
     author = AuthorSerializer(read_only=True)
+    visibility = serializers.SerializerMethodField()        # # US 02.10
     # comments = CommentsSerializer(read_only=True)
     # likes = LikesSerializer(read_only=True)
 
@@ -60,6 +61,11 @@ class EntrySerializer(serializers.ModelSerializer):
 
     def get_published(self, obj):
         return obj.created_at
+    
+    def get_visibility(self, obj):      # US 02.10
+        if obj.is_deleted:
+            return "DELETED"
+        return obj.visibility
     
     def get_description(self, obj):
         return obj.title        # TODO: temporary solution
@@ -92,7 +98,9 @@ class FollowRequestSerializer(serializers.Serializer):
     object = AuthorSerializer()
 
     def get_summary(self, obj):
-        return f"{obj['actor'].displayName} wants to follow {obj['object'].displayName}"
+        actor = obj["actor"]
+        target = obj["object"]
+        return f"{actor.displayName} wants to follow {target.displayName}"
     
 
 

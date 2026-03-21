@@ -52,7 +52,7 @@ Edit Post
         <div id="content-space">
         {% if post.type == "IMAGE" %}
             <input type="file" id="image_input" accept="image/*" name="img">
-            <img id="image_preview" src="data:{{ post.content_type }};base64,{{ post.content }}">
+            <img id="image_preview" src="data:{{ post.contentType }};base64,{{ post.content }}">
             <textarea hidden name="content" id="text_input" rows="5" placeholder="Write your post here..."></textarea>
         {% else %}
             <input hidden type="file" id="image_input" accept="image/*" name="img">
