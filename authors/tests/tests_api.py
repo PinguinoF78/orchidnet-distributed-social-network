@@ -1423,6 +1423,32 @@ class APICommentsAndCommentedTests(TestCase):
         if isinstance(first, dict) and first.get("type") == "comment":
             self._assert_is_comment_object(first)
 
+    def test_comments_api_list_is_newest_first(self):
+        newer_comment = Comment.objects.create(
+            author=self.author_b,
+            post=self.post_a,
+            content="Newest comment",
+            contentType="text/plain",
+        )
+
+        paths = [
+            f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments/",
+            f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments",
+        ]
+        _, resp = self._first_non_404_get(paths, auth_user=self.user_a)
+        self.assertEqual(resp.status_code, 200)
+
+        items = self._extract_list(resp.json())
+        self.assertGreaterEqual(len(items), 2)
+
+        first_blob = json.dumps(items[0])
+        second_blob = json.dumps(items[1])
+        self.assertIn(str(newer_comment.id), first_blob)
+        self.assertIn(str(self.comment_by_b.id), second_blob)
+
+
+
+
     def test_comments_api_get_comments_on_entry_by_fqid(self):
         paths = [
             f"/api/entries/{self.encoded_entry_fqid}/comments/",
@@ -1437,6 +1463,75 @@ class APICommentsAndCommentedTests(TestCase):
 
         joined = json.dumps(items)
         self.assertIn("Nice post!", joined)
+
+
+    def test_comments_api_invalid_page_and_size_return_400_serial_and_fqid(self):
+        serial_path = f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments/"
+        fqid_path = f"/api/entries/{self.encoded_entry_fqid}/comments/"
+
+        self.client.force_login(self.user_a)
+        try:
+            for path in (serial_path, fqid_path):
+                for bad_query in ({"page": 0, "size": 5}, {"page": 1, "size": 0}):
+                    resp = self.client.get(path, bad_query)
+                    self.assertEqual(resp.status_code, 400)
+        finally:
+            self.client.logout()
+
+    # Mar20-This test is separate from the previous one because it needs 
+    # to create a new comment with a later timestamp, and we want to be 
+    # sure that the API returns that comment first regardless of whether we're 
+    # querying by serial or fqid.
+    def test_comments_api_list_is_newest_first(self):
+        newer_comment = Comment.objects.create(
+            author=self.author_b,
+            post=self.post_a,
+            content="Newest comment",
+            contentType="text/plain",
+        )
+
+        paths = [
+            f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments/",
+            f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments",
+        ]
+        _, resp = self._first_non_404_get(paths, auth_user=self.user_a)
+        self.assertEqual(resp.status_code, 200)
+
+        items = self._extract_list(resp.json())
+        self.assertGreaterEqual(len(items), 2)
+
+        first_blob = json.dumps(items[0])
+        second_blob = json.dumps(items[1])
+        self.assertIn(str(newer_comment.id), first_blob)
+        self.assertIn(str(self.comment_by_b.id), second_blob)
+
+        def test_comments_api_invalid_page_and_size_return_400_serial_and_fqid(self):
+            serial_path = f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments/"
+            fqid_path = f"/api/entries/{self.encoded_entry_fqid}/comments/"
+
+            self.client.force_login(self.user_a)
+            try:
+                for path in (serial_path, fqid_path):
+                    for bad_query in ({"page": 0, "size": 5}, {"page": 1, "size": 0}):
+                        resp = self.client.get(path, bad_query)
+                        self.assertEqual(resp.status_code, 400)
+            finally:
+                self.client.logout()
+
+
+    def test_comments_api_invalid_page_and_size_return_400_serial_and_fqid(self):
+        serial_path = f"/api/authors/{self.author_a.id}/entries/{self.post_a.id}/comments/"
+        fqid_path = f"/api/entries/{self.encoded_entry_fqid}/comments/"
+
+        self.client.force_login(self.user_a)
+        try:
+            for path in (serial_path, fqid_path):
+                for bad_query in ({"page": 0, "size": 5}, {"page": 1, "size": 0}):
+                    resp = self.client.get(path, bad_query)
+                    self.assertEqual(resp.status_code, 400)
+        finally:
+            self.client.logout()
+
 
     def test_comments_api_get_single_comment_by_remote_comment_fqid(self):
         paths = [
@@ -1464,6 +1559,12 @@ class APICommentsAndCommentedTests(TestCase):
         payload = resp.json()
         items = self._extract_list(payload)
         self.assertGreaterEqual(len(items), 1)
+        if isinstance(payload, dict):
+            self.assertEqual(payload.get("type"), "comments")
+            self.assertIn("id", payload)
+            self.assertIn("web", payload)
+            self.assertIn("src", payload)
+            self.assertGreaterEqual(len(payload["src"]), 1)
 
         joined = json.dumps(items)
         self.assertIn("Nice post!", joined)
@@ -1761,8 +1862,8 @@ class APIInboxEntryAndCommentTests(TestCase):
         self.assertTrue(Post.objects.filter(api_url=post_api_url).exists())
         self.assertTrue(Author.objects.filter(api_url="http://unknownnode/api/authors/doesnotexist").exists())
         
-    def test_inbox_comment_unknown_author_returns_400(self):
-        """Comment from an author not in the local db returns 400."""
+    def test_inbox_comment_unknown_author_is_accepted_and_creates_author_and_comment(self):
+        """Comment from unknown remote author is accepted and creates Author + Comment."""
         self.client.login(username="inbox_local", password="pw")
 
         local_post = Post.objects.create(
@@ -1783,6 +1884,8 @@ class APIInboxEntryAndCommentTests(TestCase):
                 "host": "http://unknownnode/api/",
                 "displayName": "Ghost",
                 "web": "http://unknownnode/authors/doesnotexist",
+                "github": "",
+                "profileImage": "",
             },
             "comment": "Ghost comment",
             "contentType": "text/plain",
@@ -1795,7 +1898,50 @@ class APIInboxEntryAndCommentTests(TestCase):
             content_type="application/json",
         )
 
-        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(
+            Author.objects.filter(api_url="http://unknownnode/api/authors/doesnotexist").exists()
+        )
+        self.assertTrue(Comment.objects.filter(api_url=body["id"]).exists())
+
+    def test_inbox_comment_unknown_author_duplicate_is_idempotent(self):
+        """Duplicate payload for unknown author comment is idempotent."""
+        self.client.login(username="inbox_local", password="pw")
+
+        local_post = Post.objects.create(
+            author=self.author_local,
+            title="Post",
+            content="content",
+            content_type="text/plain",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+        )
+
+        comment_id = f"http://unknownnode/api/authors/x/commented/{uuid.uuid4()}"
+        body = {
+            "type": "comment",
+            "id": comment_id,
+            "author": {
+                "type": "author",
+                "id": "http://unknownnode/api/authors/ghost-dup",
+                "host": "http://unknownnode/api/",
+                "displayName": "Ghost Dup",
+                "web": "http://unknownnode/authors/ghost-dup",
+                "github": "",
+                "profileImage": "",
+            },
+            "comment": "Ghost duplicate comment",
+            "contentType": "text/plain",
+            "entry": local_post.api_url,
+        }
+        payload = json.dumps(body)
+
+        first = self.client.post(self.inbox_url, data=payload, content_type="application/json")
+        second = self.client.post(self.inbox_url, data=payload, content_type="application/json")
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(Comment.objects.filter(api_url=comment_id).count(), 1)
         
 class PushToRemoteTests(TestCase):
     def setUp(self):

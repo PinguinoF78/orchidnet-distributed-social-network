@@ -125,13 +125,18 @@ Comments should be returned newest first.
 @api_view(["GET"])
 def api_entry_comments(request, author_id, post_id):
     post = get_object_or_404(Post, id=post_id, author_id=author_id)
-    comments = Comment.objects.filter(post=post).select_related("author").order_by("published")
-    
+    comments = Comment.objects.filter(post=post).select_related("author").order_by("-published")
+
     # Pagination
-    page = int(request.GET.get('page', 1))
-    size = int(request.GET.get('size', 50))
+    try:
+        page = int(request.GET.get("page", 1))
+        size = int(request.GET.get("size", 5))
+        if page < 1 or size < 1:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({"error": "Invalid page or size"}, status=400)
+
     start = (page - 1) * size
-    
     paginated = comments[start:start + size]
     
     return JsonResponse({
@@ -245,12 +250,17 @@ def api_entry_comments_fqid(request, fqid):  # Fixed parameter name!
     if not post:
         return JsonResponse({"detail": "Not found."}, status=404)
         
-    comments = Comment.objects.filter(post=post).select_related("author").order_by("published")
-    
-    page = int(request.GET.get('page', 1))
-    size = int(request.GET.get('size', 50))
+    comments = Comment.objects.filter(post=post).select_related("author").order_by("-published")
+
+    try:
+        page = int(request.GET.get("page", 1))
+        size = int(request.GET.get("size", 5))
+        if page < 1 or size < 1:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({"error": "Invalid page or size"}, status=400)
+
     start = (page - 1) * size
-    
     paginated = comments[start:start + size]
     
     return JsonResponse({
@@ -529,6 +539,8 @@ def api_author_commented(request, author_id):
 
         return JsonResponse({
             "type": "comments",
+            "id": f"{author.api_url}/commented",
+            "web": author.url,
             "page_number": page,
             "size": size,
             "count": comments.count(),

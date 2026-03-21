@@ -87,9 +87,27 @@ class FollowRequestSerializer(serializers.Serializer):
 
 class CommentSerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="comment", read_only=True)
+    id = serializers.CharField(source="api_url", read_only=True)
+    comment = serializers.CharField(source="content")
+    entry = serializers.SerializerMethodField()
+    web = serializers.CharField(source="url", read_only=True)
+    author = AuthorSerializer(read_only=True)
 
-class CommentsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Comment
+        fields = ["type", "author", "comment", "contentType", "published", "id", "entry", "web"]
+
+    def get_entry(self, obj):
+        return obj.post.api_url
+
+class CommentsSerializer(serializers.Serializer):
     type = serializers.CharField(default="comments", read_only=True)
+    id = serializers.CharField()
+    web = serializers.CharField()
+    page_number = serializers.IntegerField()
+    size = serializers.IntegerField()
+    count = serializers.IntegerField()
+    src = CommentSerializer(many=True, read_only=True)
 
 
 
