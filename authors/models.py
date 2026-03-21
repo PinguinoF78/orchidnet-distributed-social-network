@@ -244,8 +244,8 @@ class Inbox(models.Model):
     """
     author = models.OneToOneField(Author, on_delete=models.CASCADE)
     incoming_follow_requests = models.ManyToManyField(Author, symmetrical=False, related_name="outgoing_follow_requests")
-    posts = models.ManyToManyField(Post, symmetrical=False)
-
+    posts = models.ManyToManyField(Post, symmetrical=True, related_name="sent_to")
+    
 class Comment(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False) 
     author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='comments')

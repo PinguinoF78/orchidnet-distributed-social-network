@@ -2,7 +2,7 @@
 # Imports
 # ────────────────────────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
-from authors.models import Author, Post, Inbox, Entry, Comment, Like
+from authors.models import Author, Post, Inbox, Entry, Comment, Like, Node
 from authors.forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -125,7 +125,9 @@ def push_post_to_remote(post, author):
     """
     from .models import Node
 
-    if post.visibility == Post.Visibility.PUBLIC or post.visibility == Post.Visibility.UNLISTED:
+    if post.visibility == Post.Visibility.PUBLIC:
+        reciever = list(Author.objects.get(~Q(host=author.host))) # only select remote authors
+    elif post.visibility == Post.Visibility.UNLISTED:
         reciever = list(author.followers.all()) + list(author.friends.all())
     elif post.visibility == Post.Visibility.FRIENDS:
         reciever = list(author.friends.all())

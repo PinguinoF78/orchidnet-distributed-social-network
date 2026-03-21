@@ -468,6 +468,8 @@ def edit_post(request, id, post_id):
         new_visibility = request.POST.get('visibility', post.visibility)
 
         if title and content:
+            if post.title != title or post.type != type or post.visibility != new_visibility or post.content != content:
+                post_edited = True
             old_visibility = post.visibility
             post.title = title
             post.type = type
@@ -475,7 +477,8 @@ def edit_post(request, id, post_id):
             post.content_type = content_type
             post.visibility = new_visibility
             post.save()
-            push_post_to_remote(post, author)
+            if post_edited:
+                push_post_to_remote(post, author)
 
             # Remove from inboxes if visibility is restricted
             if old_visibility != new_visibility:
