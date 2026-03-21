@@ -2,7 +2,7 @@
 # Imports
 # ────────────────────────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
-from authors.models import Author, Post, Inbox, Entry, Comment, Like
+from authors.models import Author, Post, Inbox, Entry, Comment, Like, Node
 from authors.forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -35,6 +35,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 
 from drf_spectacular.types import OpenApiTypes
+from authors.node_auth import NodeBasicAuthentication
 
 @extend_schema(
     summary="Post a follow request or entry to inbox",
@@ -126,13 +127,38 @@ from drf_spectacular.types import OpenApiTypes
 
 @api_view(["POST"])
 @csrf_exempt
-@authentication_classes([SessionAuthentication, BasicAuthentication])
+# @authentication_classes([SessionAuthentication, BasicAuthentication]) # old decorator before US 08.09
+
+# NodeBasicAuthentication checks the Node table so remote nodes can POST to inboxes using the credentials 
+# a local admin registered (US 08.09). SessionAuthentication keeps browser-based testing working.
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
 def api_inbox(request, id):
     """
     POST /api/authors/<id>/inbox - send a post, follow request, or like
     """
     # US 03.02: Require authentication for inbox
-    if not request.user.is_authenticated:
+    # if not request.user.is_authenticated:
+    #     return JsonResponse({"error": "Authentication required"}, status=401)
+
+    # Both node-to-node callers (authenticated via NodeBasicAuthentication, where request.user is the 
+    # sentinel string "node:<url>") and local session users must be authenticated. Unauthenticated POSTs 
+    # to the inbox are rejected to prevent anonymous spam (US 08.09).
+    # if not request.user and not request.auth:
+    #     return JsonResponse({"error": "Authentication required"}, status=401)
+
+    # A valid caller is either:
+    #   (a) a remote node authenticated via NodeBasicAuthentication (request.auth is a Node), or
+    #   (b) a local Django session user (request.user.is_authenticated is True).
+    # Anything else is rejected. Implements US 08.09 without breaking existing browser-based usage.
+    is_node_caller = isinstance(request.auth, Node)
+    # is_session_user = request.user and request.user.is_authenticated
+
+    # request.user is a string sentinel ("node:<url>") when NodeBasicAuthentication
+    # succeeds, so we check its type before calling .is_authenticated, which only
+    # exists on Django User objects.
+    is_session_user = hasattr(request.user, 'is_authenticated') and request.user.is_authenticated
+
+    if not is_node_caller and not is_session_user:
         return JsonResponse({"error": "Authentication required"}, status=401)
         
     author = get_object_or_404(Author, id=id)

@@ -17,6 +17,7 @@ from django.test import Client, TestCase
 from django.apps import apps 
 from rest_framework.test import APIClient
 from unittest.mock import patch
+import base64
 
 pytestmark = pytest.mark.django_db
 
@@ -86,7 +87,8 @@ def test_api_get_all_authors(client, author_a, author_b):
     assert response.status_code == 200
     data = response.json()
 
-    names = [a["displayName"] for a in data["items"]]
+    # names = [a["displayName"] for a in data["items"]]
+    names = [a["displayName"] for a in data["authors"]]
     assert "alice" in names
     assert "rachel" in names
 
@@ -169,7 +171,7 @@ def test_api_edit_post_owner(client_a, author_a):
         author=author_a,
         title="Old",
         content="Old",
-        content_type="text/plain",
+        contentType="text/plain",
         visibility=Post.Visibility.PUBLIC,
         type=Post.Type.TEXT,
     )
@@ -198,7 +200,7 @@ def test_api_edit_post_forbidden(client_b, author_a):
         author=author_a,
         title="Protected",
         content="No",
-        content_type="text/plain",
+        contentType="text/plain",
         visibility=Post.Visibility.PUBLIC,
         type=Post.Type.TEXT,
     )
@@ -256,7 +258,7 @@ def test_api_soft_delete(client_a, author_a):
         author=author_a,
         title="Delete",
         content="Bye",
-        content_type="text/plain",
+        contentType="text/plain",
         visibility=Post.Visibility.PUBLIC,
         type=Post.Type.TEXT,
     )
@@ -284,7 +286,7 @@ def test_api_stream_sorted_newest_first(client_a, author_a, author_b):
         author=author_b,
         title="Old",
         content="Old",
-        content_type="text/plain",
+        contentType="text/plain",
         visibility=Post.Visibility.PUBLIC,
         type=Post.Type.TEXT,
         created_at=timezone.now() - timezone.timedelta(minutes=10)
@@ -293,7 +295,7 @@ def test_api_stream_sorted_newest_first(client_a, author_a, author_b):
         author=author_b,
         title="New",
         content="New",
-        content_type="text/plain",
+        contentType="text/plain",
         visibility=Post.Visibility.PUBLIC,
         type=Post.Type.TEXT,
         created_at=timezone.now()
@@ -317,7 +319,7 @@ def test_api_public_visible_to_anonymous(client, author_a):
         author=author_a,
         title="Public",
         content="Visible",
-        content_type="text/plain",
+        contentType="text/plain",
         visibility=Post.Visibility.PUBLIC,
         type=Post.Type.TEXT,
     )
@@ -337,7 +339,7 @@ def test_api_unlisted_not_in_author_posts(client_a, author_a):
         author=author_a,
         title="Unlisted",
         content="Hidden",
-        content_type="text/plain",
+        contentType="text/plain",
         visibility=Post.Visibility.UNLISTED,
         type=Post.Type.TEXT,
     )
@@ -360,7 +362,7 @@ def test_unlisted_not_in_stream(client_a, author_a):
         author=author_a,
         title="Unlisted Stream",
         content="Hidden",
-        content_type="text/plain",
+        contentType="text/plain",
         visibility=Post.Visibility.UNLISTED,
         type=Post.Type.TEXT,
     )
@@ -380,7 +382,7 @@ def test_public_visible_in_other_author_stream(client_b, author_a, author_b):
         author=author_a,
         title="Global Public",
         content="Visible to all",
-        content_type="text/plain",
+        contentType="text/plain",
         visibility=Post.Visibility.PUBLIC,
         type=Post.Type.TEXT,
     )
@@ -400,7 +402,7 @@ def test_unlisted_accessible_by_link_anonymous(client, author_a):
         author=author_a,
         title="Secret Link",
         content="Accessible",
-        content_type="text/plain",
+        contentType="text/plain",
         visibility=Post.Visibility.UNLISTED,
         type=Post.Type.TEXT,
     )
@@ -419,7 +421,7 @@ def test_deleted_hidden_from_normal_users(client_a, author_a):
         author=author_a,
         title="Deleted Hidden",
         content="Gone",
-        content_type="text/plain",
+        contentType="text/plain",
         visibility=Post.Visibility.PUBLIC,
         type=Post.Type.TEXT,
         is_deleted=True,
@@ -456,7 +458,7 @@ def test_deleted_visible_to_admin(admin_client, author_a):
         author=author_a,
         title="Admin Visible",
         content="Soft deleted",
-        content_type="text/plain",
+        contentType="text/plain",
         visibility=Post.Visibility.PUBLIC,
         type=Post.Type.TEXT,
         is_deleted=True,
@@ -550,7 +552,7 @@ class APIFollowAndStreamTests(TestCase):
             author=self.author_b,
             title="Old Public",
             content="old",
-            content_type="text/plain",
+            contentType="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
             created_at=now - timedelta(minutes=10),
@@ -560,7 +562,7 @@ class APIFollowAndStreamTests(TestCase):
             author=self.author_b,
             title="New Public",
             content="new",
-            content_type="text/plain",
+            contentType="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
             created_at=now,
@@ -570,7 +572,7 @@ class APIFollowAndStreamTests(TestCase):
             author=self.author_b,
             title="Unlisted Hidden",
             content="nope",
-            content_type="text/plain",
+            contentType="text/plain",
             visibility=Post.Visibility.UNLISTED,
             type=Post.Type.TEXT,
             created_at=now - timedelta(minutes=5),
@@ -580,7 +582,7 @@ class APIFollowAndStreamTests(TestCase):
             author=self.author_b,
             title="Deleted Hidden",
             content="nope",
-            content_type="text/plain",
+            contentType="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
             is_deleted=True,
@@ -732,7 +734,7 @@ def make_post(author: Author, title="Test", visibility=Post.Visibility.PUBLIC) -
         author=author,
         title=title,
         content="content",
-        content_type="text/plain",
+        contentType="text/plain",
         visibility=visibility,
         type=Post.Type.TEXT,
     )
@@ -1351,7 +1353,7 @@ class APICommentsAndCommentedTests(TestCase):
             author=self.author_a,
             title="Post for Comments API",
             content="Hello world",
-            content_type="text/plain",
+            contentType="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
         )
@@ -1730,7 +1732,7 @@ class APIInboxEntryAndCommentTests(TestCase):
         post = Post.objects.get(api_url=post_api_url)
         self.assertEqual(post.title, "Remote Entry")
         self.assertEqual(post.content, "Hello from remote")
-        self.assertEqual(post.content_type, "text/plain")
+        self.assertEqual(post.contentType, "text/plain")
         self.assertEqual(post.visibility, "PUBLIC")
 
 
@@ -1756,7 +1758,7 @@ class APIInboxEntryAndCommentTests(TestCase):
             author=self.author_local,
             title="Local Post",
             content="content",
-            content_type="text/plain",
+            contentType="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
         )
@@ -1784,7 +1786,7 @@ class APIInboxEntryAndCommentTests(TestCase):
             author=self.author_local,
             title="Post",
             content="content",
-            content_type="text/plain",
+            contentType="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
         )
@@ -1870,7 +1872,7 @@ class APIInboxEntryAndCommentTests(TestCase):
             author=self.author_local,
             title="Post",
             content="content",
-            content_type="text/plain",
+            contentType="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
         )
@@ -1912,7 +1914,7 @@ class APIInboxEntryAndCommentTests(TestCase):
             author=self.author_local,
             title="Post",
             content="content",
-            content_type="text/plain",
+            contentType="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
         )
@@ -1977,7 +1979,7 @@ class PushToRemoteTests(TestCase):
             author=self.author_local,
             title="Test Push",
             content="Hello remote",
-            content_type="text/plain",
+            contentType="text/plain",
             visibility=visibility,
             type=Post.Type.TEXT,
         )
@@ -2075,3 +2077,420 @@ class PushToRemoteTests(TestCase):
         self.assertEqual(body["content"], "Hello remote")
         self.assertEqual(body["visibility"], "PUBLIC")
         self.assertIn("author", body)
+
+# The following 2 tests were completed with the assistance of Claude, 2025-03-20.
+# ─────────────────────────────────────────────────────────────────────────────
+# US 08.16: API objects identified by full URL
+# ─────────────────────────────────────────────────────────────────────────────
+class FullURLIdentificationTests(TestCase):
+    """
+    US 08.16: Every API object (author, entry) must be identified by its full URL, not a bare UUID or a 
+    relative path.
+    Important for federation: when 2 nodes exchange objects, both sides need a globally unique, 
+    dereferenceable identifier. 
+    A bare UUID like "c7d84ea2-..." is meaningless to a remote node that doesn't know which server it came 
+    from.  A full URL like "http://nodeA/api/authors/c7d84ea2-..." is self-describing and collision-proof.
+    """
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(username="url_alice", password="pw")
+        self.author = Author.objects.create(
+            user=self.user,
+            displayName="URL Alice",
+            # host is set to the test server's API base, matching how signup() works
+            host="http://testserver/",
+        )
+        Inbox.objects.get_or_create(author=self.author)
+
+    # Author identity
+    def test_author_id_is_full_url_not_bare_uuid(self):
+        """
+        GET /api/authors/<uuid>/ must return 'id' as a full URL, not a bare UUID.
+        A bare UUID would break federation because remote nodes cannot resolve it.
+        """
+        resp = self.client.get(f"/api/authors/{self.author.id}/")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+
+        author_id = data["id"]
+
+        # Must start with http (i.e. be a full URL)
+        self.assertTrue(
+            author_id.startswith("http"),
+            f"Author 'id' must be a full URL, got: {author_id}",
+        )
+        # Must contain the UUID somewhere in the path
+        self.assertIn(str(self.author.id), author_id)
+        # Must NOT be just the bare UUID
+        self.assertNotEqual(author_id, str(self.author.id))
+
+    def test_author_host_field_is_present_and_non_empty(self):
+        """
+        The 'host' field on an author object must be a non-empty URL so remote nodes can identify 
+        which server the author lives on.
+        """
+        resp = self.client.get(f"/api/authors/{self.author.id}/")
+        data = resp.json()
+        self.assertIn("host", data)
+        self.assertTrue(data["host"].startswith("http"))
+
+    def test_authors_list_ids_are_full_urls(self):
+        """
+        GET /api/authors/ must return 'id' as full URLs for every author in the list, not bare UUIDs.
+        """
+        resp = self.client.get("/api/authors/")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        authors = data.get("authors") or data.get("items") or []
+        self.assertGreater(len(authors), 0, "Authors list should not be empty")
+        for a in authors:
+            self.assertTrue(
+                a["id"].startswith("http"),
+                f"Author id in list must be full URL, got: {a['id']}",
+            )
+
+    # Entry identity
+    def test_entry_id_is_full_url_not_bare_uuid(self):
+        """
+        GET /api/authors/<uuid>/entries/<uuid>/ must return 'id' as a full URL.
+        Remote nodes need a dereferenceable entry identifier for federation.
+        """
+        post = Post.objects.create(
+            author=self.author,
+            title="URL Test",
+            content="content",
+            contentType="text/plain",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+        )
+        resp = self.client.get(f"/api/authors/{self.author.id}/entries/{post.id}/")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+
+        entry_id = data["id"]
+        self.assertTrue(
+            entry_id.startswith("http"),
+            f"Entry 'id' must be a full URL, got: {entry_id}",
+        )
+        self.assertIn(str(post.id), entry_id)
+        self.assertNotEqual(entry_id, str(post.id))
+
+    def test_entry_id_in_list_is_full_url(self):
+        """
+        GET /api/authors/<uuid>/entries/ must return 'id' as a full URL for every entry in the list.
+        """
+        Post.objects.create(
+            author=self.author,
+            title="List URL Test",
+            content="content",
+            contentType="text/plain",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+        )
+        resp = self.client.get(f"/api/authors/{self.author.id}/entries/")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        items = data.get("items") or data.get("src") or []
+        self.assertGreater(len(items), 0)
+        for item in items:
+            self.assertTrue(
+                item["id"].startswith("http"),
+                f"Entry id in list must be full URL, got: {item['id']}",
+            )
+
+    def test_entry_author_nested_id_is_full_url(self):
+        """
+        The nested 'author' object inside an entry response must also use a full URL for 'id', not a bare 
+        UUID. Consistency is required because remote nodes may use the nested author object to dereference 
+        the author.
+        """
+        post = Post.objects.create(
+            author=self.author,
+            title="Nested Author URL",
+            content="content",
+            contentType="text/plain",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+        )
+        resp = self.client.get(f"/api/authors/{self.author.id}/entries/{post.id}/")
+        data = resp.json()
+        nested_author_id = data["author"]["id"]
+        self.assertTrue(
+            nested_author_id.startswith("http"),
+            f"Nested author 'id' must be full URL, got: {nested_author_id}",
+        )
+
+    def test_api_url_and_url_set_on_model_save(self):
+        """
+        Author.api_url and Author.url must be populated automatically at save time. 
+        They are the canonical source of truth used throughout the API to avoid reconstruction bugs.
+        """
+        self.assertTrue(
+            self.author.api_url.startswith("http"),
+            "author.api_url must be a full URL",
+        )
+        self.assertTrue(
+            self.author.url.startswith("http"),
+            "author.url must be a full URL",
+        )
+        self.assertIn(str(self.author.id), self.author.api_url)
+
+    def test_post_api_url_set_on_model_save(self):
+        """
+        Post.api_url and Post.url must be populated automatically at save time.
+        """
+        post = Post.objects.create(
+            author=self.author,
+            title="Model URL",
+            content="content",
+            contentType="text/plain",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+        )
+        self.assertTrue(post.api_url.startswith("http"))
+        self.assertTrue(post.url.startswith("http"))
+        self.assertIn(str(post.id), post.api_url)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# US 08.09: HTTP Basic Auth for node-to-node connections
+# ─────────────────────────────────────────────────────────────────────────────
+class NodeBasicAuthTests(TestCase):
+    """
+    US 08.09: Node-to-node connections must be authenticated with HTTP Basic Auth so that node admins 
+    don't have to deal with tokens.
+    The Node model stores a username + password per remote node. Our custom NodeBasicAuthentication 
+    backend checks incoming Basic Auth headers against that table. Disabled nodes are always rejected, 
+    even with valid credentials, because the admin disabled them intentionally.
+    """
+    def setUp(self):
+        self.client = APIClient()
+
+        # Local author who will receive inbox items from the remote node
+        self.local_user = User.objects.create_user(
+            username="node_local", password="localpass"
+        )
+        self.local_author = Author.objects.create(
+            user=self.local_user,
+            displayName="Local Author",
+            host="http://testserver/",
+        )
+        Inbox.objects.get_or_create(author=self.local_author)
+
+        # A remote author stub (no Django user, lives on the remote node)
+        self.remote_author = Author.objects.create(
+            displayName="Remote Author",
+            host="http://remotenode/",
+        )
+        Inbox.objects.get_or_create(author=self.remote_author)
+
+        # The Node record representing the remote node with valid credentials
+        self.node = Node.objects.create(
+            url="http://remotenode/",
+            username="remote_node_user",
+            password="remote_node_pass",
+            is_enabled=True,
+        )
+
+        self.inbox_url = f"/api/authors/{self.local_author.id}/inbox"
+
+    def _entry_body(self):
+        """Build a minimal valid 'entry' inbox payload from the remote author."""
+        post_api_url = (
+            f"{self.remote_author.api_url}/entries/{uuid.uuid4()}"
+        )
+        return {
+            "type": "entry",
+            "id": post_api_url,
+            "web": f"{self.remote_author.url}/posts/{uuid.uuid4()}",
+            "title": "Remote Entry via Basic Auth",
+            "content": "Hello from remote node",
+            "contentType": "text/plain",
+            "visibility": "PUBLIC",
+            "author": {
+                "type": "author",
+                "id": self.remote_author.api_url,
+                "host": self.remote_author.host,
+                "displayName": self.remote_author.displayName,
+                "github": "",
+                "profileImage": "",
+                "web": self.remote_author.url,
+            },
+        }
+
+    # Valid credentials
+    def test_valid_node_credentials_are_accepted(self):
+        """
+        A POST to /inbox with correct node credentials must succeed.
+        This is the core node-to-node flow: remote node pushes to local inbox.
+        """
+        # Use DRF's credentials() helper which sets the Authorization header
+        self.client.credentials(
+            HTTP_AUTHORIZATION="Basic "
+            + base64.b64encode(b"remote_node_user:remote_node_pass").decode()
+        )
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(self._entry_body()),
+            content_type="application/json",
+        )
+        # 200 means the entry was accepted
+        self.assertEqual(resp.status_code, 200)
+
+    def test_valid_credentials_create_entry_in_inbox(self):
+        """
+        After a successful authenticated push, the entry must appear in the local author's inbox.
+        """
+        body = self._entry_body()
+        self.client.credentials(
+            HTTP_AUTHORIZATION="Basic "
+            + base64.b64encode(b"remote_node_user:remote_node_pass").decode()
+        )
+        self.client.post(
+            self.inbox_url,
+            data=json.dumps(body),
+            content_type="application/json",
+        )
+        self.assertTrue(Post.objects.filter(api_url=body["id"]).exists())
+
+    # Invalid / missing credentials
+    def test_no_credentials_rejected(self):
+        """
+        A POST to /inbox with no Authorization header must be rejected (401/403).
+        Unauthenticated pushes would allow anonymous spam into inboxes.
+        """
+        self.client.credentials()  # clear any credentials
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(self._entry_body()),
+            content_type="application/json",
+        )
+        self.assertIn(resp.status_code, [401, 403])
+
+    def test_wrong_password_rejected(self):
+        """
+        A POST with the correct username but wrong password must be rejected.
+        Only nodes with the exact credential pair registered by an admin are
+        allowed to push to local inboxes.
+        """
+        self.client.credentials(
+            HTTP_AUTHORIZATION="Basic "
+            + base64.b64encode(b"remote_node_user:WRONGPASSWORD").decode()
+        )
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(self._entry_body()),
+            content_type="application/json",
+        )
+        self.assertIn(resp.status_code, [401, 403])
+
+    def test_wrong_username_rejected(self):
+        """
+        A POST with the wrong username must be rejected even if the password would otherwise be valid.
+        """
+        self.client.credentials(
+            HTTP_AUTHORIZATION="Basic "
+            + base64.b64encode(b"WRONGUSER:remote_node_pass").decode()
+        )
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(self._entry_body()),
+            content_type="application/json",
+        )
+        self.assertIn(resp.status_code, [401, 403])
+
+    def test_completely_unknown_node_rejected(self):
+        """
+        A POST from a node whose credentials don't exist in our Node table at all must be rejected. 
+        We only accept nodes that a local admin has explicitly registered.
+        """
+        self.client.credentials(
+            HTTP_AUTHORIZATION="Basic "
+            + base64.b64encode(b"unknown_node:unknown_pass").decode()
+        )
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(self._entry_body()),
+            content_type="application/json",
+        )
+        self.assertIn(resp.status_code, [401, 403])
+
+    # Disabled node
+    def test_disabled_node_rejected_even_with_valid_credentials(self):
+        """
+        A node that was disabled by the admin must be rejected even if its credentials are technically 
+        correct. This enforces admin disabling a node through the authentication layer so 
+        no inbox pushes get through from a node that has been turned off.
+        """
+        self.node.is_enabled = False
+        self.node.save()
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION="Basic "
+            + base64.b64encode(b"remote_node_user:remote_node_pass").decode()
+        )
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(self._entry_body()),
+            content_type="application/json",
+        )
+        self.assertIn(resp.status_code, [401, 403])
+
+    # Session auth still works
+    def test_local_session_user_can_still_post_to_inbox(self):
+        """
+        Session-authenticated local users must still be able to POST to the inbox. 
+        Adding NodeBasicAuthentication must not break existing local usage.
+        Both auth paths must coexist on the same endpoint.
+        """
+        # Use force_authenticate to simulate a logged-in local user
+        self.client.force_authenticate(user=self.local_user)
+        remote_user = User.objects.create_user(
+            username="session_remote", password="pw"
+        )
+        remote_author2 = Author.objects.create(
+            user=remote_user,
+            displayName="Session Remote",
+            host="http://testserver/",
+        )
+        Inbox.objects.get_or_create(author=remote_author2)
+
+        follow_body = {
+            "type": "follow",
+            "actor": {
+                "type": "author",
+                "id": remote_author2.api_url,
+                "host": remote_author2.host,
+                "displayName": remote_author2.displayName,
+                "web": remote_author2.url,
+                "github": "",
+                "profileImage": "",
+            },
+            "object": {
+                "type": "author",
+                "id": self.local_author.api_url,
+                "host": self.local_author.host,
+                "displayName": self.local_author.displayName,
+                "web": self.local_author.url,
+                "github": "",
+                "profileImage": "",
+            },
+        }
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(follow_body),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+
+    def test_malformed_basic_auth_header_rejected(self):
+        """
+        A malformed Authorization header (not valid base64) must be rejected
+        cleanly rather than crashing the server.
+        """
+        self.client.credentials(HTTP_AUTHORIZATION="Basic !!!not-valid-base64!!!")
+        resp = self.client.post(
+            self.inbox_url,
+            data=json.dumps(self._entry_body()),
+            content_type="application/json",
+        )
+        self.assertIn(resp.status_code, [400, 401, 403])
