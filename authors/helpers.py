@@ -174,47 +174,46 @@ def push_post_to_remote(post, author):
             if response.status_code == 200:         # successfully sent post to the node
                 if node.url not in post.sent_to_nodes:
                     post.sent_to_nodes.append(node.url)     # in the Post model: is a list of all nodes the post has been sent to
-                    post.save()
+                    Post.objects.filter(id=post.id).update(sent_to_nodes=post.sent_to_nodes)
         except requests.RequestException:
             # dont let a failed push crash the local operation
             pass
 
 
-def resend_deleted_post(post):
-    """
-    Resend a DELETED notification to all nodes that previously received this post.
-    """
-    post_body = {
-        "type": "entry",
-        "id": post.api_url,
-        "title": post.title,
-        "content": post.content,
-        "contentType": post.contentType,
-        "visibility": Post.Visibility.DELETED,
-        "author": {
-            "type": "author",
-            "id": post.author.api_url,
-            "host": post.author.host,
-            "displayName": post.author.displayName,
-            "web": post.author.url,
-            "github": post.author.github or "",
-            "profileImage": post.author.profileImage or "",
-        },
-    }
+# def resend_deleted_post(post):
+#     """
+#     Resend a DELETED notification to all nodes that previously received this post.
+#     """
+#     post_body = {
+#         "type": "entry",
+#         "id": post.api_url,
+#         "title": post.title,
+#         "content": post.content,
+#         "contentType": post.contentType,
+#         "visibility": Post.Visibility.DELETED,
+#         "author": {
+#             "type": "author",
+#             "id": post.author.api_url,
+#             "host": post.author.host,
+#             "displayName": post.author.displayName,
+#             "web": post.author.url,
+#             "github": post.author.github or "",
+#             "profileImage": post.author.profileImage or "",
+#         },
+#     }
 
-
-    for node_url in post.sent_to_nodes:
-        node = Node.objects.filter(url=node_url, is_enabled=True).first()
-        if not node:
-            continue
-        inbox_url = f"{node.url}/inbox"
-        try:
-            requests.post(
-                inbox_url,
-                json=post_body,
-                auth=(node.username, node.password),
-                timeout=5,
-            )
-        except requests.RequestException:
-            # dont let a failed push crash the local operation
-            pass
+#     for node_url in post.sent_to_nodes:
+#         node = Node.objects.filter(url=node_url, is_enabled=True).first()
+#         if not node:
+#             continue
+#         inbox_url = f"{node.url}/inbox"
+#         try:
+#             requests.post(
+#                 inbox_url,
+#                 json=post_body,
+#                 auth=(node.username, node.password),
+#                 timeout=5,
+#             )
+#         except requests.RequestException:
+#             # dont let a failed push crash the local operation
+#             pass

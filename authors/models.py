@@ -1,7 +1,6 @@
 import uuid
 from django.db import models
 from django.conf import settings
-from .helpers import resend_deleted_node
 
 class Author(models.Model):
     """
@@ -202,8 +201,41 @@ class Post(models.Model):
         self.visibility = "DELETED"
         self.save()
 
-        # Send to all nodes we sent this to before
-        resend_deleted_node(self)
+        # Prepare the DELETED post payload
+        post_body = {
+            "type": "entry",
+            "id": self.api_url,
+            "title": self.title,
+            "content": self.content,
+            "contentType": self.contentType,
+            "visibility": self.visibility,
+            "author": {
+                "type": "author",
+                "id": self.author.api_url,
+                "host": self.author.host,
+                "displayName": self.author.displayName,
+                "web": self.author.url,
+                "github": self.author.github or "",
+                "profileImage": self.author.profileImage or "",
+            },
+        }
+
+        # Send to all nodes we successfully sent to before
+        from authors.models import Node  # local import just in case
+        for node_url in self.sent_to_nodes:
+            node = Node.objects.filter(url=node_url, is_enabled=True).first()
+            if not node:
+                continue
+            inbox_url = f"{node.url}/inbox"
+            try:
+                requests.post(
+                    inbox_url,
+                    json=post_body,
+                    auth=(node.username, node.password),
+                    timeout=5,
+                )
+            except requests.RequestException:
+                pass
     
 class Inbox(models.Model):
     """
