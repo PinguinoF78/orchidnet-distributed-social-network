@@ -1,10 +1,10 @@
 from rest_framework import serializers
-from .models import Author, Post, Entry, Comment, Like
+from .models import Author, Post, Entry
 
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
-    id = serializers.CharField(source="api_url")
-    web = serializers.CharField(source="url")
+    id = serializers.SerializerMethodField()
+    web = serializers.SerializerMethodField()
 
     class Meta:
         model = Author
@@ -13,77 +13,14 @@ class AuthorSerializer(serializers.ModelSerializer):
     def get_type(self, obj):
         return "author"
 
-class CommentSerializer(serializers.ModelSerializer):
-    type = serializers.CharField(default="comment", read_only=True)
-    id = serializers.CharField(source="api_url")
-    web = serializers.CharField(source="url")
-    class Meta:
-        model = Comment
-        fields = ['type', 'title', 'id', 'author', 'content', 'contentType', 'published', 'visibility']
+    def get_id(self, obj):
+        # Full API URL: http://node/api/authors/<uuid>
+        # return f"{obj.host}api/authors/{obj.id}"
+        return obj.api_url
 
-class CommentListSerializier(serializers.Serializer):
-    type = serializers.CharField(default="comments", read_only=True)
-    id = serializers.CharField(source="api_url")
-    web = serializers.CharField(source="url")
-    page_number = serializers.IntegerField(default=1, read_only=True)
-    size = serializers.IntegerField(default=5, read_only=True) # size of a page of comments
-    count = serializers.SerializerMethodField() # total number of comments
-    src = serializers.SerializerMethodField()
-
-    def update(self, validated_data):
-        raise NotImplementedError
-    
-    def save(self, validated_data):
-        raise NotImplementedError
-
-class LikeSerializer(serializers.ModelSerializer):
-    type = serializers.CharField(default="like", read_only=True)
-    id = serializers.CharField(source="api_url")
-    web = serializers.CharField(source="url")
-    class Meta:
-        model = Like
-        fields = ['type', 'title', 'id', 'author', 'content', 'contentType', 'published', 'visibility']
-
-class LikeListSerializier(serializers.Serializer):
-    type = serializers.CharField(default="likes", read_only=True)
-    id = serializers.CharField(source="api_url")
-    web = serializers.CharField(source="url")
-    page_number = serializers.IntegerField(default=1, read_only=True)
-    size = serializers.IntegerField(default=5, read_only=True) # size of a page of likes
-    count = serializers.SerializerMethodField() # total number of likes
-    src = serializers.SerializerMethodField()
-
-    def get_src(self, obj):
-        pass
-
-    def update(self, validated_data):
-        raise NotImplementedError
-    
-    def save(self, validated_data):
-        raise NotImplementedError
-
-class FullEntrySerializer(serializers.ModelSerializer):
-    author = AuthorSerializer()
-    comments = CommentListSerializier()
-    likes = LikeListSerializier()
-    type = serializers.SerializerMethodField()
-    id = serializers.CharField(source="api_url")
-    web = serializers.CharField(source="url")
-    published = serializers.CharField(source="created_at")
-    contentType = serializers.CharField(source="content_type")
-
-    class Meta:
-        model = Post
-        fields = ['type', 'title', 'id', 'web', 'description', 'contentType', 'content', 'comments', 'likes', 'published', 'visibility']
-
-    def get_type(self, obj):
-        return 'entry'
-    
-    def update():
-        raise NotImplementedError
-    
-    def save(self, validated_data):
-        raise NotImplementedError
+    def get_web(self, obj):
+        # Browser-facing HTML profile URL
+        return obj.url  # assuming obj.url already stores the /authors/<uuid> browser URL
 
 class PostCreateSerializer(serializers.ModelSerializer):
     contentType = serializers.CharField(source="content_type")
