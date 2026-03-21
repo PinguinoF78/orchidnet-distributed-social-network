@@ -235,33 +235,34 @@ class Comment(models.Model):
         return f"Comment by {self.author.displayName} on {self.post.title}"
     
 class Like(models.Model):
-    # id = models.URLField(primary_key=True)
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    id = models.CharField(primary_key=True, max_length=500)
     author = models.ForeignKey(Author, on_delete=models.CASCADE)
-    object = models.URLField(null=True, blank=True) 
-    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
-    comment = models.ForeignKey(Comment, on_delete=models.CASCADE, related_name='likes', null=True, blank=True)
+    post = models.ForeignKey('Post', on_delete=models.CASCADE, null=True, blank=True, related_name='likes')
+    entry = models.ForeignKey('Entry', on_delete=models.CASCADE, null=True, blank=True, related_name='likes')
+    comment = models.ForeignKey('Comment', on_delete=models.CASCADE, null=True, blank=True, related_name='likes')
+    object = models.URLField()
     published = models.DateTimeField(auto_now_add=True)
-    url = models.URLField(blank=True) # the url of the post
-    api_url = models.URLField(unique=True, blank=True) # http://nodeaaaa/api/authors/111/liked/130
+    url = models.URLField(blank=True)
+    api_url = models.URLField(blank=True)
 
     # class Meta:
     #     unique_together = [
     #         ("author", "object")]  
     class Meta:
         unique_together = [
-            ("author", "post"), 
+            ("author", "entry"), 
             ("author", "comment")]  # prevents duplicates in db
         
     def save(self, *args, **kwargs):
-        """ Automatically generate the URLs if it's not set """
         if not self.url:
-            if self.post != None:
+            if self.entry:
+                self.url = self.entry.id
+            elif self.post:
                 self.url = self.post.url
-            else:
-                self.url = self.comment.post.url
-        if not self.api_url:
-            self.api_url = f"{self.author.api_url}/liked/{self.id}"
+            elif self.comment:
+                parent = getattr(self.comment, 'entry', getattr(self.comment, 'post', None))
+                if parent:
+                    self.url = getattr(parent, 'id', getattr(parent, 'url', ""))
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -276,7 +277,8 @@ class Entry(models.Model):
     # US 08.11: Well-indexed relational structure
 
     id = models.URLField(primary_key=True) 
-    author = models.ForeignKey(Author, on_delete=models.CASCADE)
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='entries')
     title = models.CharField(max_length=255)
     published = models.DateTimeField(auto_now_add=True, db_index=True)
     visibility = models.CharField(max_length=20, default='PUBLIC')

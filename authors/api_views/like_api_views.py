@@ -29,7 +29,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from authors.serializers import AuthorSerializer, EntrySerializer
+from authors.serializers import AuthorSerializer, PostCreateSerializer, PostSerializer, EntrySerializer, LikeSerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
@@ -181,44 +181,52 @@ Returns a **Likes object** as defined in the API specification.
         )
     ]
 )
-# @extend_schema(
-#     summary="Get list of likes for a specific entry",
-#     description="Returns a 'likes' object containing all likes for an entry identified by its serial ID.",
-#     responses={200: OpenApiResponse(description="Likes object returned.")}
-# )
+
+
+
 @api_view(["GET"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
 def api_entry_likes(request, id, post_id):
+
     author = get_object_or_404(Author, id=id)
-    post = get_object_or_404(Post, id=post_id, author=author)
+
+    entry = Entry.objects.filter(Q(uuid=post_id) | Q(id__icontains=str(post_id))).first()
+    if not entry:
+        entry = get_object_or_404(Post, id=post_id)
     
-    # US 08.14: Check visibility
-    if post.is_deleted:
+    if entry.visibility == 'DELETED':
         return Response({"error": "Entry not found"}, status=404)
     
-    # Check FRIENDS visibility
-    if post.visibility == Post.Visibility.FRIENDS:
+    if entry.visibility == 'FRIENDS':
         if not request.user.is_authenticated:
-            return Response({"detail": "Authentication required"}, status=status.HTTP_403_FORBIDDEN)
-        try:
-            if request.user.author != post.author and request.user.author not in post.author.friends.all():
-                return Response({"detail": "Not authorized"}, status=status.HTTP_403_FORBIDDEN)
-        except:
-            return Response({"detail": "Not authorized"}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"detail": "Authentication required"}, status=401)
         
-    likes = Like.objects.filter(post=post).order_by('-published')
+        try:
+            viewer_author = request.user.author
+            if viewer_author != entry.author and viewer_author not in entry.author.followers.all():
+                return Response({"detail": "Not authorized to view friends-only likes"}, status=403)
+        except Exception:
+            return Response({"detail": "Not authorized"}, status=403)
+        
+    likes_qs = Like.objects.filter(entry=entry).order_by('-published')
     
-    page = int(request.GET.get('page', 1))
-    size = int(request.GET.get('size', 50))
+    try:
+        page = int(request.GET.get('page', 1))
+        size = int(request.GET.get('size', 50))
+    except ValueError:
+        page, size = 1, 50
+        
     start = (page - 1) * size
-    paginated_likes = likes[start:start + size]
+    paginated_likes = likes_qs[start:start + size]
+    serializer = LikeSerializer(paginated_likes, many=True)
 
     data = {
         "type": "likes",
-        "id": f"{author.host}api/authors/{author.id}/entries/{post.id}/likes",
+        "id": f"{entry.id}/likes", 
         "page_number": page,
         "size": size,
-        "count": likes.count(),
-        "src": [serialize_like(like) for like in paginated_likes]
+        "count": likes_qs.count(), 
+        "src": serializer.data      
     }
     return Response(data)
 

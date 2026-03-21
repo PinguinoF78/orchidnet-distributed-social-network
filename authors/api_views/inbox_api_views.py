@@ -190,75 +190,44 @@ def api_inbox(request, id):
             return JsonResponse({"message": "Friend request added"})
         except:
             return JsonResponse({"error": "Incorrect json"}, status=400)
-
+         
     if type_str == "like":
-        import uuid as uuid_module
-        
         author_data = body.get("author", {})
-        if not author_data:
-            return JsonResponse({"error": "Missing 'author' field"}, status=400)
-            
-        # 1. Robustly get or create the Author using UUID lookup
-        try:
-            api_url = author_data.get("id", "")
-            author_uuid = api_url.rstrip("/").split("/")[-1]
-            
-            # Check if this author already exists locally or remotely
-            remote_author = Author.objects.filter(Q(api_url=api_url) | Q(id__icontains=author_uuid)).first()
-            
-            if not remote_author:
-                host = author_data.get("host", "")
-                if host and not host.endswith("/"):
-                    host = host + "/"
-                    
-                remote_author = Author.objects.create(
-                    api_url=api_url,
-                    displayName=author_data.get("displayName", "Unknown"),
-                    host=host,
-                    github=author_data.get("github", ""),
-                    profileImage=author_data.get("profileImage", ""),
-                    url=author_data.get("web", api_url),
-                )
-                Inbox.objects.get_or_create(author=remote_author)
-        except Exception as e:
-            print(f"[DEBUG INBOX] Author processing failed: {e}")
-            return JsonResponse({"error": f"Failed to process author: {str(e)}"}, status=400)
-        
-        # 2. Create the Like and handle nonexistent objects gracefully
+        api_url = author_data.get("id") 
         object_url = body.get("object")
-        if not object_url:
-            return JsonResponse({"error": "Missing 'object' field"}, status=400)
         
-        liker_fqid = remote_author.api_url
-        namespace = uuid_module.UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
-        like_uuid = uuid_module.uuid5(namespace, liker_fqid + "|" + object_url)
-        like_id = f"{remote_author.host}api/authors/{remote_author.id}/liked/{like_uuid}"
-        
-        # Attempt to find the local post this like belongs to
-        post = None
-        post_uuid = object_url.rstrip("/").split("/")[-1]
-        if post_uuid:
-            post = Post.objects.filter(Q(api_url=object_url) | Q(id__icontains=post_uuid)).first()
-        
-        try:
-            defaults = {
-                "author": remote_author,
-                "object": object_url
+        if not api_url:
+            return JsonResponse({"error": "Missing author ID"}, status=400)
+
+        remote_author, created = Author.objects.get_or_create(
+            api_url=api_url,
+            defaults={
+                "displayName": author_data.get("displayName", "Unknown"),
+                "host": author_data.get("host", ""),
+                "url": author_data.get("web", api_url)
             }
-            # Only attach the post relation if it exists locally
-            if post:
-                defaults["post"] = post
-                
-            like, created = Like.objects.get_or_create(
-                id=like_id,
-                defaults=defaults
-            )
-        except Exception as e:
-            print(f"[DEBUG INBOX LIKE ERROR] {e}")
-            # Graceful handling: if linking fails (e.g. unknown remote post), still return 200
-            return JsonResponse({"message": "Like received but could not be processed locally."}, status=200)
+        )
         
-        return JsonResponse({"message": "Like received"}, status=200)
+        if created:
+            Inbox.objects.get_or_create(author=remote_author)
+        target_entry = Entry.objects.filter(api_url=object_url).first()
+        target_comment = Comment.objects.filter(api_url=object_url).first()
+
+        try:
+            like, created = Like.objects.get_or_create(
+                id=body.get("id"), 
+                defaults={
+                    "author": remote_author,
+                    "object": object_url,
+                    "entry": target_entry,
+                    "comment": target_comment
+                }
+            )
+            return JsonResponse({"message": "Like received"}, status=200)
+
+        except Exception as e:
+            # If the database unique constraints fail or other issues occur
+            return JsonResponse({"message": "Like could not be processed locally", "error": str(e)}, status=200)
     
     if type_str == "entry":
         try:

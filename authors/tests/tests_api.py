@@ -7,8 +7,7 @@ import pytest
 import uuid
 from django.contrib.auth.models import User
 from django.utils import timezone
-from authors.models import Author, Post, Inbox, Like, Comment, Node
-
+from authors.models import Author, Post, Inbox, Like, Comment, Node, Entry
 
 import json
 from datetime import timedelta
@@ -17,6 +16,7 @@ from django.test import Client, TestCase
 from django.apps import apps 
 from rest_framework.test import APIClient
 from unittest.mock import patch
+from django.urls import reverse
 import base64
 
 pytestmark = pytest.mark.django_db
@@ -729,28 +729,35 @@ def make_author(user_or_username, display_name: str) -> Author:
     return author
 
 
-def make_post(author: Author, title="Test", visibility=Post.Visibility.PUBLIC) -> Post:
-    return Post.objects.create(
+def make_post(author, title="Test Post", visibility='PUBLIC'):
+    # fqid = f"{author.api_url}entries/{uuid.uuid4()}"
+    return Entry.objects.create(
+        # id=fqid,
         author=author,
         title=title,
-        content="content",
+        content="Test Content",
         contentType="text/plain",
-        visibility=visibility,
-        type=Post.Type.TEXT,
+        visibility=visibility
     )
 
-
-def make_like(liker: Author, post: Post) -> Like:
-    """
-    Create a Like following the same id convention as _make_like_id() in api_views.py.
-    """
-    import uuid as _uuid
-    object_url = f"{post.author.host}api/authors/{post.author.id}/entries/{post.id}"
-    liker_fqid = f"{liker.host}api/authors/{liker.id}"
-    namespace = _uuid.UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
-    like_uuid = _uuid.uuid5(namespace, liker_fqid + "|" + object_url)
-    like_id = f"{liker.host}api/authors/{liker.id}/liked/{like_uuid}"
-    return Like.objects.create(id=like_id, author=liker, object=object_url)
+def make_like(liker, target):
+    # 'target' could be a Post or an Entry
+    like_id = str(uuid.uuid4())
+    object_url = getattr(target, 'id', getattr(target, 'url', ""))
+    
+    kwargs = {
+        "id": like_id,
+        "author": liker,
+        "object": object_url
+    }
+    
+    # Link to the correct foreign key
+    if isinstance(target, Post):
+        kwargs["entry"] = target
+    elif isinstance(target, Post):
+        kwargs["post"] = target
+        
+    return Like.objects.create(**kwargs)
 
 
 def entry_api_url(post: Post) -> str:
@@ -2077,6 +2084,108 @@ class PushToRemoteTests(TestCase):
         self.assertEqual(body["content"], "Hello remote")
         self.assertEqual(body["visibility"], "PUBLIC")
         self.assertIn("author", body)
+
+class NodeAdminTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        
+        # Create a superuser (Node Admin)
+        self.superuser = User.objects.create_superuser(
+            username="admin_user", email="admin@test.com", password="admin_pw"
+        )
+        
+        self.normal_user = User.objects.create_user(
+            username="user_a", email="user@test.com", password="user_pw"
+        )
+        
+        self.node = Node.objects.create(
+            url="http://remote-node.com/",
+            username="remote_user",
+            password="remote_password",
+            is_enabled=True
+        )
+
+    def test_node_str_representation(self):
+        """Test the __str__ method of the Node model."""
+        self.assertEqual(str(self.node), "http://remote-node.com/ (enabled)")
+        
+        self.node.is_enabled = False
+        self.node.save()
+        self.assertEqual(str(self.node), "http://remote-node.com/ (disabled)")
+
+    def test_superuser_can_access_node_admin(self):
+        """Superusers should be able to view the Node list in the admin panel."""
+        self.client.login(username="admin_user", password="admin_pw")
+    
+        url = reverse('admin:authors_node_changelist')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, 200)
+
+    def test_normal_user_cannot_access_node_admin(self):
+        """Normal users should be redirected to the login page when trying to access admin."""
+        self.client.login(username="regular_user", password="user_pw")
+        
+        url = reverse('admin:authors_node_changelist')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, 302)
+
+    def test_superuser_can_add_node(self):
+        """Superusers should be able to create a new Node via the admin interface."""
+        self.client.login(username="admin_user", password="admin_pw")
+        url = reverse('admin:authors_node_add')
+        data = {
+            'url': 'http://new-team-node.com/',
+            'username': 'their_user',
+            'password': 'their_password',
+            'is_enabled': 'on' 
+        }
+        response = self.client.post(url, data)
+
+        self.assertEqual(response.status_code, 302)
+        
+        # Verify the node actually exists in the database 
+        self.assertTrue(Node.objects.filter(url='http://new-team-node.com/').exists())
+
+    def test_superuser_can_disable_node(self):
+        """Superusers should be able to edit an existing Node to disable it."""
+        self.client.login(username="admin_user", password="admin_pw")
+        url = reverse('admin:authors_node_change', args=[self.node.id])
+        
+        data = {
+            'url': self.node.url,
+            'username': self.node.username,
+            'password': 'updated_password',
+        }
+        response = self.client.post(url, data)
+        
+        self.assertEqual(response.status_code, 302)
+        self.node.refresh_from_db()
+        self.assertFalse(self.node.is_enabled)
+        self.assertEqual(self.node.password, 'updated_password')
+
+    def test_superuser_can_delete_node(self):
+        """Superusers should be able to completely delete a Node via the admin interface."""
+        
+        self.client.login(username="admin_user", password="admin_pw")
+        self.assertTrue(Node.objects.filter(id=self.node.id).exists())
+        url = reverse('admin:authors_node_delete', args=[self.node.id])
+        response = self.client.post(url, {'post': 'yes'})
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Node.objects.filter(id=self.node.id).exists())
+
+    def test_deleted_or_disabled_node_stops_sharing(self):
+        """
+        If a node is disabled, it should not be returned by the active node query,
+        which proves sharing will stop in push_post_to_remote.
+        """
+        self.node.is_enabled = False
+        self.node.save()
+        
+        active_node = Node.objects.filter(url=self.node.url, is_enabled=True).first()
+        
+        self.assertIsNone(active_node)
 
 # The following 2 tests were completed with the assistance of Claude, 2025-03-20.
 # ─────────────────────────────────────────────────────────────────────────────
