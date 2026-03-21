@@ -29,7 +29,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from authors.serializers import AuthorSerializer, PostCreateSerializer, PostSerializer, EntrySerializer
+from authors.serializers import AuthorSerializer, EntrySerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
@@ -114,7 +114,7 @@ from drf_spectacular.types import OpenApiTypes
             ]
         )
     ],
-    request=PostCreateSerializer,
+    request=OpenApiTypes.OBJECT,
     responses={
         201: OpenApiResponse(
             description="Entry created successfully.",
@@ -192,6 +192,7 @@ def api_entries(request, id):
         end = start + size
         posts = posts[start:end]
 
+        # TODO: reformat to fit EntriesSerializer
         data = {
             "type": "entries",
             "items": [
@@ -381,7 +382,7 @@ def api_entry_detail(request, id, post_id):
 
         if post.visibility == Post.Visibility.FRIENDS:
             if not request.user.is_authenticated or not hasattr(request.user, 'author') or request.user.author not in author.friends.all():
-                return Response(PostSerializer(post).data)
+                return Response(EntrySerializer(post).data)
 
         data = {
             "type": "entry",

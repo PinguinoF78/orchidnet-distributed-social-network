@@ -29,7 +29,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from authors.serializers import AuthorSerializer, PostCreateSerializer, PostSerializer, EntrySerializer
+from authors.serializers import AuthorSerializer, EntrySerializer, AuthorsSerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
@@ -41,7 +41,8 @@ from drf_spectacular.types import OpenApiTypes
     description="""**When to use**: Discover all authors hosted on this node, for federation or author directories.  
     **Why use it**: Other nodes use this to discover authors for federation.  
     **How to use**: Send a GET request to `/api/authors/`. Use `page` and `size` query params to paginate.  
-    **Why not use UI**: This is the machine-readable/API version; use the browser authors list for human viewing.""",
+    **Why not use UI**: This is the machine-readable/API version; use the browser authors list for human viewing.
+    Example: curl http://127.0.0.1:8000/api/authors?page=1&size=5""",
     parameters=[
         OpenApiParameter(
             name="page",
@@ -62,7 +63,7 @@ from drf_spectacular.types import OpenApiTypes
     ],
     responses={
         200: OpenApiResponse(
-            response=AuthorSerializer(many=True),
+            response=AuthorsSerializer,
             description="Paginated list of authors on this node.",
             examples=[
                 OpenApiExample(
@@ -81,6 +82,15 @@ from drf_spectacular.types import OpenApiTypes
                             }
                         ]
                     }
+                )
+            ]
+        ),
+        400: OpenApiResponse(
+            description="Invalid `page` or `size` query parameter.",
+            examples=[
+                OpenApiExample(
+                    name="Invalid page example",
+                    value={"error": "Invalid page or size"}
                 )
             ]
         )
@@ -109,8 +119,9 @@ def api_authors_list(request):
     end = start + size
     paginated = authors[start:end]
 
-    serializer = AuthorSerializer(paginated, many=True)
-    return JsonResponse({"type": "authors", "items": serializer.data}, status=200)
+    serializer = AuthorsSerializer({"authors": paginated})
+    return Response(serializer.data, status=200)
+
 
 @extend_schema(
     methods=["GET"],
@@ -122,6 +133,8 @@ def api_authors_list(request):
     How to use GET: Send a GET request with the author's UUID in the URL. No authentication required.
 
     Pagination: Not applicable — returns a single object.
+
+    Example: curl -X GET http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/
     """,
     responses={
         200: OpenApiResponse(
@@ -150,13 +163,23 @@ def api_authors_list(request):
     summary="Update a single author by ID",
     description="""PUT: Updates the author's profile fields.
 
-    When to use PUT: When an author wants to update their displayName, github, or profileImage via the API.
+    When to use PUT: When an author wants o update their displayName, github, or profileImage via the API.
 
     How to use PUT: Send a PUT request with a JSON body containing the fields to update. Must be authenticated as the author.
 
     Why NOT to use PUT: Do not use PUT to change the author's UUID or host — these are permanent.
 
     Pagination: Not applicable — returns a single object.
+
+    Example: 
+    curl -X PUT http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/ \
+     -H "Content-Type: application/json" \
+     -d '{
+           "displayName": "Mysterio",
+           "github": "http://github.com/mysterio",
+           "profileImage": "https://i.imgur.com/k7XVwpB.jpeg"
+         }' \
+     -u <username>:<password>
     """,
     request={
         'application/json': {
@@ -232,4 +255,4 @@ def api_author_profile(request, id):
         author.save()
 
         serializer = AuthorSerializer(author)
-        return JsonResponse(serializer.data)
+        return Response(serializer.data, status=200)
