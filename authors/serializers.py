@@ -98,7 +98,9 @@ class FollowRequestSerializer(serializers.Serializer):
     object = AuthorSerializer()
 
     def get_summary(self, obj):
-        return f"{obj['actor'].displayName} wants to follow {obj['object'].displayName}"
+        actor = obj["actor"]
+        target = obj["object"]
+        return f"{actor.displayName} wants to follow {target.displayName}"
     
 
 

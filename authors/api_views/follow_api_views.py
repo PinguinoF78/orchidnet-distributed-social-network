@@ -196,6 +196,21 @@ def api_following(request, id, fqid):
     
     api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
 
+    # Parse the url into components: 
+    # parsed.scheme is http or https, parsed.path
+    # parsed.netloc is example.com:8000, which helps distinguish remote notes
+    parsed = urllib.parse.urlparse(api_url)
+    is_remote = parsed.netloc != request.get_host()
+
+    # If the author is remote, we can create a local author within our database
+    author_to_add, _ = Author.objects.get_or_create(
+        api_url=api_url,
+        defaults={
+            "host": f"{parsed.scheme}://{parsed.netloc}/",
+            "displayName": api_url.split("/")[-1],  # fallback to take the last part of the url (authors uuid) for remote authors not yet in database
+        }
+    )
+
     if request.method == "GET":
         try:
             author_to_check = (author.following.all() | author.friends.all()).get(api_url=api_url)
@@ -204,22 +219,50 @@ def api_following(request, id, fqid):
             return JsonResponse({"error": "not following fqid author"}, status=404)
 
     elif request.method == "PUT":
-        author_to_add = Author.objects.get(api_url = api_url)
-        if urllib.parse.urlparse(api_url).netloc != request.get_host():
+        # Try to fetch the remote author's data
+        try:
+            response = requests.get(api_url, timeout=5)
+            if response.status_code == 200:
+                remote_data = response.json()
+                author_to_add.displayName = remote_data.get("displayName", author_to_add.displayName)
+                author_to_add.host = remote_data.get("host", author_to_add.host)
+                author_to_add.url = remote_data.get("url", author_to_add.url)
+                author_to_add.github = remote_data.get("github", author_to_add.github)
+                author_to_add.profileImage = remote_data.get("profileImage", author_to_add.profileImage)
+                author_to_add.save()
+        except Exception as e:
+            print(f"[WARN] Could not fetch remote author: {e}")     # fallback will be maintained
+
+        # Prevent sending duplicate follow requests
+        if author.following.filter(api_url=api_url).exists():
+            return JsonResponse({"message": "Already following"}, status=200)
+        
+        if is_remote:
             # remote
-            data = {"type":"follow", 
-                    "actor": AuthorSerializer(author).data,
-                    "object": AuthorSerializer(author_to_add).data,
-                    }
-            response = requests.post(f"{author_to_add.api_url}/inbox", data=data, auth=("username", "password")) # TODO change to remote node credential when implemented
-            if response.status_code!=200:
+            serializer = FollowRequestSerializer({
+                "actor": author,
+                "object": author_to_add
+            })
+
+            data = serializer.data
+
+            response = requests.post(f"{author_to_add.api_url}/inbox", json=data, auth=("username", "password")) # TODO change to remote node credential when implemented
+            
+            if response.status_code not in [200, 201]:
                 return Response({"error": "Problem with foreign node of fqid author"}, status=404) 
             else:
-                author.following.add(author_to_add)
+                author.following.add(author_to_add)     # A's node can assume that A is following B, even before author B accepts or denies the request.
         else:
             # local
-            if not author_to_add.inbox.incoming_follow_requests.filter(id=author.id).exists() and not author.following.filter(id=author_to_add.id).exists():
+            inbox, _ = Inbox.objects.get_or_create(author=author_to_add)
+
+            # Prevent sending duplicate follow requests
+            if inbox.incoming_follow_requests.filter(id=author.id).exists():        
+                return JsonResponse({"message": "Already following"}, status=200)
+            
+            if not author.following.filter(id=author_to_add.id).exists():       # checks if A is already following B
                 author_to_add.inbox.incoming_follow_requests.add(author)
+
         return JsonResponse({"message": "Successfully sent follow request to fqid"}, status=200)
 
     elif request.method == "DELETE":
