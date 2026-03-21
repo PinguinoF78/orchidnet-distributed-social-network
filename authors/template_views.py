@@ -219,7 +219,7 @@ def signup(request):
             author = Author.objects.create(displayName=user.username, user=user, host=host)
 
             # Every author must have an inbox for federation
-            Inbox.objects.create(author=author) 
+            Inbox.objects.get_or_create(author=author) 
             # login(request, user)
             # return redirect('home')
 
