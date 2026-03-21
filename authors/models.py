@@ -90,7 +90,20 @@ class Post(models.Model):
         choices = Visibility.choices,
         default = Visibility.PUBLIC,
     )
-    contentType = models.CharField(max_length=18, null=True)
+    contentType = models.CharField(max_length=18, null=True, db_column="content_type")
+    def __init__(self, *args, **kwargs):
+        if "content_type" in kwargs and "contentType" not in kwargs:
+            kwargs["contentType"] = kwargs.pop("content_type")
+        super().__init__(*args, **kwargs)
+
+    @property
+    def content_type(self):
+        return self.contentType
+
+    @content_type.setter
+    def content_type(self, value):
+        self.contentType = value
+
     type = models.CharField(choices = Type.choices, default = Type.TEXT)
     url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/authors/<uuid>/posts/<post_id>/)
     api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>/entries/<post_id>/)
@@ -189,7 +202,20 @@ class Comment(models.Model):
     author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='comments')
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='comments')
     content = models.TextField()
-    contentType = models.CharField(max_length=50, default="text/plain")
+    contentType = models.CharField(max_length=50, default="text/plain", db_column="content_type")
+    def __init__(self, *args, **kwargs):
+        if "content_type" in kwargs and "contentType" not in kwargs:
+            kwargs["contentType"] = kwargs.pop("content_type")
+        super().__init__(*args, **kwargs)
+
+    @property
+    def content_type(self):
+        return self.contentType
+
+    @content_type.setter
+    def content_type(self, value):
+        self.contentType = value
+
     published = models.DateTimeField(auto_now_add=True)
     url = models.URLField(blank=True) # the url of the post
     api_url = models.URLField(unique=True, blank=True) # http://nodeaaaa/api/authors/111/commented/130
@@ -255,8 +281,19 @@ class Entry(models.Model):
     published = models.DateTimeField(auto_now_add=True, db_index=True)
     visibility = models.CharField(max_length=20, default='PUBLIC')
     content = models.TextField()
-    contentType = models.CharField(max_length=50, default="text/plain")
+    contentType = models.CharField(max_length=50, default="text/plain", db_column="content_type")
+    def __init__(self, *args, **kwargs):
+        if "content_type" in kwargs and "contentType" not in kwargs:
+            kwargs["contentType"] = kwargs.pop("content_type")
+        super().__init__(*args, **kwargs)
 
+    @property
+    def content_type(self):
+        return self.contentType
+
+    @content_type.setter
+    def content_type(self, value):
+        self.contentType = value
     # US 08.14: Logic for deleted entries
     VISIBILITY_CHOICES = [
         ('PUBLIC', 'Public'),
