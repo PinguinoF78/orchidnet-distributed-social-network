@@ -9,7 +9,7 @@ class AuthorSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Author
-        fields = ['type', 'id', 'displayName', 'description', 'github', 'profileImage', 'host', 'web']
+        fields = ['type', 'id', 'host', 'displayName', 'github', 'profileImage', 'web']
 
     def get_id(self, obj):
         # Full API URL: http://node/api/authors/<uuid>
@@ -25,6 +25,14 @@ class AuthorSerializer(serializers.ModelSerializer):
         if not base.endswith("/api"):
             base += "/api"
         return base + "/"
+    
+
+class AuthorsSerializer(serializers.Serializer):
+    type = serializers.CharField(default="authors", read_only=True)
+    page_number = serializers.IntegerField()
+    size = serializers.IntegerField()
+    count = serializers.IntegerField()
+    authors = AuthorSerializer(many=True)
 
 
 # class PostCreateSerializer(serializers.ModelSerializer):

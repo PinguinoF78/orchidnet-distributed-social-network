@@ -29,7 +29,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from authors.serializers import AuthorSerializer, EntrySerializer
+from authors.serializers import AuthorSerializer, EntrySerializer, AuthorsSerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
@@ -109,8 +109,13 @@ def api_authors_list(request):
     end = start + size
     paginated = authors[start:end]
 
-    serializer = AuthorSerializer(paginated, many=True)
-    return JsonResponse({"type": "authors", "items": serializer.data}, status=200)
+    serializer = AuthorsSerializer({
+        "page_number": page,
+        "size": size,
+        "count": authors.count(),
+        "authors": paginated
+    })
+    return Response(serializer.data, status=200)
 
 @extend_schema(
     methods=["GET"],
@@ -232,4 +237,4 @@ def api_author_profile(request, id):
         author.save()
 
         serializer = AuthorSerializer(author)
-        return JsonResponse(serializer.data)
+        return Response(serializer.data, status=200)
