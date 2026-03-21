@@ -4,7 +4,7 @@ from drf_spectacular.utils import extend_schema_field, OpenApiTypes
 
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="author", read_only=True)
-    id = serializers.SerializerMethodField()
+    id = serializers.SerializerMethodField() # US 08.16: full URL as id (prevents UUID collisions across nodes)
     web = serializers.SerializerMethodField()
     host = serializers.SerializerMethodField()
 
@@ -14,17 +14,24 @@ class AuthorSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(OpenApiTypes.STR)
     def get_id(self, obj):
-        # Full API URL: http://node/api/authors/<uuid>
-        # return f"{obj.host}api/authors/{obj.id}"
+        """
+        US 08.16: Return full API as the identifier --> http://node/api/authors/<uuid>
+        This ensures no collision if 2 nodes use same UUIDs; uses pre-computed api_url from model save()
+        """
         return obj.api_url
 
     @extend_schema_field(OpenApiTypes.STR)
     def get_web(self, obj):
-        # Browser-facing HTML profile URL
+        """
+        Browser-facing HTML profile URL (non-API)
+        """
         return obj.url  # assuming obj.url already stores the /authors/<uuid> browser URL
     
     @extend_schema_field(OpenApiTypes.STR)
-    def get_host(self, obj):        # formats host to include trailing /api/
+    def get_host(self, obj):
+        """
+        Formats (normalized) host to include trailing /api/
+        """
         base = obj.host.rstrip("/")     # obj.host is only the node (e.g., http://127.0.0.1:8000/)
         if not base.endswith("/api"):
             base += "/api"
@@ -38,7 +45,7 @@ class AuthorsSerializer(serializers.Serializer):
 
 class EntrySerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="entry", read_only=True)
-    id = serializers.SerializerMethodField()
+    id = serializers.SerializerMethodField() # US 08.16: full API URL as id
     web = serializers.SerializerMethodField()
     description = serializers.SerializerMethodField()
     published = serializers.SerializerMethodField()
@@ -62,7 +69,11 @@ class EntrySerializer(serializers.ModelSerializer):
         return obj.url
     
     def get_id(self, obj):
-        # Full API URL: http://nodebbbb/api/authors/222/entries/249
+        """
+        US 08.16: use stored api_url as canonical identifier.
+        Ensures remote nodes can reference this entry uniquely without UUID conflicts.
+        Full API URL: http://nodebbbb/api/authors/222/entries/249
+        """
         return obj.api_url
 
 
