@@ -41,7 +41,8 @@ from drf_spectacular.types import OpenApiTypes
     description="""**When to use**: Discover all authors hosted on this node, for federation or author directories.  
     **Why use it**: Other nodes use this to discover authors for federation.  
     **How to use**: Send a GET request to `/api/authors/`. Use `page` and `size` query params to paginate.  
-    **Why not use UI**: This is the machine-readable/API version; use the browser authors list for human viewing.""",
+    **Why not use UI**: This is the machine-readable/API version; use the browser authors list for human viewing.
+    Example: curl http://127.0.0.1:8000/api/authors?page=1&size=5""",
     parameters=[
         OpenApiParameter(
             name="page",
@@ -62,7 +63,7 @@ from drf_spectacular.types import OpenApiTypes
     ],
     responses={
         200: OpenApiResponse(
-            response=AuthorSerializer(many=True),
+            response=AuthorsSerializer,
             description="Paginated list of authors on this node.",
             examples=[
                 OpenApiExample(
@@ -81,6 +82,15 @@ from drf_spectacular.types import OpenApiTypes
                             }
                         ]
                     }
+                )
+            ]
+        ),
+        400: OpenApiResponse(
+            description="Invalid `page` or `size` query parameter.",
+            examples=[
+                OpenApiExample(
+                    name="Invalid page example",
+                    value={"error": "Invalid page or size"}
                 )
             ]
         )
@@ -109,13 +119,9 @@ def api_authors_list(request):
     end = start + size
     paginated = authors[start:end]
 
-    serializer = AuthorsSerializer({
-        "page_number": page,
-        "size": size,
-        "count": authors.count(),
-        "authors": paginated
-    })
+    serializer = AuthorsSerializer({"authors": paginated})
     return Response(serializer.data, status=200)
+
 
 @extend_schema(
     methods=["GET"],
@@ -127,6 +133,8 @@ def api_authors_list(request):
     How to use GET: Send a GET request with the author's UUID in the URL. No authentication required.
 
     Pagination: Not applicable — returns a single object.
+
+    Example: curl -X GET http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/
     """,
     responses={
         200: OpenApiResponse(
@@ -162,6 +170,16 @@ def api_authors_list(request):
     Why NOT to use PUT: Do not use PUT to change the author's UUID or host — these are permanent.
 
     Pagination: Not applicable — returns a single object.
+
+    Example: 
+    curl -X PUT http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/ \
+     -H "Content-Type: application/json" \
+     -d '{
+           "displayName": "Mysterio",
+           "github": "http://github.com/mysterio",
+           "profileImage": "https://i.imgur.com/k7XVwpB.jpeg"
+         }' \
+     -u <username>:<password>
     """,
     request={
         'application/json': {

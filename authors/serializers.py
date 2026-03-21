@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from .models import Author, Post, Entry, Comment, Like
+from drf_spectacular.utils import extend_schema_field, OpenApiTypes
 
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="author", read_only=True)
@@ -11,15 +12,18 @@ class AuthorSerializer(serializers.ModelSerializer):
         model = Author
         fields = ['type', 'id', 'host', 'displayName', 'github', 'profileImage', 'web']
 
+    @extend_schema_field(OpenApiTypes.STR)
     def get_id(self, obj):
         # Full API URL: http://node/api/authors/<uuid>
         # return f"{obj.host}api/authors/{obj.id}"
         return obj.api_url
 
+    @extend_schema_field(OpenApiTypes.STR)
     def get_web(self, obj):
         # Browser-facing HTML profile URL
         return obj.url  # assuming obj.url already stores the /authors/<uuid> browser URL
     
+    @extend_schema_field(OpenApiTypes.STR)
     def get_host(self, obj):        # formats host to include trailing /api/
         base = obj.host.rstrip("/")     # obj.host is only the node (e.g., http://127.0.0.1:8000/)
         if not base.endswith("/api"):
@@ -29,9 +33,6 @@ class AuthorSerializer(serializers.ModelSerializer):
 
 class AuthorsSerializer(serializers.Serializer):
     type = serializers.CharField(default="authors", read_only=True)
-    page_number = serializers.IntegerField()
-    size = serializers.IntegerField()
-    count = serializers.IntegerField()
     authors = AuthorSerializer(many=True)
 
 

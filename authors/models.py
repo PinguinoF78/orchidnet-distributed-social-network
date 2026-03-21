@@ -90,7 +90,7 @@ class Post(models.Model):
         choices = Visibility.choices,
         default = Visibility.PUBLIC,
     )
-    content_type = models.CharField(max_length=18, null=True)
+    contentType = models.CharField(max_length=18, null=True)
     type = models.CharField(choices = Type.choices, default = Type.TEXT)
     url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/authors/<uuid>/posts/<post_id>/)
     api_url = models.URLField(unique=True, blank=True) # (e.g., http://127.0.0.1:8000/api/authors/<uuid>/entries/<post_id>/)
