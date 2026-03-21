@@ -265,21 +265,38 @@ def api_inbox(request, id):
         
     if type_str == "comment":
         try:
-            commenter_api_url = body.get("author", {}).get("id")
-            commenter = Author.objects.get(api_url=commenter_api_url)
+            author_data = body.get("author", {})
+            commenter_api_url = (author_data.get("id") or "").rstrip("/")
+            if not commenter_api_url:
+                return JsonResponse({"error": "Missing comment author id"}, status=400)
 
-            entry_fqid = body.get("entry", "")
+            commenter, _ = Author.objects.get_or_create(
+                api_url=commenter_api_url,
+                defaults={
+                    "url": author_data.get("web", commenter_api_url),
+                    "host": author_data.get("host", ""),
+                    "displayName": author_data.get("displayName", "Unknown"),
+                    "github": author_data.get("github", ""),
+                    "profileImage": author_data.get("profileImage", ""),
+                },
+            )
+
+            entry_fqid = (body.get("entry") or "").rstrip("/")
+            if not entry_fqid:
+                return JsonResponse({"error": "Missing comment entry"}, status=400)
             post_uuid_str = entry_fqid.rstrip("/").split("/")[-1]
             # got help from claude for the logic below 
             # match by full API URL or fall back to UUID if there's a trailing slash mismatch
             post = Post.objects.filter(
-                Q(api_url=entry_fqid) | Q(id__icontains=post_uuid_str)
+                Q(api_url=entry_fqid) | Q(api_url=entry_fqid + "/") | Q(id__icontains=post_uuid_str)
             ).first()
 
             if not post:
                 return JsonResponse({"error": "Entry not found on this node"}, status=404)
 
-            comment_api_url = body.get("id", "")
+            comment_api_url = (body.get("id") or "").rstrip("/")
+            if not comment_api_url:
+                return JsonResponse({"error": "Missing comment id"}, status=400)
             Comment.objects.get_or_create(
                 api_url=comment_api_url,
                 defaults={
