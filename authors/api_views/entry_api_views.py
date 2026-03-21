@@ -29,7 +29,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from authors.serializers import AuthorSerializer, PostCreateSerializer, PostSerializer, EntrySerializer
+from authors.serializers import AuthorSerializer, EntrySerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
@@ -114,7 +114,7 @@ from drf_spectacular.types import OpenApiTypes
             ]
         )
     ],
-    request=PostCreateSerializer,
+    request=OpenApiTypes.OBJECT,
     responses={
         201: OpenApiResponse(
             description="Entry created successfully.",
@@ -192,21 +192,55 @@ def api_entries(request, id):
         end = start + size
         posts = posts[start:end]
 
+        # TODO: reformat to fit EntriesSerializer
+        # data = {
+        #     "type": "entries",
+        #     "items": [
+        #         {
+        #             "type": "entry",
+        #             "id": f"{author.host}authors/{author.id}/entries/{p.id}",
+        #             "title": p.title,
+        #             "content": p.content,
+        #             "contentType": p.content_type,
+        #             "visibility": p.visibility,
+        #             "author": f"{author.host}authors/{author.id}",
+        #             "created_at": p.created_at.isoformat(),
+        #         }
+        #         for p in posts
+        #     ]
+        # }
+
+        # Using stored api_url / url instead of re-constructing from host + id parts.
+        # Re-constructing risks subtle mismatches (trailing slash, /api/ prefix) between nodes; 
+        # using the pre-computed, canonical value guarantees consistency (US 08.16).
         data = {
             "type": "entries",
+            "page_number": page,
+            "size": size,
+            "count": Post.objects.filter(author=author, is_deleted=False)
+                    .exclude(visibility=Post.Visibility.UNLISTED).count(),
             "items": [
                 {
                     "type": "entry",
-                    "id": f"{author.host}authors/{author.id}/entries/{p.id}",
+                    "id": p.api_url,        # canonical full API URL, stored at creation time
+                    "web": p.url,           # canonical browser URL, stored at creation time
                     "title": p.title,
                     "content": p.content,
                     "contentType": p.content_type,
                     "visibility": p.visibility,
-                    "author": f"{author.host}authors/{author.id}",
-                    "created_at": p.created_at.isoformat(),
+                    "author": {
+                        "type": "author",
+                        "id": author.api_url,   # full API URL, not a bare UUID
+                        "host": author.host,
+                        "displayName": author.displayName,
+                        "github": author.github or "",
+                        "profileImage": author.profileImage or "",
+                        "web": author.url,
+                    },
+                    "published": p.created_at.isoformat(),
                 }
                 for p in posts
-            ]
+            ],
         }
         return JsonResponse(data)
 
@@ -381,18 +415,40 @@ def api_entry_detail(request, id, post_id):
 
         if post.visibility == Post.Visibility.FRIENDS:
             if not request.user.is_authenticated or not hasattr(request.user, 'author') or request.user.author not in author.friends.all():
-                return Response(PostSerializer(post).data)
+                return Response(EntrySerializer(post).data)
 
+        # data = {
+        #     "type": "entry",
+        #     # fixed, same as before, it was str(post.id), now returns full API URL to match spec format
+        #     "id": f"{author.host}authors/{author.id}/entries/{post.id}",
+        #     "title": post.title,
+        #     "content": post.content,
+        #     "contentType": post.content_type,
+        #     "visibility": post.visibility,
+        #     "author": f"{post.author.host}authors/{post.author.id}",
+        #     "created_at": post.created_at.isoformat(),
+        # }
+
+        # Canonical URLs are stored on the model at save() time (US 08.16).
+        # Using them here prevents URL reconstruction bugs when host strings differ between nodes (e.g. trailing slash, /api/ suffix presence).
         data = {
             "type": "entry",
-            # fixed, same as before, it was str(post.id), now returns full API URL to match spec format
-            "id": f"{author.host}authors/{author.id}/entries/{post.id}",
+            "id": post.api_url,
+            "web": post.url,
             "title": post.title,
             "content": post.content,
             "contentType": post.content_type,
             "visibility": post.visibility,
-            "author": f"{post.author.host}authors/{post.author.id}",
-            "created_at": post.created_at.isoformat(),
+            "author": {
+                "type": "author",
+                "id": post.author.api_url,
+                "host": post.author.host,
+                "displayName": post.author.displayName,
+                "github": post.author.github or "",
+                "profileImage": post.author.profileImage or "",
+                "web": post.author.url,
+            },
+            "published": post.created_at.isoformat(),
         }
         return JsonResponse(data)
 

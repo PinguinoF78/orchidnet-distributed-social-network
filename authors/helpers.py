@@ -29,7 +29,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from authors.serializers import AuthorSerializer, PostCreateSerializer, PostSerializer, EntrySerializer
+from authors.serializers import AuthorSerializer, EntrySerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status

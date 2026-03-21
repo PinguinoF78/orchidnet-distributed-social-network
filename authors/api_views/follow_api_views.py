@@ -29,7 +29,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from authors.serializers import AuthorSerializer, PostCreateSerializer, PostSerializer, EntrySerializer
+from authors.serializers import AuthorSerializer, EntrySerializer, FollowRequestSerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
@@ -401,11 +401,10 @@ def api_follow_requests(request, author_id):
     # Loop directly over incoming_follow_requests to match API specs
     follow_requests = []
     for actor in inbox.incoming_follow_requests.all():
-        follow_requests.append({
-            "type": "follow",
-            "summary": f"{actor.displayName} wants to follow {author.displayName}",
-            "actor": AuthorSerializer(actor).data,      # serializer already displays full ids
-            "object": AuthorSerializer(author).data
-        })
+        data = {
+            "actor": actor,
+            "object": author
+        }
+        follow_requests.append(FollowRequestSerializer(data).data)
 
     return Response({"type": "follow_requests", "items": follow_requests})
