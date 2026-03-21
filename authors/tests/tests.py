@@ -108,7 +108,7 @@ class PostCRUDTests(TestCase):
 
         post = Post.objects.first()
         self.assertEqual(post.type, Post.Type.TEXT)
-        self.assertEqual(post.contentType, "text/plain")
+        self.assertEqual(post.content_type, "text/plain")
         self.assertFalse(post.is_deleted)
 
     def test_create_post_commonmark(self):
@@ -125,7 +125,7 @@ class PostCRUDTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         post = Post.objects.get(title="MD")
         self.assertEqual(post.type, Post.Type.COMMONMARK)
-        self.assertEqual(post.contentType, "text/markdown")
+        self.assertEqual(post.content_type, "text/markdown")
 
     def test_edit_post_owner_only(self):
         """US 02.03 + US 02.12 - only owner can edit"""
@@ -133,7 +133,7 @@ class PostCRUDTests(TestCase):
             author=self.author,
             title="Original",
             content="Test",
-            contentType="text/plain",
+            content_type="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
         )
@@ -152,7 +152,7 @@ class PostCRUDTests(TestCase):
             author=self.author,
             title="Delete Me",
             content="Content",
-            contentType="text/plain",
+            content_type="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
         )
@@ -179,7 +179,7 @@ class VisibilityAndStreamTests(TestCase):
             author=self.author1,
             title="Public Post",
             content="Visible",
-            contentType="text/plain",
+            content_type="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
         )
@@ -193,7 +193,7 @@ class VisibilityAndStreamTests(TestCase):
             author=self.author1,
             title="Unlisted Post",
             content="Hidden",
-            contentType="text/plain",
+            content_type="text/plain",
             visibility=Post.Visibility.UNLISTED,
             type=Post.Type.TEXT,
         )
@@ -213,7 +213,7 @@ class VisibilityAndStreamTests(TestCase):
             author=self.author1,
             title="Deleted Post",
             content="Gone",
-            contentType="text/plain",
+            content_type="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
             is_deleted=True,
@@ -227,7 +227,7 @@ class VisibilityAndStreamTests(TestCase):
             author=self.author1,
             title="Old",
             content="Old",
-            contentType="text/plain",
+            content_type="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
         )
@@ -238,7 +238,7 @@ class VisibilityAndStreamTests(TestCase):
             author=self.author1,
             title="New",
             content="New",
-            contentType="text/plain",
+            content_type="text/plain",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
         )
@@ -287,7 +287,7 @@ class UserStoryTests(TestCase):
         visibility: str,
         type_: str = Post.Type.TEXT,
         content: str = "hello",
-        contentType: str = "text/plain",
+        content_type: str = "text/plain",
         created_at=None,
         is_deleted: bool = False,
     ) -> Post:
@@ -297,7 +297,7 @@ class UserStoryTests(TestCase):
             content=content,
             visibility=visibility,
             type=type_,
-            contentType=contentType,
+            content_type=content_type,
             is_deleted=is_deleted,
         )
         if created_at is not None:
@@ -415,7 +415,7 @@ class UserStoryTests(TestCase):
         self.client.login(username="alice", password="pass123")
 
         img_bytes = b"\x89PNG\r\n\x1a\n" + b"FAKEPNGDATA"
-        upload = SimpleUploadedFile("x.png", img_bytes, contentType="image/png")
+        upload = SimpleUploadedFile("x.png", img_bytes, content_type="image/png")
 
         create_url = reverse("create_post", kwargs={"id": self.author_a.id})
         resp = self.client.post(
@@ -432,7 +432,7 @@ class UserStoryTests(TestCase):
 
         post = Post.objects.get(author=self.author_a, title="My Image")
         self.assertEqual(post.type, Post.Type.IMAGE)
-        self.assertEqual(post.contentType, "image/png")
+        self.assertEqual(post.content_type, "image/png")
 
         decoded = base64.b64decode(post.content.encode("utf-8"))
         self.assertEqual(decoded, img_bytes)
@@ -596,7 +596,7 @@ class APISurfaceTests(TestCase):
             content="y",
             visibility=Post.Visibility.PUBLIC,
             type=Post.Type.TEXT,
-            contentType="text/plain",
+            content_type="text/plain",
         )
 
         url = reverse("api_entry_detail", kwargs={"id": self.author.id, "post_id": post.id})

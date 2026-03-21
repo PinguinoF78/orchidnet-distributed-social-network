@@ -249,7 +249,7 @@ def api_inbox(request, id):
             )
             post.title = body.get("title")
             post.content = body.get("content")
-            post.contentType = body.get("contentType")
+            post.content_type = body.get("contentType")
             post.visibility = body.get("visibility", "PUBLIC")
             post.setType()
             post.save()        
