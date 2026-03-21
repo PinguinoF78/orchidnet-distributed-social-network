@@ -159,8 +159,8 @@ def api_author_stream(request, author_id):
 
     return JsonResponse({
         "type": "posts",
-        "page": page,
-        "page_size": size,
-        "total_posts": posts.count(),
-        "items": serializer.data
+        "page_number": page,
+        "size": size,
+        "count": posts.count(),
+        "src": serializer.data
     }, status=200)
