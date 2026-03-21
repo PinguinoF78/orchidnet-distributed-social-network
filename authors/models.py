@@ -1,6 +1,7 @@
 import uuid
 from django.db import models
 from django.conf import settings
+from .helpers import resend_deleted_node
 
 class Author(models.Model):
     """
@@ -72,12 +73,16 @@ class Post(models.Model):
         PUBLIC   = 'PUBLIC',   'Public'
         UNLISTED = 'UNLISTED', 'Unlisted'
         FRIENDS  = 'FRIENDS',  'Only Friends'
+        DELETED = 'DELETED', 'Deleted'
 
     class Type(models.TextChoices):
         TEXT   = 'TEXT',   'Text'
         COMMONMARK = 'COMMONMARK', 'CommonMark'
         IMAGE  = 'IMAGE',  'Image'
     
+    # part 3 update - US 02.04 and 02.10
+    sent_to_nodes = models.JSONField(default=list)  # list of node URLs
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)   # Consistent, unique id (permanent identity)
     author = models.ForeignKey('Author', on_delete=models.CASCADE, related_name='posts')
     title = models.CharField(max_length=200)
@@ -187,6 +192,18 @@ class Post(models.Model):
         String representation of the Post model, showing the title.
         """
         return self.title
+    
+    def mark_deleted_and_resend(self):
+        """
+        Soft delete this post and resend a 'DELETED' version to all nodes
+        that previously received it.
+        """
+        self.is_deleted = True
+        self.visibility = "DELETED"
+        self.save()
+
+        # Send to all nodes we sent this to before
+        resend_deleted_node(self)
     
 class Inbox(models.Model):
     """
