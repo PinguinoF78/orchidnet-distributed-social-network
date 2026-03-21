@@ -136,7 +136,7 @@ def push_post_to_remote(post, author):
         "title": post.title,
         "id": post.api_url,
         "web": post.url,
-        "contentType": post.content_type,
+        "contentType": post.contentType,
         "content": post.content,
         "visibility": post.visibility,
         "author": {

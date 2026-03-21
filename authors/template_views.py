@@ -57,14 +57,15 @@ def author_profile(request, id):
     # Calculate relationship counts (US 06.08: node tracks and displays relationships)
     following_count = author.following.count()
     followers_count = author.followers.count()
-    friends_count = author.friends.count() if request.user.is_authenticated and hasattr(request.user, 'author') and request.user.author == author else 0
+    # friends_count = author.friends.count() if request.user.is_authenticated and hasattr(request.user, 'author') and request.user.author == author else 0
+    friends_count = author.friends.count() # show the real count to other authors too instead of hiding it
 
     # Common context (shared between owner and non-owner views)
     context = {
         'author': author,
         'following_count': following_count,
         'followers_count': followers_count,
-        'friends_count': friends_count,  # Will be 0 for non-owners -> hides in template
+        'friends_count': friends_count,
         'is_user': False,  # Default: override below if needed
     }
 

@@ -226,7 +226,7 @@ def api_entries(request, id):
                     "web": p.url,           # canonical browser URL, stored at creation time
                     "title": p.title,
                     "content": p.content,
-                    "contentType": p.content_type,
+                    "contentType": p.contentType,
                     "visibility": p.visibility,
                     "author": {
                         "type": "author",
@@ -263,7 +263,8 @@ def api_entries(request, id):
             content=content,
             visibility=visibility,
             type=post_type,
-            content_type=content_type
+            # content_type=content_type
+            contentType=content_type
         )
 
         return Response({
@@ -271,7 +272,7 @@ def api_entries(request, id):
             "id": f"{author.host}authors/{author.id}/entries/{post.id}",
             "title": post.title,
             "content": post.content,
-            "contentType": post.content_type,
+            "contentType": post.contentType,
             "visibility": post.visibility,
             "author": f"{author.host}authors/{author.id}",
             "created_at": post.created_at.isoformat(),
@@ -437,7 +438,7 @@ def api_entry_detail(request, id, post_id):
             "web": post.url,
             "title": post.title,
             "content": post.content,
-            "contentType": post.content_type,
+            "contentType": post.contentType,
             "visibility": post.visibility,
             "author": {
                 "type": "author",
@@ -524,7 +525,7 @@ def entry_image(request, id, post_id):
     post = get_object_or_404(Post, id=post_id)
     if post.type == Post.Type.IMAGE:
         img = base64.b64decode(post.content.encode('utf-8'))
-        return HttpResponse(img, content_type=post.content_type)
+        return HttpResponse(img, content_type=post.contentType)
     else:
         return JsonResponse("This post doesn't have an image file", status=404)
     
@@ -563,7 +564,7 @@ def entry_image_fqid(request, fqid):
     post = get_object_or_404(Post, api_url=api_url)
     if post.type == Post.Type.IMAGE:
         img = base64.b64decode(post.content.encode('utf-8'))
-        return HttpResponse(img, content_type=post.content_type)
+        return HttpResponse(img, content_type=post.contentType)
     else:
         return JsonResponse("This post doesn't have an image file", status=404)
 
