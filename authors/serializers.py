@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Author, Post, Entry, Comment, Like
+from .models import Author, Post, Entry, Like, Comment, Inbox
 from drf_spectacular.utils import extend_schema_field, OpenApiTypes
 
 class AuthorSerializer(serializers.ModelSerializer):
