@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('authors', '0003_alter_post_content_type_and_more'),
+        ('authors', '0038_alter_post_content_type_and_more'),
     ]
 
     operations = [
