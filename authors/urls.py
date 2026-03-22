@@ -68,9 +68,6 @@ urlpatterns = [
     # GET single author
     path('api/authors/<uuid:id>/', api_views.api_author_profile, name='api_author_profile'),
 
-    # GET single author using fqid
-    path('api/authors/<path:fqid>/', api_views.api_author_profile_fqid, name='api_author_profile_fqid'),
-
     # POST create new entries
     path('api/authors/<uuid:id>/entries/', api_views.api_entries, name='api_entries'),
 
@@ -144,6 +141,8 @@ urlpatterns = [
     # Comment Likes
     # path('api/authors/<uuid:id>/entries/<uuid:post_id>/comments/<path:comment_id>/likes', views.api_comment_likes, name='api_comment_likes'),
 
+    # GET single author using fqid
+    path('api/authors/<path:fqid>/', api_views.api_author_profile_fqid, name='api_author_profile_fqid'), # at the end due to url finding conflicts
 
     # swagger documentation
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
