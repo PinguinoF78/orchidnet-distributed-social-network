@@ -35,6 +35,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 
 from drf_spectacular.types import OpenApiTypes
+from authors.helpers import push_post_to_remote
 
 @extend_schema(
     methods=["GET"],
@@ -451,6 +452,7 @@ def api_entry_detail(request, id, post_id):
             },
             "published": post.created_at.isoformat(),
         }
+        # return JsonResponse(EntrySerializer(post).data)
         return JsonResponse(data)
 
     elif request.method == "PUT":
@@ -464,10 +466,24 @@ def api_entry_detail(request, id, post_id):
         except json.JSONDecodeError:
             return JsonResponse({"error": "Invalid JSON"}, status=400)
 
-        post.title = body.get('title', post.title)
-        post.content = body.get('content', post.content)
-        post.visibility = body.get('visibility', post.visibility)
+        title = body.get('title', post.title)
+        content = body.get('content', post.content)
+        visibility = body.get('visibility', post.visibility)
+        contentType = body.get('contentType', post.contentType)
+        if post.title != title or post.contentType != contentType or post.visibility != visibility or post.content != content:
+            post_edited = True
+        else:
+            post_edited = False
+
+        post.title = title
+        post.content = content
+        post.visibility = visibility
+        post.contentType = contentType
+        post.setType()
         post.save()
+
+        if post_edited:
+            push_post_to_remote(post, post.author)
 
         return JsonResponse({"message": "Entry updated", "id": str(post.id)})
 
@@ -525,11 +541,11 @@ def api_entry_detail(request, id, post_id):
 @api_view(["GET"])
 def entry_image(request, id, post_id):
     post = get_object_or_404(Post, id=post_id)
-    if post.type == Post.Type.IMAGE:
+    if post.type == Post.Type.IMAGE and post.visibility != Post.Visibility.FRIENDS:
         img = base64.b64decode(post.content.encode('utf-8'))
         return HttpResponse(img, content_type=post.contentType)
     else:
-        return JsonResponse("This post doesn't have an image file", status=404)
+        return JsonResponse({"error":"This post doesn't have an image file"}, status=404)
     
 @extend_schema(
     summary="Get image entry as binary",
@@ -564,9 +580,9 @@ def entry_image(request, id, post_id):
 def entry_image_fqid(request, fqid):
     api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
     post = get_object_or_404(Post, api_url=api_url)
-    if post.type == Post.Type.IMAGE:
+    if post.type == Post.Type.IMAGE and post.visibility != Post.Visibility.FRIENDS:
         img = base64.b64decode(post.content.encode('utf-8'))
         return HttpResponse(img, content_type=post.contentType)
     else:
-        return JsonResponse("This post doesn't have an image file", status=404)
+        return JsonResponse({"error":"This post doesn't have an image file"}, status=404)
 
