@@ -2,7 +2,7 @@
 # Imports
 # ────────────────────────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
-from .models import Author, Post, Inbox, Entry, Comment, Like
+from .models import Author, Post, Inbox, Entry, Comment, Like, Node
 from .forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -678,4 +678,41 @@ def my_friends(request, id=None):
         'friends': friends,
         'title': title,
         'author': author,
+    })
+
+@login_required
+def discover(request):
+    """
+    Fetches authors from all enabled remote nodes so local users can discover them.
+    """
+    enabled_nodes = Node.objects.filter(is_enabled=True)
+    remote_authors = []
+
+    for node in enabled_nodes:
+        try:
+            # Construct the /api/authors/ endpoint for the remote node
+            endpoint = f"{node.url.rstrip('/')}/authors/"
+        
+            response = requests.get(
+                endpoint,
+                auth=(node.username, node.password),
+                timeout=5
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                authors_list = data.get("items", data.get("authors", []))
+                
+                for auth_data in authors_list:
+                    auth_data['node_url'] = node.url
+                    remote_authors.append(auth_data)
+                    
+        except requests.RequestException as e:
+            print(f"Failed to fetch from {node.url}: {e}")
+            continue
+
+    return render(request, 'authors/discover.html', {
+        'remote_authors': remote_authors,
+        'nodes': enabled_nodes
     })

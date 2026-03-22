@@ -141,7 +141,9 @@ urlpatterns = [
     # Comment Likes
     # path('api/authors/<uuid:id>/entries/<uuid:post_id>/comments/<path:comment_id>/likes', views.api_comment_likes, name='api_comment_likes'),
 
-
+    # Discover remote authors from other nodes
+    path('discover/', template_views.discover, name='discover'),
+    
     # swagger documentation
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/schema/swagger-ui/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),

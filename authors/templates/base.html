@@ -31,6 +31,7 @@
                 <a href="{% url 'authors_list' %}">Authors List</a>
                 {% comment %}<a href="{% url 'stream' %}">Stream</a>{% endcomment %}
                 <a href="{% url 'create_post' id=user.author.id %}">Add Post</a>
+                <a href="{% url 'discover' %}">Discover</a> 
                 <form method="post" action="{% url 'logout' %}" class="logout-form">
                     {% csrf_token %}
                     <button type="submit">Logout</button>
