@@ -2614,13 +2614,13 @@ class APIFollowRemoteTests(TestCase):
         self.author_a = Author.objects.create(
             user=self.user_a,
             displayName="Alice",
-            host="http://testserver/",
+            host="http://testserver/api",
         )
         self.user_b = User.objects.create_user(username="rachel", password="pass")
         self.author_b = Author.objects.create(
             user=self.user_b,
             displayName="Rachel",
-            host="http://testserver/",
+            host="http://testserver/api",
         )
         Inbox.objects.get_or_create(author=self.author_a)
         Inbox.objects.get_or_create(author=self.author_b)
@@ -2632,14 +2632,20 @@ class APIFollowRemoteTests(TestCase):
     @patch("authors.api_views.follow_api_views.requests.get")
     @patch("authors.api_views.follow_api_views.requests.post")
     def test_follow_remote_author_creates_local_stub_and_sends_request(self, mock_post, mock_get):
-        remote_api_url = "http://remote-node.com/authors/remote123"
+        remote_api_url = "http://remote-node.com/api/authors/remote123"
+        remote_node = Node.objects.create()
+        remote_node.url = "http://remote-node.com/api"
+        remote_node.username = "remote-node"
+        remote_node.password = "password"
+        remote_node.is_enabled = True
+        remote_node.save()
 
         # mock GET for fetching remote author's full info
         mock_get.return_value.status_code = 200
         mock_get.return_value.json.return_value = {
             "id": remote_api_url,
             "displayName": "Remote Author",
-            "host": "http://remote-node.com/",
+            "host": "http://remote-node.com/api",
             "url": remote_api_url,
             "github": "https://github.com/remote",
             "profileImage": "http://remote-node.com/avatar.png",
@@ -2666,9 +2672,9 @@ class APIFollowRemoteTests(TestCase):
     def test_follow_remote_duplicate_request_returns_ok(self):
         # local stub simulating remote author
         remote_author = Author.objects.create(
-            api_url="http://remote-node.com/authors/remote123",
+            api_url="http://remote-node.com/api/authors/remote123",
             displayName="Remote Author",
-            host="http://remote-node.com/"
+            host="http://remote-node.com/api"
         )
         self.author_a.following.add(remote_author)
 
