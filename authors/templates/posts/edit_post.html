@@ -43,7 +43,9 @@ Edit Post
         <label for="visibility_input">Visibility:</label>
         <select name="visibility" id="visibility_input">
         {% for value, label in visibility_choices %}
-            <option value="{{ value }}" {% if value == post.visibility %}selected{% endif %}>{{ label }}</option>
+            {% if value != "DELETED" %} {# hide the Deleted option #}
+                <option value="{{ value }}" {% if value == post.visibility %}selected{% endif %}>{{ label }}</option>
+            {% endif %}
         {% endfor %}
         </select>
         <br>

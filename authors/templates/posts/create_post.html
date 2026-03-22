@@ -42,7 +42,9 @@
         <select required name="visibility" id="visibility"> {# Little help from this source as to how to implement the dropdown menu: "https://stackoverflow.com/questions/62839945/how-to-add-display-dropdown-fields-in-django" #}
             <option value="" selected disabled hidden>Choose post visibility</option>
             {% for value, label in visibility_choices %}
-                <option value="{{ value }}">{{ label }}</option>
+                {% if value != "DELETED" %} {# skip the Deleted option #}
+                    <option value="{{ value }}">{{ label }}</option>
+                {% endif %}
             {% endfor %}
         </select>
         <br>

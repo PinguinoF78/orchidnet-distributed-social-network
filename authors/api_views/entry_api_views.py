@@ -478,7 +478,7 @@ def api_entry_detail(request, id, post_id):
             return JsonResponse({"error": "Cannot update a deleted entry"}, status=404)
 
         post.is_deleted = True
-        post.mark_deleted_and_resend()
+        post.visibility = Post.Visibility.DELETED
         post.save()
 
         # remove from local inboxes

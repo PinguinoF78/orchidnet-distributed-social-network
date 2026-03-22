@@ -79,9 +79,6 @@ class Post(models.Model):
         TEXT   = 'TEXT',   'Text'
         COMMONMARK = 'COMMONMARK', 'CommonMark'
         IMAGE  = 'IMAGE',  'Image'
-    
-    # part 3 update - US 02.04 and 02.10
-    sent_to_nodes = models.JSONField(default=list)  # list of node URLs
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)   # Consistent, unique id (permanent identity)
     author = models.ForeignKey('Author', on_delete=models.CASCADE, related_name='posts')
@@ -193,50 +190,6 @@ class Post(models.Model):
         """
         return self.title
     
-    def mark_deleted_and_resend(self):
-        """
-        Soft delete this post and resend a 'DELETED' version to all nodes
-        that previously received it.
-        """
-        self.is_deleted = True
-        self.visibility = "DELETED"
-        self.save()
-
-        # Prepare the DELETED post payload
-        post_body = {
-            "type": "entry",
-            "id": self.api_url,
-            "title": self.title,
-            "content": self.content,
-            "contentType": self.contentType,
-            "visibility": self.visibility,
-            "author": {
-                "type": "author",
-                "id": self.author.api_url,
-                "host": self.author.host,
-                "displayName": self.author.displayName,
-                "web": self.author.url,
-                "github": self.author.github or "",
-                "profileImage": self.author.profileImage or "",
-            },
-        }
-
-        # Send to all nodes we successfully sent to before
-        from authors.models import Node  # local import just in case
-        for node_url in self.sent_to_nodes:
-            node = Node.objects.filter(url=node_url, is_enabled=True).first()
-            if not node:
-                continue
-            inbox_url = f"{node.url}/inbox"
-            try:
-                requests.post(
-                    inbox_url,
-                    json=post_body,
-                    auth=(node.username, node.password),
-                    timeout=5,
-                )
-            except requests.RequestException:
-                pass
     
 class Inbox(models.Model):
     """
@@ -245,7 +198,7 @@ class Inbox(models.Model):
     """
     author = models.OneToOneField(Author, on_delete=models.CASCADE)
     incoming_follow_requests = models.ManyToManyField(Author, symmetrical=False, related_name="outgoing_follow_requests")
-    posts = models.ManyToManyField(Post, symmetrical=False)
+    posts = models.ManyToManyField(Post, related_name="sent_to")        # removed symmetrical = True due to warnings during migrations. related_name has no effect with a symmetrical relationship
 
 class Comment(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False) 
