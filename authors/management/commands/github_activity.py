@@ -82,7 +82,7 @@ class Command(BaseCommand):
                 if event.get('payload', {}).get('commits'):
                     content += f"\nCommits: {len(event['payload']['commits'])}"
 
-                Post.objects.create(
+                Post.objects.get_or_create(
                     author=author,
                     title=title,
                     content=content,

@@ -401,7 +401,7 @@ def create_post(request, id):
 
         # basic validation
         if title and content:
-            post = Post.objects.create(author=author, title=title, type=type, content=content, content_type=content_type, visibility=visibility)
+            post = Post.objects.create(author=author, title=title, type=type, content=content, contentType=content_type, visibility=visibility)
             push_post_to_remote(post, author) # for remote
             # send to inbox
             if visibility == Post.Visibility.UNLISTED:
@@ -461,7 +461,7 @@ def edit_post(request, id, post_id):
                 content_type = request.FILES['img'].content_type
                 content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
             elif type == post.type:
-                content_type = post.content_type
+                content_type = post.contentType
                 content = post.content
             else: 
                 content = None
@@ -476,7 +476,7 @@ def edit_post(request, id, post_id):
             post.title = title
             post.type = type
             post.content = content
-            post.content_type = content_type
+            post.contentType = content_type
             post.visibility = new_visibility
             post.save()
             if post_edited:
