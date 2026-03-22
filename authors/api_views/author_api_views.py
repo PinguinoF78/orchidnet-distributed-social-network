@@ -297,7 +297,7 @@ def api_author_profile(request, id):
 )
 @api_view(["GET"])
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
-def api_author_profile(request, fqid):
+def api_author_profile_fqid(request, fqid):
     """
     GET /api/authors/{fqid}/ — get author
     """
