@@ -1,4 +1,5 @@
 import uuid
+import uuid as django_uuid
 from django.db import models
 from django.conf import settings
 
@@ -289,7 +290,7 @@ class Like(models.Model):
     post = models.ForeignKey('Post', on_delete=models.CASCADE, null=True, blank=True, related_name='likes')
     entry = models.ForeignKey('Entry', on_delete=models.CASCADE, null=True, blank=True, related_name='likes')
     comment = models.ForeignKey('Comment', on_delete=models.CASCADE, null=True, blank=True, related_name='likes')
-    object = models.URLField()
+    object = models.URLField(null=True)
     published = models.DateTimeField(auto_now_add=True)
     url = models.URLField(blank=True)
     api_url = models.URLField(blank=True)
@@ -326,7 +327,7 @@ class Entry(models.Model):
     # US 08.11: Well-indexed relational structure
 
     id = models.URLField(primary_key=True) 
-    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    uuid = models.UUIDField(default=django_uuid.uuid4, editable=False, unique=True)
     author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='entries')
     title = models.CharField(max_length=255)
     published = models.DateTimeField(auto_now_add=True, db_index=True)
