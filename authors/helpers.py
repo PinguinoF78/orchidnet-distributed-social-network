@@ -2,7 +2,7 @@
 # Imports
 # ────────────────────────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
-from authors.models import Author, Post, Inbox, Entry, Comment, Like
+from authors.models import Author, Post, Inbox, Entry, Comment, Like, Node
 from authors.forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -125,12 +125,17 @@ def push_post_to_remote(post, author):
     """
     from .models import Node
 
-    if post.visibility == Post.Visibility.PUBLIC or post.visibility == Post.Visibility.UNLISTED:
+    if post.visibility == Post.Visibility.PUBLIC:
+        # reciever = list(Author.objects.get(~Q(host=author.host))) # only select remote authors
+        reciever = list(Author.objects.exclude(host=author.host))
+    elif post.visibility == Post.Visibility.UNLISTED:
         reciever = list(author.followers.all()) + list(author.friends.all())
     elif post.visibility == Post.Visibility.FRIENDS:
         reciever = list(author.friends.all())
+    elif post.visibility == Post.Visibility.DELETED:
+        reciever = [inbox.author for inbox in post.sent_to.all() if inbox.author.host != author.host]   # list of authors who received the post
     else:
-        return  # dont push if deleted or unknown visibility
+        return  # dont push if unknown visibility
 
     post_body = {
         "type": "entry",
@@ -164,56 +169,12 @@ def push_post_to_remote(post, author):
         # got help from Claude, Accessed 18 March 2026
         inbox_url = f"{follower.api_url}/inbox"
         try:
-            response = requests.post(
+            requests.post(
                 inbox_url,
                 json=post_body,
                 auth=(node.username, node.password),
                 timeout=5,
             )
-
-            if response.status_code == 200:         # successfully sent post to the node
-                if node.url not in post.sent_to_nodes:
-                    post.sent_to_nodes.append(node.url)     # in the Post model: is a list of all nodes the post has been sent to
-                    Post.objects.filter(id=post.id).update(sent_to_nodes=post.sent_to_nodes)
         except requests.RequestException:
             # dont let a failed push crash the local operation
             pass
-
-
-# def resend_deleted_post(post):
-#     """
-#     Resend a DELETED notification to all nodes that previously received this post.
-#     """
-#     post_body = {
-#         "type": "entry",
-#         "id": post.api_url,
-#         "title": post.title,
-#         "content": post.content,
-#         "contentType": post.contentType,
-#         "visibility": Post.Visibility.DELETED,
-#         "author": {
-#             "type": "author",
-#             "id": post.author.api_url,
-#             "host": post.author.host,
-#             "displayName": post.author.displayName,
-#             "web": post.author.url,
-#             "github": post.author.github or "",
-#             "profileImage": post.author.profileImage or "",
-#         },
-#     }
-
-#     for node_url in post.sent_to_nodes:
-#         node = Node.objects.filter(url=node_url, is_enabled=True).first()
-#         if not node:
-#             continue
-#         inbox_url = f"{node.url}/inbox"
-#         try:
-#             requests.post(
-#                 inbox_url,
-#                 json=post_body,
-#                 auth=(node.username, node.password),
-#                 timeout=5,
-#             )
-#         except requests.RequestException:
-#             # dont let a failed push crash the local operation
-#             pass

@@ -468,6 +468,8 @@ def edit_post(request, id, post_id):
         new_visibility = request.POST.get('visibility', post.visibility)
 
         if title and content:
+            if post.title != title or post.type != type or post.visibility != new_visibility or post.content != content:
+                post_edited = True
             old_visibility = post.visibility
             post.title = title
             post.type = type
@@ -475,7 +477,8 @@ def edit_post(request, id, post_id):
             post.content_type = content_type
             post.visibility = new_visibility
             post.save()
-            push_post_to_remote(post, author)
+            if post_edited:
+                push_post_to_remote(post, author)
 
             # Remove from inboxes if visibility is restricted
             if old_visibility != new_visibility:
@@ -511,12 +514,15 @@ def delete_post(request, id, post_id):
 
     if request.method == 'POST':
         post.is_deleted = True      # maintains the deleted entry in the database, but no longer shown on posts list
+        post.visibility = Post.Visibility.DELETED
         post.save()
 
         # Remove from all inboxes
-        for user in Author.objects.all():
-            if post in user.inbox.posts.all():
-                user.inbox.posts.remove(post)
+        recipient_inboxes = post.sent_to.all()
+        push_post_to_remote(post, author)
+        
+        for inbox in recipient_inboxes:
+            inbox.posts.remove(post)
             
         return redirect('post_list', id=author.id)
 

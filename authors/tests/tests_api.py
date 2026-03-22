@@ -2675,3 +2675,75 @@ class APIFollowRemoteTests(TestCase):
         response = self.client.put(f"/api/authors/{self.author_a.id}/following/{remote_author.api_url}")
         self.assertEqual(response.status_code, 200)
         self.assertIn("Already following", response.json().get("message", ""))
+
+
+
+class APIResendRemoteEntriesTests(TestCase):
+    # Run tests with command: pytest authors/tests/tests_api.py::APIResendRemoteEntriesTests -v
+
+    def setUp(self):
+        # Create a local author and user
+        self.user = User.objects.create_user(username="alice", password="password")
+        self.author = Author.objects.create(
+            user=self.user,
+            displayName="Alice",
+            host="http://127.0.0.1:8000",
+            url="http://127.0.0.1:8000/authors/alice",
+            api_url="http://127.0.0.1:8000/api/authors/alice"
+        )
+
+    @patch("authors.helpers.requests.post")
+    def test_api_delete_post_resends_to_remote_nodes(self, mock_requests_post):
+        # Create a post and inbox
+        post = Post.objects.create(
+            author=self.author,
+            title="x",
+            content="y",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+            contentType="text/plain",
+        )
+        inbox, _ = Inbox.objects.get_or_create(author=self.author)
+        inbox.posts.add(post)
+        post.sent_to.add(inbox)
+
+        # Create remote author and inbox
+        remote_user = User.objects.create_user(username="bob", password="pass")
+        remote_author = Author.objects.create(
+            user=remote_user,
+            displayName="Bob",
+            host="http://remote-node-1.com",
+            url=f"http://remote-node-1.com/authors/bob",
+            api_url=f"http://remote-node-1.com/api/authors/bob"
+        )
+        remote_inbox, _ = Inbox.objects.get_or_create(author=remote_author)
+        remote_inbox.posts.add(post)
+        post.sent_to.add(remote_inbox)
+
+        url = reverse("api_entry_detail", kwargs={"id": self.author.id, "post_id": post.id})
+        self.client.force_login(self.user)
+        resp = self.client.delete(url)
+        assert resp.status_code in (200, 204)
+
+        post.refresh_from_db()
+        remote_inbox.refresh_from_db()
+        inbox.refresh_from_db()
+
+        # Post is deleted
+        assert post.is_deleted
+        assert post.visibility == Post.Visibility.DELETED
+
+        # Removed from inboxes
+        assert post not in inbox.posts.all()
+        assert post not in remote_inbox.posts.all()
+
+        # Requests sent to remote author's inbox
+        # Compute expected number of remote recipients
+        expected_remote_authors = [
+            inbox.author for inbox in post.sent_to.all() if inbox.author.host != post.author.host
+        ]
+
+        assert mock_requests_post.call_count == len(expected_remote_authors)
+        urls_called = [call_args[0][0] for call_args in mock_requests_post.call_args_list]
+        for author in expected_remote_authors:
+            assert f"{author.api_url}/inbox" in urls_called
