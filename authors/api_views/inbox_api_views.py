@@ -176,16 +176,17 @@ def api_inbox(request, id):
     object_json = body.get("object", {})
 
     if type_str == "follow":
-        if str(author.id) not in str(object_json.get("id", "")):
+        if str(author.api_url) != object_json.get("id", ""):
             return Response({"error": "Wrong inbox"}, status=400)
         try:
             actor, created = Author.objects.get_or_create(api_url=actor_json.get("id"), defaults={ # should look up by api_url, not both api and url cause then it will make duplicates
-        "url": actor_json.get("web", ""),
-        "host": actor_json.get("host", ""),
-        "displayName": actor_json.get("displayName", "Unknown"),
-        "github": actor_json.get("github", ""),
-        "profileImage": actor_json.get("profileImage", ""),
-    })
+                "url": actor_json.get("web", ""),
+                "host": actor_json.get("host", ""),
+                "displayName": actor_json.get("displayName", "Unknown"),
+                "github": actor_json.get("github", ""),
+                "profileImage": actor_json.get("profileImage", ""),
+            })
+            Inbox.objects.get_or_create(author=actor)
             author.inbox.incoming_follow_requests.add(actor)
             return JsonResponse({"message": "Friend request added"})
         except:
