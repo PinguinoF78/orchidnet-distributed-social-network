@@ -219,7 +219,7 @@ def signup(request):
             author = Author.objects.create(displayName=user.username, user=user, host=host)
 
             # Every author must have an inbox for federation
-            Inbox.objects.create(author=author) 
+            Inbox.objects.get_or_create(author=author) 
             # login(request, user)
             # return redirect('home')
 
@@ -470,6 +470,8 @@ def edit_post(request, id, post_id):
         if title and content:
             if post.title != title or post.type != type or post.visibility != new_visibility or post.content != content:
                 post_edited = True
+            else:
+                post_edited = False
             old_visibility = post.visibility
             post.title = title
             post.type = type

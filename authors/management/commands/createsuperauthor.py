@@ -34,7 +34,7 @@ class Command(BaseCommand):
                 host = input("Host: ").strip()
 
             author = Author.objects.create(displayName=username, user=admin_user, host=host)
-            Inbox.objects.create(author=author)
+            Inbox.objects.get_or_create(author=author)
             
             self.stdout.write(self.style.SUCCESS(f"Author created successfully!\nHost used: {host}"))
 

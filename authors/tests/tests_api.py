@@ -27,7 +27,7 @@ def make_author(user: User, display_name: str) -> Author:
         displayName=display_name,
         host="http://testserver/",
     )
-    Inbox.objects.create(author=author)
+    Inbox.objects.get_or_create(author=author)
     return author
 
 
