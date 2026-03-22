@@ -2614,13 +2614,13 @@ class APIFollowRemoteTests(TestCase):
         self.author_a = Author.objects.create(
             user=self.user_a,
             displayName="Alice",
-            host="http://testserver/",
+            host="http://testserver/api",
         )
         self.user_b = User.objects.create_user(username="rachel", password="pass")
         self.author_b = Author.objects.create(
             user=self.user_b,
             displayName="Rachel",
-            host="http://testserver/",
+            host="http://testserver/api",
         )
         Inbox.objects.get_or_create(author=self.author_a)
         Inbox.objects.get_or_create(author=self.author_b)
@@ -2632,14 +2632,20 @@ class APIFollowRemoteTests(TestCase):
     @patch("authors.api_views.follow_api_views.requests.get")
     @patch("authors.api_views.follow_api_views.requests.post")
     def test_follow_remote_author_creates_local_stub_and_sends_request(self, mock_post, mock_get):
-        remote_api_url = "http://remote-node.com/authors/remote123"
+        remote_api_url = "http://remote-node.com/api/authors/remote123"
+        remote_node = Node.objects.create()
+        remote_node.url = "http://remote-node.com/api"
+        remote_node.username = "remote-node"
+        remote_node.password = "password"
+        remote_node.is_enabled = True
+        remote_node.save()
 
         # mock GET for fetching remote author's full info
         mock_get.return_value.status_code = 200
         mock_get.return_value.json.return_value = {
             "id": remote_api_url,
             "displayName": "Remote Author",
-            "host": "http://remote-node.com/",
+            "host": "http://remote-node.com/api",
             "url": remote_api_url,
             "github": "https://github.com/remote",
             "profileImage": "http://remote-node.com/avatar.png",
@@ -2666,9 +2672,9 @@ class APIFollowRemoteTests(TestCase):
     def test_follow_remote_duplicate_request_returns_ok(self):
         # local stub simulating remote author
         remote_author = Author.objects.create(
-            api_url="http://remote-node.com/authors/remote123",
+            api_url="http://remote-node.com/api/authors/remote123",
             displayName="Remote Author",
-            host="http://remote-node.com/"
+            host="http://remote-node.com/api"
         )
         self.author_a.following.add(remote_author)
 
@@ -2747,3 +2753,105 @@ class APIResendRemoteEntriesTests(TestCase):
         urls_called = [call_args[0][0] for call_args in mock_requests_post.call_args_list]
         for author in expected_remote_authors:
             assert f"{author.api_url}/inbox" in urls_called
+
+    @patch("authors.helpers.requests.post")
+    def test_api_edit_post_resends_to_remote_nodes(self, mock_requests_post):
+        from authors.helpers import push_post_to_remote
+        with patch('authors.api_views.entry_api_views.push_post_to_remote', wraps=push_post_to_remote) as spy:
+            # Create a post and inbox
+            post = Post.objects.create(
+                author=self.author,
+                title="x",
+                content="y",
+                visibility=Post.Visibility.PUBLIC,
+                type=Post.Type.TEXT,
+                contentType="text/plain",
+            )
+            inbox, _ = Inbox.objects.get_or_create(author=self.author)
+            inbox.posts.add(post)
+            assert post.sent_to.all().filter(author=self.author).exists()
+
+            # Create remote author and inbox
+            remote_user = User.objects.create_user(username="bob", password="pass")
+            remote_author = Author.objects.create(
+                user=remote_user,
+                displayName="Bob",
+                host="http://remote-node-1.com",
+                url=f"http://remote-node-1.com/authors/bob",
+                api_url=f"http://remote-node-1.com/api/authors/bob"
+            )
+            remote_inbox, _ = Inbox.objects.get_or_create(author=remote_author)
+            remote_inbox.posts.add(post)
+
+            edited_post_body = {
+                "type": "entry",
+                "id": post.api_url,
+                "web": post.url,
+                "title": post.title,
+                "contentType": post.contentType,
+                "content": "new content",
+                "visibility": post.visibility,
+                "published": post.created_at,
+                "description": post.title,
+                "author": {
+                    "type": "author",
+                    "id": post.author.api_url,
+                    "host": post.author.host,
+                    "displayName": post.author.displayName,
+                    "github": post.author.github,
+                    "profileImage": post.author.profileImage,
+                    "web": post.author.url,
+                }
+            }
+            url = reverse("api_entry_detail", kwargs={"id": self.author.id, "post_id": post.id})
+            self.client.force_login(self.user)
+            resp = self.client.put(url, data=edited_post_body, content_type="application/json")
+            assert resp.status_code in (200, 204)
+
+            spy.assert_called_once()
+            post.refresh_from_db()
+            assert post.content == "new content"
+
+class APIImageTest(TestCase):
+    def setUp(self):
+        # Create a local author and user
+        self.user = User.objects.create_user(username="alice", password="password")
+        self.author = Author.objects.create(
+            user=self.user,
+            displayName="Alice",
+            host="http://127.0.0.1:8000",
+            url="http://127.0.0.1:8000/authors/alice",
+            api_url="http://127.0.0.1:8000/api/authors/alice"
+        )
+
+    def test_api_not_an_image(self):
+        post = Post.objects.create(
+            author=self.author,
+            title="image",
+            content="anskdjhnaduh",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+            contentType="text/plain",
+        )
+        url = reverse("api_entry_image", kwargs={"id": self.author.id, "post_id": post.id})
+        self.client.force_login(self.user)
+        resp = self.client.get(url)
+        assert resp.status_code == 404
+
+    def test_api_image_response(self):
+        post = Post.objects.create(
+            author=self.author,
+            title="image",
+            content="anskdjhnaduh",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.IMAGE,
+            contentType="image/png",
+        )
+        url = reverse("api_entry_image", kwargs={"id": self.author.id, "post_id": post.id})
+        self.client.force_login(self.user)
+        resp = self.client.get(url)
+        encoded = base64.b64encode(bytes(resp.content)).decode("utf-8")
+        assert encoded == post.content
+        assert resp['Content-Type'] == "image/png"
+        assert resp.status_code == 200
+

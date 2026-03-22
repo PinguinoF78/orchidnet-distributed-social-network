@@ -2,7 +2,7 @@
 # Imports
 # ────────────────────────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
-from authors.models import Author, Post, Inbox, Entry, Comment, Like
+from authors.models import Author, Post, Inbox, Entry, Comment, Like, Node
 from authors.forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -246,12 +246,17 @@ def api_following(request, id, fqid):
 
             data = serializer.data
 
-            response = requests.post(f"{author_to_add.api_url}/inbox", json=data, auth=("username", "password")) # TODO change to remote node credential when implemented
-            
-            if response.status_code not in [200, 201]:
-                return Response({"error": "Problem with foreign node of fqid author"}, status=404) 
-            else:
-                author.following.add(author_to_add)     # A's node can assume that A is following B, even before author B accepts or denies the request.
+            try:
+                node = Node.objects.get(url=author_to_add.host, is_enabled=True)
+                response = requests.post(f"{author_to_add.api_url}/inbox", json=data, auth=(node.username, node.password))
+                
+                if response.status_code not in [200, 201]:
+                    return Response({"error": "Problem with foreign node of fqid author"}, status=404) 
+                else:
+                    author.following.add(author_to_add)     # A's node can assume that A is following B, even before author B accepts or denies the request.
+            except Exception as e:
+                print(f"{e}")
+                return Response({"error": "Node not accessible"}, status=404)
         else:
             # local
             inbox, _ = Inbox.objects.get_or_create(author=author_to_add)
