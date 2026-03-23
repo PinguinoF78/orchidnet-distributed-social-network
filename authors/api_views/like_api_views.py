@@ -88,7 +88,7 @@ def like_comment(request, author_id, post_id, comment_id):
     
     like, created = Like.objects.get_or_create(comment=comment, author=request.user.author)
     if not created:
-        like.delete()
+        Like.objects.filter(id=str(like.id)).delete()
         
     return redirect(reverse('post_detail', args=[author_id, post_id]))
 
