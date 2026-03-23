@@ -220,7 +220,7 @@ def api_entries(request, id):
             "size": size,
             "count": Post.objects.filter(author=author, is_deleted=False)
                     .exclude(visibility=Post.Visibility.UNLISTED).count(),
-            "items": [
+            "src": [
                 {
                     "type": "entry",
                     "id": p.api_url,        # canonical full API URL, stored at creation time
