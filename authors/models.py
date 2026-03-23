@@ -258,7 +258,10 @@ class Like(models.Model):
         
     def save(self, *args, **kwargs):
         if not self.url:
-            self.url = self.post.url
+            if self.post:
+                self.url = self.post.url
+            elif self.comment:
+                self.url = self.comment.post.url
         if not self.api_url:
             self.api_url = f"{self.author.api_url}/liked/{self.id}"
             

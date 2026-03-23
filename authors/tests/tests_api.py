@@ -1327,7 +1327,7 @@ class LikedFqidTests(TestCase):
             "type": "like",
             "author": {
                 "type": "author",
-                "id": f"{liker.host}api/authors/{liker.id}",
+                "id": f"{liker.host}/authors/{liker.id}",
                 "host": liker.host,
                 "displayName": liker.displayName,
                 "github": liker.github or "",

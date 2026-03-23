@@ -205,7 +205,7 @@ def api_inbox(request, id):
             defaults={
                 "displayName": author_data.get("displayName", "Unknown"),
                 "host": author_data.get("host"),
-                "url": author_data.get("web", None),
+                "url": author_data.get("web"),
             }
         )
         
@@ -213,7 +213,8 @@ def api_inbox(request, id):
             Inbox.objects.get_or_create(author=remote_author)
         target_entry = Post.objects.filter(api_url=object_url).first()
         target_comment = Comment.objects.filter(api_url=object_url).first()
-
+        if target_entry==None and target_comment==None:
+            return JsonResponse({"error": "Object does not exist"}, status=404)
         try:
             like, created = Like.objects.get_or_create(
                 api_url=body.get("id"), 
