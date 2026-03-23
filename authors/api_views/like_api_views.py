@@ -173,14 +173,7 @@ Returns a **Likes object** as defined in the API specification.
         ),
         403: OpenApiResponse(description="Not authorized to view likes on this entry."),
         404: OpenApiResponse(description="Entry not found or deleted.")
-    },
-    examples=[
-        OpenApiExample(
-            name="Curl GET request example",
-            request_only=True,
-            value="curl -X GET http://127.0.0.1:8000/api/authors/{AUTHOR_ID}/entries/{ENTRY_ID}/likes"
-        )
-    ]
+    }
 )
 
 
@@ -321,7 +314,7 @@ def api_entry_likes_fqid(request, fqid):
     
     post = Post.objects.filter(Q(api_url=api_url) | Q(id__icontains=post_uuid)).first()
     if not post:
-        return Response({"detail": "Not found."}, status=404)
+        return JsonResponse({"detail": "Not found."}, status=404)
         
     return api_entry_likes(request._request, post.author.id, post.id)
 
@@ -436,7 +429,7 @@ def api_author_liked(request, id):
     page_number = int(request.GET.get('page', 1))
     size = int(request.GET.get('size', 10))
     author = get_object_or_404(Author, id=id) 
-    return Response(LikesSerializer(author, context={"size":size, "page_number":page_number}).data)
+    return JsonResponse(LikesSerializer(author, context={"size":size, "page_number":page_number}).data)
     
     # # Single like by serial
     # if like_serial:
@@ -529,14 +522,7 @@ Retrieves a list of things liked by the specified author, identified by their fu
             ]
         ),
         404: OpenApiResponse(description="Author not found"),
-    },
-    examples=[
-        OpenApiExample(
-            name="GET likes by FQID",
-            request_only=True,
-            value="curl -u username:password -X GET http://127.0.0.1:8000/api/authors/http%3A%2F%2Fnodeaaaa%2Fapi%2Fauthors%2F111/liked/"
-        )
-    ]
+    }
 )
 @api_view(["GET"])
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
@@ -546,7 +532,7 @@ def api_author_liked_fqid(request, fqid):
     page_number = int(request.GET.get('page', 1))
     size = int(request.GET.get('size', 10))
     author = get_object_or_404(Author, api_url=fqid) 
-    return Response(LikesSerializer(author, context={"size":size, "page_number":page_number}).data)
+    return JsonResponse(LikesSerializer(author, context={"size":size, "page_number":page_number}).data)
 
 
 # Documentation created with the help of Microsoft Copilot, Accessed March 16, 2026
@@ -568,7 +554,7 @@ Retrieves a single like object by its fully-qualified ID (FQID).
     ],
     responses={
         200: OpenApiResponse(
-            response=OpenApiTypes.OBJECT,
+            response=LikeSerializer(),
             description="Single like object",
             examples=[
                 OpenApiExample(
@@ -592,14 +578,7 @@ Retrieves a single like object by its fully-qualified ID (FQID).
             ]
         ),
         404: OpenApiResponse(description="Like not found"),
-    },
-    examples=[
-        OpenApiExample(
-            name="GET single like by FQID",
-            request_only=True,
-            value="curl -X GET http://127.0.0.1:8000/api/liked/http%3A%2F%2Fnodeaaaa%2Fapi%2Fauthors%2F111%2Fliked%2F166/"
-        )
-    ]
+    }
 )
 @api_view(["GET"])
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
@@ -608,8 +587,57 @@ def api_single_like_fqid(request, fqid):
     """GET a single like object by its full FQID"""
     api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
     like = get_object_or_404(Like, api_url=api_url)
-    return Response(LikeSerializer(like).data)
+    return JsonResponse(LikeSerializer(like).data)
 
+@extend_schema(
+    methods=["GET"],
+    summary="Get a single like by serials",
+    description=
+    """
+    Retrieves a single like object by the author's and like's serials.
+
+    - Returns the full like object, including author info, object liked, and timestamp.
+    """,
+    parameters=[
+        OpenApiExample(
+            name="author_serial",
+            value="8569f79b-7607-48ce-9570-74c528090ac5",
+            description="serial"
+        ),
+        OpenApiExample(
+            name="like_serial",
+            value=" 29978a2e-e3fd-43f6-9706-25e8fa9bb9ad ",
+            description="serial"
+        )
+    ],
+    responses={
+        200: OpenApiResponse(
+            response=LikeSerializer(),
+            description="Single like object",
+            examples=[
+                OpenApiExample(
+                    name="Single like response",
+                    value={
+                        "type": "like",
+                        "id": "http://nodeaaaa/api/authors/111/liked/166",
+                        "author": {
+                            "type": "author",
+                            "id": "http://nodeaaaa/api/authors/111",
+                            "host": "http://nodeaaaa/api/",
+                            "web": "http://nodeaaaa/authors/111",
+                            "displayName": "Greg Johnson",
+                            "github": "http://github.com/gjohnson",
+                            "profileImage": "https://i.imgur.com/k7XVwpB.jpeg"
+                        },
+                        "published": "2015-03-09T13:07:04+00:00",
+                        "object": "http://nodebbbb/api/authors/222/entries/249"
+                    }
+                )
+            ]
+        ),
+        404: OpenApiResponse(description="Like not found"),
+    }
+)
 @api_view(["GET"])
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
 @permission_classes([IsAuthenticated])
@@ -617,4 +645,4 @@ def api_single_like(request, author_id, like_id):
     """GET a single like object by author and like serials"""
     author = get_object_or_404(Author, id=author_id)
     like = get_object_or_404(Like, id=like_id, author=author)
-    return Response(LikeSerializer(like).data)
+    return JsonResponse(LikeSerializer(like).data)

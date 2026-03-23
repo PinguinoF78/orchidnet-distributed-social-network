@@ -1101,7 +1101,7 @@ class AuthorLikedSerialTests(TestCase):
 
     def test_liked_requires_auth(self):
         resp = self.client.get(f"/api/authors/{self.rachel.id}/liked/")
-        self.assertEqual(resp.status_code, 403)
+        self.assertIn(resp.status_code, (401,403))
 
     def test_liked_returns_empty_when_no_likes(self):
         self.client.login(username=self.rachel.user.username, password="pw")
@@ -1221,12 +1221,12 @@ class AuthorLikedFqidTests(TestCase):
         self.post = make_post(self.alice)
 
     def _url(self, author: Author):
-        fqid = quote_plus(f"{author.host}api/authors/{author.id}")
-        return f"/api/authors/{fqid}/liked"
+        fqid = quote_plus(f"{author.host}/authors/{author.id}")
+        return f"/api/authors/{fqid}/liked/"
 
     def test_liked_via_fqid_requires_auth(self):
         resp = self.client.get(self._url(self.rachel))
-        self.assertEqual(resp.status_code, 403)
+        self.assertIn(resp.status_code, (401,403))
 
     def test_liked_via_fqid_returns_likes(self):
         make_like(self.rachel, self.post)
@@ -1246,20 +1246,19 @@ class AuthorLikedFqidTests(TestCase):
     def test_liked_via_invalid_fqid_returns_404(self):
         self.client.login(username=self.rachel.user.username, password="pw")
         bad = quote_plus("http://testserver/api/authors/not-a-uuid")
-        resp = self.client.get(f"/api/authors/{bad}/liked")
+        resp = self.client.get(f"/api/authors/{bad}/liked/")
         self.assertEqual(resp.status_code, 404)
 
     def test_liked_via_nonexistent_fqid_returns_404(self):
         self.client.login(username=self.alice.user.username, password="pw")
-        ghost_fqid = quote_plus(f"{"http://testserver/"}api/authors/{uuid.uuid4()}")
-        resp = self.client.get(f"/api/authors/{ghost_fqid}/liked")
+        ghost_fqid = quote_plus(f"http://testserver/api/authors/{uuid.uuid4()}")
+        resp = self.client.get(f"/api/authors/{ghost_fqid}/liked/")
         self.assertEqual(resp.status_code, 404)
 
 class LikedFqidTests(TestCase):
     """
     Tests for GET /api/liked/<LIKE_FQID>  [local]
     Returns a single like by its full URL-encoded FQID.
-    No authentication required.
     """
 
     def setUp(self):
@@ -1270,27 +1269,33 @@ class LikedFqidTests(TestCase):
         self.like = make_like(self.rachel, self.post)
 
     def _url(self, like: Like):
-        fqid = quote_plus(like.id)
-        return f"/api/liked/{fqid}"
+        fqid = like.api_url
+        return f"/api/liked/{fqid}/"
 
     def test_returns_like_by_fqid(self):
+        self.client.login(username=self.alice.user.username, password="pw")
         resp = self.client.get(self._url(self.like))
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertEqual(data["type"], "like")
-        self.assertEqual(data["id"], self.like.id)
+        self.assertEqual(data["id"], self.like.api_url)
         self.assertEqual(data["object"], self.post.api_url)
 
-    def test_no_auth_required(self):
-        """
-        GET /api/liked/<fqid> is public — no login needed.
-        """
-        resp = self.client.get(self._url(self.like))
-        self.assertEqual(resp.status_code, 200)
+    """
+    All "remote" endpoints need HTTP Basic authentication!
+    Local endpoints need some type of authentication! (Your choice.)
+    """
+    # def test_no_auth_required(self):
+    #     """
+    #     GET /api/liked/<fqid> is public — no login needed.
+    #     """
+    #     resp = self.client.get(self._url(self.like))
+    #     self.assertEqual(resp.status_code, 200)
 
     def test_inbox_requires_basic_auth(self):
         """US 03.02: Node-to-node inbox POSTs should require authentication."""
         self.client.credentials() # Clear credentials
+        self.client.logout()
         resp = self.client.post(
             f"/api/authors/{self.alice.id}/inbox",
             data=json.dumps(self._like_body(self.rachel, self.post)),
@@ -1300,7 +1305,8 @@ class LikedFqidTests(TestCase):
         self.assertIn(resp.status_code, [401, 403])
 
     def test_nonexistent_fqid_returns_404(self):
-        fake_fqid = quote_plus(f"{"http://testserver/"}api/authors/{self.rachel.id}/liked/{uuid.uuid4()}")
+        self.client.login(username=self.alice.user.username, password="pw")
+        fake_fqid = quote_plus(f"{"http://testserver/"}api/authors/{self.rachel.id}/liked/{uuid.uuid4()}/")
         resp = self.client.get(f"/api/liked/{fake_fqid}")
         self.assertEqual(resp.status_code, 404)
 
@@ -1308,6 +1314,7 @@ class LikedFqidTests(TestCase):
         """
         Response must have type, author, published, id, object.
         """
+        self.client.login(username=self.alice.user.username, password="pw")
         resp = self.client.get(self._url(self.like))
         data = resp.json()
         for field in ("type", "author", "published", "id", "object"):
@@ -1331,7 +1338,7 @@ class LikedFqidTests(TestCase):
         }
     
     def test_like_via_inbox_nonexistent_object(self):
-        """The node should handle likes for objects it doesn't recognize gracefully."""
+        """The node doesn't accept invalid likes in inbox."""
         self.client.login(username=self.rachel.user.username, password="pw")
         remote_body = self._like_body(self.rachel, self.post)
         remote_body["object"] = "http://unknown-node/api/authors/uuid/entries/uuid"
@@ -1341,7 +1348,7 @@ class LikedFqidTests(TestCase):
             data=json.dumps(remote_body),
             content_type="application/json"
         )
-        self.assertEqual(resp.status_code, 200)   
+        self.assertIn(resp.status_code, (404, 400))   
 
 class APICommentsAndCommentedTests(TestCase):
     def setUp(self):

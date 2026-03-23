@@ -134,7 +134,7 @@ urlpatterns = [
     path('api/authors/<uuid:id>/liked/', api_views.api_author_liked, name='api_author_liked'),
     path('api/authors/<uuid:author_id>/liked/<uuid:like_id>/', api_views.api_single_like, name='api_single_like'),
     path('api/authors/<path:fqid>/liked/', api_views.api_author_liked_fqid, name='api_author_liked_fqid'),
-    path('api/liked/<path:fqid>',api_views.api_single_like_fqid, name='api_single_like_fqid'),
+    path('api/liked/<path:fqid>/',api_views.api_single_like_fqid, name='api_single_like_fqid'),
     
     # Comment Likes
     # path('api/authors/<uuid:id>/entries/<uuid:post_id>/comments/<path:comment_id>/likes', views.api_comment_likes, name='api_comment_likes'),
