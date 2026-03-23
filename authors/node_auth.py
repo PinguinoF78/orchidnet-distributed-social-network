@@ -51,7 +51,12 @@ class NodeBasicAuthentication(BaseAuthentication):
         # Return (user, auth) tuple. We use a sentinel string for the "user" position because DRF requires 
         # a non-None first element to consider the request authenticated. Views that need the node object 
         # can access request.auth.
-        return ("node:" + node.url, node)
+        class NodeUser:
+            is_authenticated = True
+            is_staff = False
+            pk = None
+
+        return (NodeUser(), node)
 
     def authenticate_header(self, request):
         # Tells clients what authentication scheme to use when returning 401.
