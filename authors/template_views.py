@@ -612,40 +612,29 @@ def stream(request):
     })
 
 @login_required
-def my_followers(request, id=None):
-    """
-    US 06.08: Display list of authors following me (followers).
-    Node tracks followers so author doesn't have to.
-    - If id is provided: show the target author's public followers list.
-    - If no id: show the logged-in user's own followers (accessed via /my-followers/).
-    """
-    if id:
-        # Viewing someone else's followers
-        author = get_object_or_404(Author, id=id)
+@login_required
+def my_followers(request, id=None, fqid=None):
+    if fqid:
+        # Extract UUID from the end of the FQID URL
+        author_id = fqid.rstrip('/').split('/')[-1]
+        author = get_object_or_404(Author, id=author_id)
         title = f"{author.displayName}'s Followers"
     else:
-        # Viewing own followers
         author = request.user.author
         title = "My Followers"
 
     followers = author.followers.all()
-    print(f"Followers for {author.displayName}: {followers.count()}")  # add this line
     return render(request, 'authors/followers.html', {
         'followers': followers,
         'title': title,
-        'author': author,  # Pass author so template can use displayName if needed
+        'author': author,
     })
 
 @login_required
-def my_following(request, id=None):
-    """
-    US 06.08: Display list of authors I am following.
-    Node tracks following list automatically.
-    - If id provided: show target author's following list (public).
-    - No id: show logged-in user's own following (via /my-following/).
-    """
-    if id:
-        author = get_object_or_404(Author, id=id)
+def my_following(request, id=None, fqid=None):
+    if fqid:
+        author_id = fqid.rstrip('/').split('/')[-1]
+        author = get_object_or_404(Author, id=author_id)
         title = f"{author.displayName}'s Following"
     else:
         author = request.user.author
