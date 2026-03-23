@@ -110,28 +110,55 @@ def author_profile(request, id):
         return render(request, 'authors/profile.html', context)
 
 
+# def authors_list(request):
+#     """
+#     Displays a list of all authors hosted on THIS node.
+
+#     This fulfills the requirement that a node must be able to host multiple authors.
+
+#     In a distributed social network, each node acts as a server responsible for managing its own authors.
+#     This view proves that our node can store, manage, and present multiple independent author identities.
+
+#     This list also becomes the foundation for future features like:
+#     - discovering authors
+#     - following authors
+#     - browsing profiles
+#     - federation with other nodes
+
+#     Without this, the node would only support a single user, which violates the distributed social network model.
+#     """
+#     # Retrieve all authors stored in THIS node's database.
+#     authors = Author.objects.all()
+
+#     return render(request, 'authors/authors_list.html', {
+#         'authors': authors
+#     })
+
 def authors_list(request):
     """
-    Displays a list of all authors hosted on THIS node.
+    Displays a list of all authors *hosted on this node* (local authors only).
+    Remote/external authors (from other nodes) are excluded from the UI list to keep the page focused on 
+    users who signed up here.
 
-    This fulfills the requirement that a node must be able to host multiple authors.
-
-    In a distributed social network, each node acts as a server responsible for managing its own authors.
-    This view proves that our node can store, manage, and present multiple independent author identities.
-
-    This list also becomes the foundation for future features like:
-    - discovering authors
-    - following authors
-    - browsing profiles
-    - federation with other nodes
-
-    Without this, the node would only support a single user, which violates the distributed social network model.
+    This fulfills the intent of showing "our" authors in the browser UI, while the API (/api/authors/) 
+    still shows everyone for federation.
     """
-    # Retrieve all authors stored in THIS node's database.
-    authors = Author.objects.all()
+    # Get the current node's base URL (e.g. http://127.0.0.1:8000 or https://our-app.herokuapp.com)
+    current_host = request.scheme + "://" + request.get_host()
+
+    # Normalize: remove any trailing /api/ or / if present, then add /api/ consistently
+    # This matches exactly how get_host() in AuthorSerializer normalizes it
+    normalized_current = current_host.rstrip("/").rstrip("/api").rstrip("/") + "/api/"
+
+    # Filter authors whose host matches our normalized current host
+    # iexact = case-insensitive exact match (safe for http vs https in some edge cases)
+    # We use startswith + normalization to catch minor variations
+    local_authors = Author.objects.filter(
+        host__startswith=normalized_current
+    ).order_by('displayName')
 
     return render(request, 'authors/authors_list.html', {
-        'authors': authors
+        'authors': local_authors
     })
 
 @login_required
