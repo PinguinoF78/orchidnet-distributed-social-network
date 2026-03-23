@@ -399,48 +399,71 @@ def unfollow(request, id):
 
 # Views for posts
 @login_required
-def create_post(request, id):
+def edit_post(request, id, post_id):
     """
-    Allows authors to create posts. Must include the title and content. Add set visibility options
+    Allows the author to edit their post. Authenticates the correct user has logged in.
+    Author can change visibility when editing.
     """
     author = get_object_or_404(Author, id=id)
+    post = get_object_or_404(Post, id=post_id, author=author)
 
-    # Ensure the logged-in user matches the author
+    # Ensure logged-in user matches author
     if request.user.pk != author.user.pk:
-        return HttpResponseForbidden("You cannot create a post for another author.")
+        return HttpResponseForbidden("You cannot edit a post for another author.")
+
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         type = request.POST.get('type')
         if type == Post.Type.TEXT:
             content = request.POST.get('content', '').strip()
-            content_type = "text/plain"
+            contentType = "text/plain"
         elif type == Post.Type.COMMONMARK:
             content = request.POST.get('content', '').strip()
-            content_type = "text/markdown"
-        else:
-            # https://stackoverflow.com/questions/18747730/storing-images-in-db-using-django-models
-            # https://www.geeksforgeeks.org/python/python-convert-image-to-string-and-vice-versa/
-            # https://tutorialreference.com/python/examples/faq/python-how-to-convert-image-to-base64-string-and-viceversa 
-            content_type = request.FILES['img'].content_type
-            content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
-            
-        visibility = request.POST.get('visibility')
+            contentType = "text/markdown"
+        elif type == Post.Type.IMAGE:
+            if request.FILES:
+                contentType = request.FILES['img'].contentType
+                content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
+            elif type == post.type:
+                contentType = post.contentType
+                content = post.content
+            else: 
+                content = None
+        new_visibility = request.POST.get('visibility', post.visibility)
 
-        # basic validation
         if title and content:
-            post = Post.objects.create(author=author, title=title, type=type, content=content, contentType=content_type, visibility=visibility)
-            push_post_to_remote(post, author) # for remote
-            # send to inbox
-            if visibility == Post.Visibility.UNLISTED:
+            if post.title != title or post.type != type or post.visibility != new_visibility or post.content != content:
+                post_edited = True
+            else:
+                post_edited = False
+            old_visibility = post.visibility
+            post.title = title
+            post.type = type
+            post.content = content
+            post.contentType = contentType
+            post.visibility = new_visibility
+            post.save()
+            if post_edited:
+                push_post_to_remote(post, author)
+
+            # Remove from inboxes if visibility is restricted
+            if old_visibility != new_visibility:
+                # Remove from all inboxes first
+                for user in Author.objects.all():
+                    if post in user.inbox.posts.all():
+                        user.inbox.posts.remove(post)
+
+            # Add to inboxes based on new visibility
+            if new_visibility == Post.Visibility.UNLISTED:
                 for follower in author.followers.all() | author.friends.all():
                     follower.inbox.posts.add(post)
-            if visibility == Post.Visibility.FRIENDS:
+            elif new_visibility == Post.Visibility.FRIENDS:
                 for friend in author.friends.all():
                     friend.inbox.posts.add(post)
 
             return redirect('post_detail', author.id, post.id)
-        
-    return render(request, 'posts/create_post.html', {'author': author, 'visibility_choices': Post.Visibility.choices, 'type_choices': Post.Type.choices})
+
+    return render(request, 'posts/edit_post.html', {'author': author, 'post': post, 'visibility_choices': Post.Visibility.choices, "type_choices": Post.Type.choices})
 
 
 # We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc. Can filter posts by visibility.
