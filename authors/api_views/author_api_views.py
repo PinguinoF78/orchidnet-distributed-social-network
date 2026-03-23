@@ -124,7 +124,38 @@ def api_authors_list(request):
     paginated = authors[start:end]
 
     serializer = AuthorsSerializer({"authors": paginated})
-    return Response(serializer.data, status=200)
+    response_data = serializer.data
+
+    # FETCH REMOTE AUTHORS
+
+    active_nodes = Node.objects.filter(is_enabled=True)
+    remote_authors = []
+
+    for node in active_nodes:
+        remote_url = f"{node.url.rstrip('/')}/api/authors/"
+        
+        try:
+            params = {'page': page, 'size': size}
+            auth_credentials = (node.username, node.password)
+            resp = requests.get(remote_url, auth=auth_credentials, params=params, timeout=3)
+            
+            if resp.status_code == 200:
+                data = resp.json()
+                if "items" in data:
+                    remote_authors.extend(data["items"])
+                elif "authors" in data:
+                    remote_authors.extend(data["authors"])
+                    
+        except requests.exceptions.RequestException:
+            continue
+        
+    # Append the remote authors to the local ones
+    if "authors" in response_data:
+        response_data["authors"].extend(remote_authors)
+    elif "items" in response_data:
+        response_data["items"].extend(remote_authors)
+
+    return Response(response_data, status=200)
 
 
 @extend_schema(
@@ -314,7 +345,7 @@ def api_author_profile_fqid(request, fqid):
         parsed_url = urlparse(fqid)
         remote_host = parsed_url.netloc # Gets the "team-other.herokuapp.com" part
         
-        node = Node.objects.filter(host__icontains=remote_host).first()
+        node = Node.objects.filter(url__icontains=remote_host, is_enabled=True).first()
         
         if not node:
             return JsonResponse({"detail": "Author not local, and no matching remote node found."}, status=404)
