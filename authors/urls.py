@@ -141,6 +141,8 @@ urlpatterns = [
     # Comment Likes
     # path('api/authors/<uuid:id>/entries/<uuid:post_id>/comments/<path:comment_id>/likes', views.api_comment_likes, name='api_comment_likes'),
 
+    # GET single author using fqid
+    path('api/authors/<path:fqid>/', api_views.api_author_profile_fqid, name='api_author_profile_fqid'), # at the end due to url finding conflicts
     # Discover remote authors from other nodes
     path('discover/', template_views.discover, name='discover'),
     

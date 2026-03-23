@@ -253,8 +253,14 @@ def api_inbox(request, id):
             post.content_type = body.get("contentType")
             post.visibility = body.get("visibility", "PUBLIC")
             post.setType()
-            post.save()        
-            author.inbox.posts.add(post)
+            post.save()
+            # only add to inbox if still following/friends
+            if post.visibility == Post.Visibility.PUBLIC:
+                author.inbox.posts.add(post)
+            elif post.visibility == Post.Visibility.UNLISTED and (author.following.filter(author=actor).exists() or author.friends.filter(author=actor).exists()):
+                author.inbox.posts.add(post)
+            elif post.visibility == Post.Visibility.UNLISTED and author.friends.filter(author=actor).exists():
+                author.inbox.posts.add(post)
             return JsonResponse({"message": "Post saved"})
         except:
             return JsonResponse({"error": "Incorrect json"}, status=400)

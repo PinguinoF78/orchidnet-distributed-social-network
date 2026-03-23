@@ -36,6 +36,9 @@ from rest_framework import status
 
 from drf_spectacular.types import OpenApiTypes
 
+from authors.node_auth import NodeBasicAuthentication
+
+
 @extend_schema(
     summary="List all authors on this node (paginated)",
     description="""**When to use**: Discover all authors hosted on this node, for federation or author directories.  
@@ -256,3 +259,51 @@ def api_author_profile(request, id):
 
         serializer = AuthorSerializer(author)
         return Response(serializer.data, status=200)
+    
+@extend_schema(
+    methods=["GET"],
+    summary="Get a single author by fqid",
+    description="""GET: Returns a single author's public profile as JSON.
+
+    When to use GET: When you need to look up a specific author's identity info by fqid.
+
+    How to use GET: Send a GET request with the author's fqid in the URL. Authentication required, allows node authentication.
+
+    Pagination: Not applicable — returns a single object.
+
+    Example: curl -X GET http://127.0.0.1:8000/api/authors/http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/
+    """,
+    responses={
+        200: OpenApiResponse(
+            response=AuthorSerializer,
+            description="Author found and returned.",
+            examples=[
+                OpenApiExample(
+                    name="Author response",
+                    value={
+                        "type": "author",
+                        "id": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee",
+                        "host": "http://127.0.0.1:8000/api/",
+                        "displayName": "Cristy",
+                        "github": "https://github.com/PinguinoF78",
+                        "profileImage": "https://picsum.photos/200",
+                        "web": "http://127.0.0.1:8000/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee"
+                    }
+                )
+            ]
+        ),
+        404: OpenApiResponse(description="Author not found.")
+    }
+)
+@api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+def api_author_profile_fqid(request, fqid):
+    """
+    GET /api/authors/{fqid}/ — get author
+    """
+    author = get_object_or_404(Author, api_url=fqid)
+
+    if request.method == "GET":
+        # using AuthorSerializer instead of manual dict
+        serializer = AuthorSerializer(author)
+        return JsonResponse(serializer.data)
