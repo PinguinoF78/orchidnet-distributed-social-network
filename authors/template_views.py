@@ -718,7 +718,7 @@ def discover(request):
     for node in enabled_nodes:
         try:
             # Construct the /api/authors/ endpoint for the remote node
-            endpoint = f"{node.url.rstrip('/')}/authors/"
+            endpoint = f"{node.url.rstrip('/')}/api/authors/"
         
             response = requests.get(
                 endpoint,

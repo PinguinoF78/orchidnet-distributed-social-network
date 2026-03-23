@@ -125,12 +125,13 @@ from authors.node_auth import NodeBasicAuthentication
     ]
 )
 
-@api_view(["POST"])
-@csrf_exempt
+
 # @authentication_classes([SessionAuthentication, BasicAuthentication]) # old decorator before US 08.09
 
 # NodeBasicAuthentication checks the Node table so remote nodes can POST to inboxes using the credentials 
 # a local admin registered (US 08.09). SessionAuthentication keeps browser-based testing working.
+@api_view(["GET", "POST"])
+@csrf_exempt
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
 def api_inbox(request, id):
     """
