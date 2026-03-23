@@ -211,7 +211,7 @@ def api_inbox(request, id):
         
         if created:
             Inbox.objects.get_or_create(author=remote_author)
-        target_entry = Entry.objects.filter(api_url=object_url).first()
+        target_entry = Entry.objects.filter(id=object_url).first()
         target_comment = Comment.objects.filter(api_url=object_url).first()
 
         try:
