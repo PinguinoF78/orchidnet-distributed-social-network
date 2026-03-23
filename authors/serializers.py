@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import Author, Post, Entry, Like, Comment, Inbox
 from drf_spectacular.utils import extend_schema_field, OpenApiTypes
+from django.core.paginator import Paginator
 
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="author", read_only=True)
@@ -132,6 +133,63 @@ class CommentsSerializer(serializers.Serializer):
 
 class LikeSerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="like", read_only=True)
+    id = serializers.CharField(source="api_url", read_only=True)
+    object = serializers.SerializerMethodField()
+    author = AuthorSerializer()
+    class Meta:
+        model = Like
+        fields = ["type", "id", "author", "object", "published"]
 
-class LikesSerializer(serializers.ModelSerializer):
+    def get_object(self, obj):
+        if obj.comment:
+            return obj.comment.api_url
+        elif obj.post:
+            return obj.post.api_url
+        else:
+            return ""
+
+class LikesSerializer(serializers.Serializer):
+    # written whith reference to Google Gemini
     type = serializers.CharField(default="likes", read_only=True)
+    id = serializers.SerializerMethodField()
+    web = serializers.CharField(source="url")
+    page_number = serializers.SerializerMethodField()
+    size = serializers.SerializerMethodField()
+    src = serializers.SerializerMethodField()
+
+    def get_id(self, obj):
+        print(obj)
+        if isinstance(obj, Author):
+            return f"{obj.api_url}/liked"
+        elif isinstance(obj, Comment):
+            return f"{obj.api_url}/likes"
+        elif isinstance(obj, Post):
+            return f"{obj.api_url}/likes"
+        
+    def get_size(self, obj):
+        return self.context.get("size", 5)
+        
+    def get_page_number(self, obj):
+        return self.context.get("page_number", 1)
+
+    @extend_schema_field(LikeSerializer(many=True))
+    def get_src(self, obj):
+        size = getattr(obj, 'size', 5)
+        page_number = getattr(obj, 'page_number', 1)
+        if isinstance(obj, Author):
+            p = Paginator(obj.like_set.all().order_by('-published'), size)
+        else:
+            p = Paginator(obj.likes.all().order_by('-published'), size)
+        setattr(obj, 'count', p.count) # set count
+        if page_number > p.num_pages:
+            likes = []
+        else:
+            likes = p.page(page_number).object_list
+        return LikeSerializer(likes, many=True).data
+    
+    count = serializers.IntegerField(read_only=True) # has to be at the bottom to work
+    
+        
+
+
+        

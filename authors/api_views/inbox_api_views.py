@@ -125,12 +125,13 @@ from authors.node_auth import NodeBasicAuthentication
     ]
 )
 
-@api_view(["POST"])
-@csrf_exempt
+
 # @authentication_classes([SessionAuthentication, BasicAuthentication]) # old decorator before US 08.09
 
 # NodeBasicAuthentication checks the Node table so remote nodes can POST to inboxes using the credentials 
 # a local admin registered (US 08.09). SessionAuthentication keeps browser-based testing working.
+@api_view(["GET", "POST"])
+@csrf_exempt
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
 def api_inbox(request, id):
     """
@@ -180,8 +181,8 @@ def api_inbox(request, id):
             return Response({"error": "Wrong inbox"}, status=400)
         try:
             actor, created = Author.objects.get_or_create(api_url=actor_json.get("id"), defaults={ # should look up by api_url, not both api and url cause then it will make duplicates
-                "url": actor_json.get("web", ""),
-                "host": actor_json.get("host", ""),
+                "url": actor_json.get("web", None),
+                "host": actor_json.get("host"),
                 "displayName": actor_json.get("displayName", "Unknown"),
                 "github": actor_json.get("github", ""),
                 "profileImage": actor_json.get("profileImage", ""),
@@ -204,23 +205,23 @@ def api_inbox(request, id):
             api_url=api_url,
             defaults={
                 "displayName": author_data.get("displayName", "Unknown"),
-                "host": author_data.get("host", ""),
-                "url": author_data.get("web", api_url)
+                "host": author_data.get("host"),
+                "url": author_data.get("web"),
             }
         )
         
         if created:
             Inbox.objects.get_or_create(author=remote_author)
-        target_entry = Entry.objects.filter(api_url=object_url).first()
+        target_entry = Post.objects.filter(api_url=object_url).first()
         target_comment = Comment.objects.filter(api_url=object_url).first()
-
+        if target_entry==None and target_comment==None:
+            return JsonResponse({"error": "Object does not exist"}, status=404)
         try:
             like, created = Like.objects.get_or_create(
-                id=body.get("id"), 
+                api_url=body.get("id"), 
                 defaults={
                     "author": remote_author,
-                    "object": object_url,
-                    "entry": target_entry,
+                    "post": target_entry,
                     "comment": target_comment
                 }
             )
@@ -228,7 +229,7 @@ def api_inbox(request, id):
 
         except Exception as e:
             # If the database unique constraints fail or other issues occur
-            return JsonResponse({"message": "Like could not be processed locally", "error": str(e)}, status=200)
+            return JsonResponse({"message": "Like could not be processed locally", "error": str(e)}, status=400)
     
     if type_str == "entry":
         try:
