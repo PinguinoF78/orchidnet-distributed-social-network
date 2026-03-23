@@ -29,7 +29,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from .serializers import AuthorSerializer, EntrySerializer
+from .serializers import AuthorSerializer, EntrySerializer, FollowRequestSerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
@@ -326,11 +326,24 @@ def follow(request, id):
     if request.method == "POST":
         actor = request.user.author
         recipient = get_object_or_404(Author, id=id)
-        recipient.inbox.incoming_follow_requests.add(actor)
-        # actor.following.add(recipient)
-        # actor.save()
-
-        recipient.save()
+        print(recipient)
+        print(urllib.parse.urlparse(recipient.api_url))
+        print(request.get_host())
+        if request.get_host() == urllib.parse.urlparse(recipient.api_url).netloc:
+        # local
+            recipient.inbox.incoming_follow_requests.add(actor)
+        else:
+        # remote
+            try:
+                node = Node.objects.get(url=recipient.host, is_enabled=True)
+                response = requests.post(f"{recipient.api_url}/inbox", json=FollowRequestSerializer({"actor": actor, "object": recipient}).data, auth=(node.username, node.password))
+                
+                if response.status_code not in [200, 201]:
+                    pass
+                else:
+                    actor.following.add(recipient)     # A's node can assume that A is following B, even before author B accepts or denies the request.
+            except Exception as e:
+                pass
         return redirect('author_profile', id=recipient.id)
 
 @login_required
