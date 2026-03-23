@@ -125,7 +125,7 @@ from authors.node_auth import NodeBasicAuthentication
     ]
 )
 
-@api_view(["POST"])
+@api_view(["GET", "POST"])
 @csrf_exempt
 # @authentication_classes([SessionAuthentication, BasicAuthentication]) # old decorator before US 08.09
 

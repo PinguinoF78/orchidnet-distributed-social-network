@@ -2,7 +2,7 @@
 # Imports
 # ────────────────────────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
-from authors.models import Author, Post, Inbox, Entry, Comment, Like
+from authors.models import Author, Post, Inbox, Entry, Comment, Like, Node
 from authors.forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -18,6 +18,7 @@ from django.core.paginator import Paginator
 
 import base64 # to handle images
 import urllib.parse
+from urllib.parse import urlparse
 import requests
 
 # for api views
@@ -37,7 +38,7 @@ from rest_framework import status
 from drf_spectacular.types import OpenApiTypes
 
 from authors.node_auth import NodeBasicAuthentication
-
+from django.http import JsonResponse, Http404
 
 @extend_schema(
     summary="List all authors on this node (paginated)",
@@ -301,9 +302,30 @@ def api_author_profile_fqid(request, fqid):
     """
     GET /api/authors/{fqid}/ — get author
     """
-    author = get_object_or_404(Author, api_url=fqid)
-
+    fqid = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
+    author = Author.objects.filter(api_url=fqid).first()
+    if author:
+        if request.method == "GET":
+            serializer = AuthorSerializer(author)
+            return JsonResponse(serializer.data)
+            
+    # 3. If not found locally, proxy the request to the remote node
     if request.method == "GET":
-        # using AuthorSerializer instead of manual dict
-        serializer = AuthorSerializer(author)
-        return JsonResponse(serializer.data)
+        parsed_url = urlparse(fqid)
+        remote_host = parsed_url.netloc # Gets the "team-other.herokuapp.com" part
+        
+        node = Node.objects.filter(host__icontains=remote_host).first()
+        
+        if not node:
+            return JsonResponse({"detail": "Author not local, and no matching remote node found."}, status=404)
+            
+        try:
+            # Swap these field names with whatever you named the username/password fields in your Node model
+            auth_credentials = (node.username, node.password) 
+            
+            response = requests.get(fqid, auth=auth_credentials, timeout=5)
+            response.raise_for_status() 
+            return JsonResponse(response.json())
+            
+        except requests.exceptions.RequestException as e:
+            return JsonResponse({"detail": f"Failed to fetch from remote node: {str(e)}"}, status=502)
