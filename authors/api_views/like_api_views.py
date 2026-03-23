@@ -61,7 +61,7 @@ def like_post(request, author_id, post_id):
     
     like, created = Like.objects.get_or_create(post=post, author=request.user.author)
     if not created:
-        like.delete()
+        Like.objects.filter(id=str(like.id)).delete()
         
     return redirect(reverse('post_detail', args=[author_id, post_id]))
 

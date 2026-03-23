@@ -6,6 +6,10 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, Sp
 
 urlpatterns = [
 
+    # POST inbox
+    path('api/authors/<uuid:id>/inbox/', api_views.api_inbox, name='api_inbox_slash'),
+    path('api/authors/<uuid:id>/inbox', api_views.api_inbox, name='api_inbox_no_slash'),
+
     # Authors list page URL pattern: this endpoint allows access to the list of all authors hosted on THIS node, demonstrating that the node can manage multiple authors.
     path('authors/', template_views.authors_list, name='authors_list'),
 
@@ -85,9 +89,6 @@ urlpatterns = [
 
     # Get list of followers
     path('api/authors/<uuid:id>/followers/', api_views.api_followers_list, name='api_followers_list'),
-
-    # POST inbox
-    path('api/authors/<uuid:id>/inbox', api_views.api_inbox, name='api_inbox'),
 
     # GET image entry file
     path('api/authors/<uuid:id>/entries/<uuid:post_id>/image', api_views.entry_image, name='api_entry_image'),
