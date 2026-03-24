@@ -434,25 +434,31 @@ def unfollow(request, id):
         is_remote = parsed.netloc != request.get_host()
 
         if is_remote:
+            # Ensure the remote author exists locally
+            remote_author, _ = Author.objects.get_or_create(
+                api_url=other.api_url,
+                defaults={"host": other.host, "displayName": other.displayName},
+            )
+
             try:
                 node = Node.objects.get(url=other.host, is_enabled=True)
-                unfollow_url = f"{other.api_url.rstrip('/')}/following/{actor.id}/"  # DELETE endpoint on remote
-                response = requests.delete(unfollow_url, auth=(node.username, node.password))
+                unfollow_url = f"{other.api_url.rstrip('/')}/following/{actor.id}/"
+                response = requests.delete(unfollow_url, auth=(node.username, node.password), timeout=10)
 
                 if response.status_code in [200, 201]:
-                    # locally remove from following/friends as well
+                    # Update local relationships
                     if actor.friends.filter(id=other.id).exists():
                         actor.friends.remove(other)
                         actor.followers.add(other)
                     elif actor.following.filter(id=other.id).exists():
                         actor.following.remove(other)
 
-                    # remove posts from inbox as usual
+                    # Remove posts from inbox as usual
                     posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
                     for post in posts_to_remove:
                         actor.inbox.posts.remove(post)
                 else:
-                    messages.error(request, "Could not unfollow remote author.")
+                    messages.error(request, "Could not unfollow remote author.")    # visible on Django admin
                     return redirect('author_profile', id=other.id)
 
             except Node.DoesNotExist:
