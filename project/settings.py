@@ -147,7 +147,7 @@ References:
     - https://www.speakeasy.com/openapi/frameworks/django
 '''
 REST_FRAMEWORK = {
-    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'DEFAULT_SCHEMA_CLASS': 'authors.schema.TagRemoteAPI',
     'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework.authentication.BasicAuthentication',
                                        'rest_framework.authentication.SessionAuthentication',
                                        ],
@@ -167,4 +167,14 @@ SPECTACULAR_SETTINGS = {
     'SWAGGER_UI_SETTINGS': {
         'deepLinking': True, # enables the ability to use URL fragments to link directly to specific API operations or tags
     },
+    'TAGS': [
+        {
+            'name': 'Remote',
+            'description': 'remote supported'
+        },
+        {
+            'name': 'Local', 
+            'description': 'local only'
+        },
+    ],
 }

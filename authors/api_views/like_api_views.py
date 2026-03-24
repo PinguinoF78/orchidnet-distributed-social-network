@@ -175,10 +175,9 @@ Returns a **Likes object** as defined in the API specification.
         404: OpenApiResponse(description="Entry not found or deleted.")
     }
 )
-
-
-
 @api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_entry_likes(request, id, post_id):
 
     author = get_object_or_404(Author, id=id)
@@ -308,6 +307,8 @@ Returns a **Likes object** as defined in the API specification.
     ]
 )
 @api_view(["GET"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_entry_likes_fqid(request, fqid):
     api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
     post_uuid = api_url.split("/")[-1]
@@ -525,7 +526,7 @@ Retrieves a list of things liked by the specified author, identified by their fu
     }
 )
 @api_view(["GET"])
-@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
 @permission_classes([IsAuthenticated])
 def api_author_liked_fqid(request, fqid):
     """GET list of things liked by this author (FQID)"""
@@ -581,7 +582,7 @@ Retrieves a single like object by its fully-qualified ID (FQID).
     }
 )
 @api_view(["GET"])
-@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
 @permission_classes([IsAuthenticated])
 def api_single_like_fqid(request, fqid):
     """GET a single like object by its full FQID"""
