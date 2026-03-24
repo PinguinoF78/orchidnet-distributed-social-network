@@ -6,10 +6,28 @@
 <div class="main-content requests-page">
 <h1>Follow Requests</h1>
 {% if follow_requests %}
-    {% for author in follow_requests  %}
+    {% for author in follow_requests %}
         <div class="card">
-            {% comment %} <img src="{{ author.profileImage }}" alt="picture" style="width: 40px; height: 4px; border-radius: 2px;"> {% endcomment %}
-            <h3 class="name"><a href="{% url 'author_profile' id=author.id %}">{{author.displayName}}</a></h3>
+            {% if author.profileImage %}
+                <img src="{{ author.profileImage }}" alt="profile picture" style="width: 40px; height: 40px; border-radius: 50%;">
+            {% endif %}
+
+            {% if author.host == request.get_host %}
+                {{/* local author - link to local profile */}}
+                <h3 class="name"><a href="{% url 'author_profile' id=author.id %}">{{ author.displayName }}</a></h3>
+            {% else %}
+                {{/* remote author - link to their remote profile or just show name */}}
+                <h3 class="name">
+                    {% if author.url %}
+                        <a href="{{ author.url }}" target="_blank">{{ author.displayName }} ↗</a>
+                    {% else %}
+                        {{ author.displayName }} <small>(remote)</small>
+                    {% endif %}
+                </h3>
+            {% endif %}
+
+            <p><small>{{ author.host }}</small></p>
+
             <form method="post" action="{% url 'follow_requests' %}">
                 {% csrf_token %}
                 <input hidden type="text" name="id" value="{{ author.id }}">
@@ -19,7 +37,7 @@
         </div>
     {% endfor %}
 {% else %}
-<p>No pending requests.</p>
+    <p>No pending requests.</p>
 {% endif %}
 </div>
 {% endblock %}

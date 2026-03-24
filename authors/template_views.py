@@ -29,12 +29,13 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from .serializers import AuthorSerializer, EntrySerializer
+from .serializers import AuthorSerializer, EntrySerializer, FollowRequestSerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 
 from drf_spectacular.types import OpenApiTypes
+from django.contrib import messages
 
 from .helpers import helper_post_detail, push_post_to_remote # all other functions that are not views
 
@@ -320,18 +321,80 @@ def follow_requests(request):
         user_author.save()
         return render(request, 'requests.html', {"follow_requests": user_author.inbox.incoming_follow_requests.all()})
     
+# @login_required
+# @require_http_methods(["POST"])
+# def follow(request, id):
+#     if request.method == "POST":
+#         actor = request.user.author
+#         recipient = get_object_or_404(Author, id=id)
+#         recipient.inbox.incoming_follow_requests.add(actor)
+#         # actor.following.add(recipient)
+#         # actor.save()
+
+#         recipient.save()
+#         return redirect('author_profile', id=recipient.id)
+
 @login_required
 @require_http_methods(["POST"])
+# Created with the help of Claude AI, Accessed March 23, 2026
 def follow(request, id):
-    if request.method == "POST":
-        actor = request.user.author
-        recipient = get_object_or_404(Author, id=id)
-        recipient.inbox.incoming_follow_requests.add(actor)
-        # actor.following.add(recipient)
-        # actor.save()
+    actor = request.user.author
+    recipient = get_object_or_404(Author, id=id)
 
-        recipient.save()
-        return redirect('author_profile', id=recipient.id)
+    parsed = urllib.parse.urlparse(recipient.api_url)
+    is_remote = parsed.netloc != request.get_host()
+
+    print(f"[FOLLOW] actor={actor.api_url}")
+    print(f"[FOLLOW] recipient={recipient.api_url}")
+    print(f"[FOLLOW] recipient.host={recipient.host}")
+    print(f"[FOLLOW] is_remote={is_remote}")
+    print(f"[FOLLOW] request.get_host()={request.get_host()}")
+
+    if is_remote:
+        serializer = FollowRequestSerializer({
+            "actor": actor,
+            "object": recipient
+        })
+
+        print(f"[FOLLOW] follow request payload={serializer.data}")
+
+        try:
+            node = Node.objects.get(url=recipient.host, is_enabled=True)
+            print(f"[FOLLOW] found node={node.url}, username={node.username}")
+
+            inbox_url = f"{recipient.api_url.rstrip('/')}/inbox"
+            print(f"[FOLLOW] posting to inbox_url={inbox_url}")
+
+            response = requests.post(
+                inbox_url,
+                json=serializer.data,
+                auth=(node.username, node.password)
+            )
+
+
+            if response.status_code not in [200, 201]:
+                messages.error(request, "Could not send follow request to remote author.")
+                return redirect('author_profile', id=recipient.id)
+
+            actor.following.add(recipient)
+            recipient.inbox.incoming_follow_requests.add(actor)
+            actor.save()
+
+        except Node.DoesNotExist:
+            messages.error(request, "No enabled node found for this remote author.")
+        except Exception as e:
+            print(f"[FOLLOW] ERROR remote follow failed: {e}")
+            messages.error(request, "Remote node unreachable.")
+    else:
+        print(f"[FOLLOW] local follow")
+        if not recipient.inbox.incoming_follow_requests.filter(id=actor.id).exists():
+            recipient.inbox.incoming_follow_requests.add(actor)
+            recipient.save()
+            print(f"[FOLLOW] added actor to recipient inbox follow requests")
+        else:
+            print(f"[FOLLOW] actor already in recipient inbox follow requests, skipping")
+
+    return redirect('author_profile', id=recipient.id)
 
 @login_required
 @require_http_methods(["POST"])
