@@ -546,6 +546,51 @@ def post_list(request, id):
             p.content = md.render(p.content)
     return render(request, 'posts/post_list.html', {'author': author, 'posts': posts})
 
+# Views for posts
+@login_required
+def create_post(request, id):
+    """
+    Allows authors to create posts. Must include the title and content. Add set visibility options
+    """
+    author = get_object_or_404(Author, id=id)
+
+    # Ensure the logged-in user matches the author
+    if request.user.pk != author.user.pk:
+        return HttpResponseForbidden("You cannot create a post for another author.")
+    if request.method == 'POST':
+        title = request.POST.get('title', '').strip()
+        type = request.POST.get('type')
+        if type == Post.Type.TEXT:
+            content = request.POST.get('content', '').strip()
+            content_type = "text/plain"
+        elif type == Post.Type.COMMONMARK:
+            content = request.POST.get('content', '').strip()
+            content_type = "text/markdown"
+        else:
+            # https://stackoverflow.com/questions/18747730/storing-images-in-db-using-django-models
+            # https://www.geeksforgeeks.org/python/python-convert-image-to-string-and-vice-versa/
+            # https://tutorialreference.com/python/examples/faq/python-how-to-convert-image-to-base64-string-and-viceversa 
+            content_type = request.FILES['img'].content_type
+            content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
+            
+        visibility = request.POST.get('visibility')
+
+        # basic validation
+        if title and content:
+            post = Post.objects.create(author=author, title=title, type=type, content=content, contentType=content_type, visibility=visibility)
+            push_post_to_remote(post, author) # for remote
+            # send to inbox
+            if visibility == Post.Visibility.UNLISTED:
+                for follower in author.followers.all() | author.friends.all():
+                    follower.inbox.posts.add(post)
+            if visibility == Post.Visibility.FRIENDS:
+                for friend in author.friends.all():
+                    friend.inbox.posts.add(post)
+
+            return redirect('post_detail', author.id, post.id)
+        
+    return render(request, 'posts/create_post.html', {'author': author, 'visibility_choices': Post.Visibility.choices, 'type_choices': Post.Type.choices})
+
 
 @login_required
 def edit_post(request, id, post_id):
