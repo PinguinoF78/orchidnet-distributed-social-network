@@ -240,26 +240,34 @@ def api_following(request, id, fqid):
             try:
                 node = Node.objects.get(url=author_to_add.host, is_enabled=True)
 
-                # PUT to remote server's /api/authors/{id}/following/{actor_fqid}
-                actor_fqid = urllib.parse.quote(author.api_url, safe="")
-                following_url = f"{author_to_add.api_url.rstrip('/')}/following/{actor_fqid}"
-                print(f"[FOLLOW] PUT to following_url={following_url}")
+                serializer = FollowRequestSerializer({
+                    "actor": author,
+                    "object": author_to_add
+                })
 
-                response = requests.put(
-                    following_url,
+                inbox_url = f"{author_to_add.api_url.rstrip('/')}/inbox"
+                print(f"[FOLLOW] POST to inbox_url={inbox_url}")
+
+                response = requests.post(
+                    inbox_url,
+                    json=serializer.data,
                     auth=(node.username, node.password),
                     timeout=10
                 )
 
                 if response.status_code not in [200, 201]:
                     return Response({"error": "Problem with foreign node of fqid author"}, status=404)
-                
+
                 author.following.add(author_to_add)
 
             except Node.DoesNotExist:
                 return Response({"error": "No enabled node found for this remote author"}, status=404)
+            except requests.exceptions.ChunkedEncodingError as e:
+                # Response truncated but POST likely delivered — treat as success
+                print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
+                author.following.add(author_to_add)
             except Exception as e:
-                print(f"{e}")
+                print(f"[FOLLOW] ERROR: {e}")
                 return Response({"error": "Node not accessible"}, status=404)
         else:
             inbox, _ = Inbox.objects.get_or_create(author=author_to_add)
