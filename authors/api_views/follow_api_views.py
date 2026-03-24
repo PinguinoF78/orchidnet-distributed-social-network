@@ -191,7 +191,20 @@ def api_following(request, id, fqid):
     DELETE /api/authors/{id}/following/{fqid} - unfollow fqid author
     """
     author = get_object_or_404(Author, id=id)
-    if not (hasattr(request.user, "author") and request.user.author==author):
+    # if not (hasattr(request.user, "author") and request.user.author==author):
+    #     return JsonResponse({"error": "not authorized"}, status=403)
+
+    # Check if request is local user or remote node
+    if hasattr(request.user, "author") and request.user.author == author:
+        # Local user authorized
+        authorized = True
+    elif hasattr(request, "auth") and isinstance(request.auth, Node):
+        # Node auth — check node is enabled
+        authorized = request.auth.is_enabled
+    else:
+        authorized = False
+
+    if not authorized:
         return JsonResponse({"error": "not authorized"}, status=403)
     
     api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
