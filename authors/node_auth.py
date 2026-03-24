@@ -2,7 +2,7 @@ import base64
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 from .models import Node
-from django.contrib.auth.models import AnonymousUser
+from types import SimpleNamespace
 
 # The following function was written with the assistance of Claude, 2025-03-20.
 class NodeBasicAuthentication(BaseAuthentication):
@@ -53,8 +53,11 @@ class NodeBasicAuthentication(BaseAuthentication):
         # a non-None first element to consider the request authenticated. Views that need the node object 
         # can access request.auth.
         # return ("node:" + node.url, node)
-        return (AnonymousUser(), node)
+        # Return a dummy authenticated user
+        dummy_user = SimpleNamespace(is_authenticated=True, author=None)
+        return (dummy_user, node)
 
     def authenticate_header(self, request):
         # Tells clients what authentication scheme to use when returning 401.
         return 'Basic realm="SocialDistribution Node"'
+    
