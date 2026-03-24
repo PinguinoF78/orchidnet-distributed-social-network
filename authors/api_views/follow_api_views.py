@@ -219,7 +219,7 @@ def api_following(request, id, fqid):
             return JsonResponse({"error": "not following fqid author"}, status=404)
 
     elif request.method == "PUT":
-        # Try to fetch the remote author's data
+    # Try to fetch the remote author's data
         try:
             response = requests.get(api_url, timeout=5)
             if response.status_code == 200:
@@ -231,41 +231,43 @@ def api_following(request, id, fqid):
                 author_to_add.profileImage = remote_data.get("profileImage", author_to_add.profileImage)
                 author_to_add.save()
         except Exception as e:
-            print(f"[WARN] Could not fetch remote author: {e}")     # fallback will be maintained
+            print(f"[WARN] Could not fetch remote author: {e}")
 
-        # Prevent sending duplicate follow requests
         if author.following.filter(api_url=api_url).exists():
             return JsonResponse({"message": "Already following"}, status=200)
-        
+
         if is_remote:
-            # remote
-            serializer = FollowRequestSerializer({
-                "actor": author,
-                "object": author_to_add
-            })
-
-            data = serializer.data
-
             try:
                 node = Node.objects.get(url=author_to_add.host, is_enabled=True)
-                response = requests.post(f"{author_to_add.api_url}/inbox", json=data, auth=(node.username, node.password))
-                
+
+                # PUT to remote server's /api/authors/{id}/following/{actor_fqid}
+                actor_fqid = urllib.parse.quote(author.api_url, safe="")
+                following_url = f"{author_to_add.api_url.rstrip('/')}/following/{actor_fqid}"
+                print(f"[FOLLOW] PUT to following_url={following_url}")
+
+                response = requests.put(
+                    following_url,
+                    auth=(node.username, node.password),
+                    timeout=10
+                )
+
                 if response.status_code not in [200, 201]:
-                    return Response({"error": "Problem with foreign node of fqid author"}, status=404) 
-                else:
-                    author.following.add(author_to_add)     # A's node can assume that A is following B, even before author B accepts or denies the request.
+                    return Response({"error": "Problem with foreign node of fqid author"}, status=404)
+                
+                author.following.add(author_to_add)
+
+            except Node.DoesNotExist:
+                return Response({"error": "No enabled node found for this remote author"}, status=404)
             except Exception as e:
                 print(f"{e}")
                 return Response({"error": "Node not accessible"}, status=404)
         else:
-            # local
             inbox, _ = Inbox.objects.get_or_create(author=author_to_add)
 
-            # Prevent sending duplicate follow requests
-            if inbox.incoming_follow_requests.filter(id=author.id).exists():        
+            if inbox.incoming_follow_requests.filter(id=author.id).exists():
                 return JsonResponse({"message": "Already following"}, status=200)
-            
-            if not author.following.filter(id=author_to_add.id).exists():       # checks if A is already following B
+
+            if not author.following.filter(id=author_to_add.id).exists():
                 author_to_add.inbox.incoming_follow_requests.add(author)
 
         return JsonResponse({"message": "Successfully sent follow request to fqid"}, status=200)
