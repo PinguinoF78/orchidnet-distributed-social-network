@@ -177,9 +177,9 @@ class Post(models.Model):
         return False
     
     def setType(self):
-        if self.content_type == "text/plain":
+        if self.contentType == "text/plain":
             self.type = self.Type.TEXT
-        elif self.content_type == "text/markdown":
+        elif self.contentType == "text/markdown":
             self.type = self.Type.COMMONMARK
         else:
             self.type = self.Type.IMAGE
