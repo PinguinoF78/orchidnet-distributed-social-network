@@ -2,7 +2,7 @@
 # Imports
 # ────────────────────────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
-from authors.models import Author, Post, Inbox, Entry, Comment, Like
+from authors.models import Author, Post, Inbox, Entry, Comment, Like, Node
 from authors.forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -18,6 +18,7 @@ from django.core.paginator import Paginator
 
 import base64 # to handle images
 import urllib.parse
+from urllib.parse import urlparse
 import requests
 
 # for api views
@@ -37,7 +38,7 @@ from rest_framework import status
 from drf_spectacular.types import OpenApiTypes
 
 from authors.node_auth import NodeBasicAuthentication
-
+from django.http import JsonResponse, Http404
 
 @extend_schema(
     summary="List all authors on this node (paginated)",
@@ -123,7 +124,38 @@ def api_authors_list(request):
     paginated = authors[start:end]
 
     serializer = AuthorsSerializer({"authors": paginated})
-    return Response(serializer.data, status=200)
+    response_data = serializer.data
+
+    # FETCH REMOTE AUTHORS
+
+    active_nodes = Node.objects.filter(is_enabled=True)
+    remote_authors = []
+
+    for node in active_nodes:
+        remote_url = f"{node.url.rstrip('/')}/api/authors/"
+        
+        try:
+            params = {'page': page, 'size': size}
+            auth_credentials = (node.username, node.password)
+            resp = requests.get(remote_url, auth=auth_credentials, params=params, timeout=3)
+            
+            if resp.status_code == 200:
+                data = resp.json()
+                if "items" in data:
+                    remote_authors.extend(data["items"])
+                elif "authors" in data:
+                    remote_authors.extend(data["authors"])
+                    
+        except requests.exceptions.RequestException:
+            continue
+        
+    # Append the remote authors to the local ones
+    if "authors" in response_data:
+        response_data["authors"].extend(remote_authors)
+    elif "items" in response_data:
+        response_data["items"].extend(remote_authors)
+
+    return Response(response_data, status=200)
 
 
 @extend_schema(
@@ -301,9 +333,30 @@ def api_author_profile_fqid(request, fqid):
     """
     GET /api/authors/{fqid}/ — get author
     """
-    author = get_object_or_404(Author, api_url=fqid)
-
+    fqid = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
+    author = Author.objects.filter(api_url=fqid).first()
+    if author:
+        if request.method == "GET":
+            serializer = AuthorSerializer(author)
+            return JsonResponse(serializer.data)
+            
+    # 3. If not found locally, proxy the request to the remote node
     if request.method == "GET":
-        # using AuthorSerializer instead of manual dict
-        serializer = AuthorSerializer(author)
-        return JsonResponse(serializer.data)
+        parsed_url = urlparse(fqid)
+        remote_host = parsed_url.netloc # Gets the "team-other.herokuapp.com" part
+        
+        node = Node.objects.filter(url__icontains=remote_host, is_enabled=True).first()
+        
+        if not node:
+            return JsonResponse({"detail": "Author not local, and no matching remote node found."}, status=404)
+            
+        try:
+            # Swap these field names with whatever you named the username/password fields in your Node model
+            auth_credentials = (node.username, node.password) 
+            
+            response = requests.get(fqid, auth=auth_credentials, timeout=5)
+            response.raise_for_status() 
+            return JsonResponse(response.json())
+            
+        except requests.exceptions.RequestException as e:
+            return JsonResponse({"detail": f"Failed to fetch from remote node: {str(e)}"}, status=502)

@@ -859,7 +859,7 @@ class InboxLikeTests(TestCase):
         """
         self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.post(
-            f"/api/authors/{self.alice.id}/inbox",
+            f"/api/authors/{self.alice.id}/inbox/",
             data=json.dumps({
                 "type": "like",
                 "author": {"id": f"{self.rachel.host}/authors/{self.rachel.id}", "web": self.rachel.url, "host": "http://testserver/api"},
@@ -975,6 +975,7 @@ class EntryLikesSerialTests(TestCase):
     def test_friends_only_entry_returns_403_to_stranger(self):
         friends_post = make_post(self.alice, "Secret", visibility=Post.Visibility.FRIENDS)
         make_like(self.rachel, friends_post)
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.get(f"/api/authors/{self.alice.id}/entries/{friends_post.id}/likes/")
         self.assertEqual(resp.status_code, 403)
 
@@ -987,7 +988,7 @@ class EntryLikesSerialTests(TestCase):
         self.assertEqual(resp.status_code, 200)
 
     def test_deleted_entry_returns_404(self):
-        self.post.is_deleted = True
+        self.post.visibility = Post.Visibility.DELETED
         self.post.save()
         resp = self.client.get(self._url())
         self.assertEqual(resp.status_code, 404)
@@ -1023,7 +1024,7 @@ class EntryLikesFqidTests(TestCase):
     def _fqid_url(self, post=None):
         p = post or self.post
         fqid = quote_plus(entry_api_url(p))
-        return f"/api/entries/{fqid}/likes"
+        return f"/api/entries/{fqid}/likes/"
 
     def test_returns_likes_via_fqid(self):
         make_like(self.rachel, self.post)
@@ -1038,21 +1039,22 @@ class EntryLikesFqidTests(TestCase):
 
     def test_invalid_fqid_returns_404(self):
         bad_fqid = quote_plus("http://testserver/api/authors/bad-uuid/entries/also-bad")
-        resp = self.client.get(f"/api/entries/{bad_fqid}/likes")
+        resp = self.client.get(f"/api/entries/{bad_fqid}/likes/")
         self.assertEqual(resp.status_code, 404)
 
     def test_nonexistent_fqid_returns_404(self):
         fake_fqid = quote_plus(f"{"http://testserver/"}api/authors/{self.alice.id}/entries/{uuid.uuid4()}")
-        resp = self.client.get(f"/api/entries/{fake_fqid}/likes")
+        resp = self.client.get(f"/api/entries/{fake_fqid}/likes/")
         self.assertEqual(resp.status_code, 404)
 
     def test_friends_only_blocked_via_fqid(self):
         friends_post = make_post(self.alice, "FP", visibility=Post.Visibility.FRIENDS)
+        self.client.login(username=self.rachel.user.username, password="pw")
         resp = self.client.get(self._fqid_url(friends_post))
         self.assertEqual(resp.status_code, 403)
 
     def test_deleted_entry_returns_404_via_fqid(self):
-        self.post.is_deleted = True
+        self.post.visibility = Post.Visibility.DELETED
         self.post.save()
         resp = self.client.get(self._fqid_url())
         self.assertEqual(resp.status_code, 404)

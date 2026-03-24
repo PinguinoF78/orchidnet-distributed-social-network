@@ -189,7 +189,7 @@ def api_entry_likes(request, id, post_id):
         return Response({"error": "Entry not found"}, status=404)
     
     if entry.visibility == Post.Visibility.FRIENDS:
-        if not request.user.is_authenticated:
+        if not (hasattr(request.user, 'is_authenticated') and request.user.is_authenticated):
             return Response({"detail": "Authentication required"}, status=401)
         
         try:
