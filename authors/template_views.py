@@ -430,31 +430,60 @@ def unfollow(request, id):
         actor = request.user.author
         other = get_object_or_404(Author, id=id)
 
-        if actor.friends.filter(id=other.id).exists():
-            actor.friends.remove(other)
-            actor.followers.add(other)
+        parsed = urllib.parse.urlparse(other.api_url)
+        is_remote = parsed.netloc != request.get_host()
 
-            # Remove other's friends-only posts from actor inbox
-            posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
-            for post in posts_to_remove:
-                actor.inbox.posts.remove(post)
+        if is_remote:
+            try:
+                node = Node.objects.get(url=other.host, is_enabled=True)
+                unfollow_url = f"{other.api_url.rstrip('/')}/following/{actor.id}/"  # DELETE endpoint on remote
+                response = requests.delete(unfollow_url, auth=(node.username, node.password))
 
-            # Remove actor's friends-only posts from other inbox
-            posts_to_remove = other.inbox.posts.filter(author=actor, visibility=Post.Visibility.FRIENDS)
-            for post in posts_to_remove:
-                other.inbox.posts.remove(post)
-                
+                if response.status_code in [200, 201]:
+                    # locally remove from following/friends as well
+                    if actor.friends.filter(id=other.id).exists():
+                        actor.friends.remove(other)
+                        actor.followers.add(other)
+                    elif actor.following.filter(id=other.id).exists():
+                        actor.following.remove(other)
 
-        elif actor.following.filter(id=other.id).exists():      # following, not friends
-            actor.following.remove(other)
+                    # remove posts from inbox as usual
+                    posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
+                    for post in posts_to_remove:
+                        actor.inbox.posts.remove(post)
+                else:
+                    messages.error(request, "Could not unfollow remote author.")
+                    return redirect('author_profile', id=other.id)
 
-            # Just following so remove unlisted posts only
-            posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.UNLISTED)
-            for post in posts_to_remove:
-                actor.inbox.posts.remove(post)
-
+            except Node.DoesNotExist:
+                messages.error(request, "No enabled node found for this remote author.")
         else:
-            raise Http404()
+            # local
+            if actor.friends.filter(id=other.id).exists():
+                actor.friends.remove(other)
+                actor.followers.add(other)
+
+                # Remove other's friends-only posts from actor inbox
+                posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
+                for post in posts_to_remove:
+                    actor.inbox.posts.remove(post)
+
+                # Remove actor's friends-only posts from other inbox
+                posts_to_remove = other.inbox.posts.filter(author=actor, visibility=Post.Visibility.FRIENDS)
+                for post in posts_to_remove:
+                    other.inbox.posts.remove(post)
+                    
+
+            elif actor.following.filter(id=other.id).exists():      # following, not friends
+                actor.following.remove(other)
+
+                # Just following so remove unlisted posts only
+                posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.UNLISTED)
+                for post in posts_to_remove:
+                    actor.inbox.posts.remove(post)
+
+            else:
+                raise Http404()
         
         actor.save()
         other.save()
