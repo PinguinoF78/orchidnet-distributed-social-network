@@ -219,7 +219,7 @@ def api_following(request, id, fqid):
     author_to_add, _ = Author.objects.get_or_create(
         api_url=api_url,
         defaults={
-            "host": f"{parsed.scheme}://{parsed.netloc}/",
+            "host": f"{parsed.scheme}://{parsed.netloc}/api/",
             "displayName": api_url.split("/")[-1],  # fallback to take the last part of the url (authors uuid) for remote authors not yet in database
         }
     )
