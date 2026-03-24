@@ -804,8 +804,7 @@ def discover(request):
     for node in enabled_nodes:
         try:
             # Construct the /api/authors/ endpoint for the remote node
-            endpoint = f"{node.url.rstrip('/')}/api/authors/"
-        
+            endpoint = f"{node.url.rstrip('/').rstrip('/api')}/api/authors/"
             response = requests.get(
                 endpoint,
                 auth=(node.username, node.password),
@@ -818,14 +817,28 @@ def discover(request):
                 authors_list = data.get("items", data.get("authors", []))
                 
                 for auth_data in authors_list:
-                    auth_data['node_url'] = node.url
-                    remote_authors.append(auth_data)
+                    author, created = Author.objects.get_or_create(api_url=auth_data.get("id"), defaults={
+                        "url": auth_data.get("web", None),
+                        "host": auth_data.get("host"),
+                        "displayName": auth_data.get("displayName", "Unknown"),
+                        "github": auth_data.get("github", ""),
+                        "profileImage": auth_data.get("profileImage", ""),
+                    })
+                    Inbox.objects.get_or_create(author=author)
+                    # auth_data['node_url'] = node.url
+                    # remote_authors.append(auth_data)
                     
         except requests.RequestException as e:
             print(f"Failed to fetch from {node.url}: {e}")
             continue
 
-    return render(request, 'authors/discover.html', {
+    current_host = request.scheme + "://" + request.get_host()
+    normalized_current = current_host.rstrip("/").rstrip("/api").rstrip("/") + "/api/"
+    remote_authors = Author.objects.exclude(
+        host__startswith=normalized_current
+    ).order_by('displayName')
+
+    return render(request, 'authors/discover2.html', {
         'remote_authors': remote_authors,
         'nodes': enabled_nodes
     })
