@@ -88,7 +88,7 @@ class Command(BaseCommand):
                     content=content,
                     visibility=Post.Visibility.PUBLIC,
                     type=Post.Type.TEXT,
-                    content_type="text/plain"
+                    contentType="text/plain"
                 )
                 self.stdout.write(self.style.SUCCESS(f"Created post: {title}"))
                 created_count += 1

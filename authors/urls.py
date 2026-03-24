@@ -87,7 +87,7 @@ urlpatterns = [
     path('api/authors/<uuid:id>/followers/', api_views.api_followers_list, name='api_followers_list'),
 
     # POST inbox
-    path('api/authors/<uuid:id>/inbox', api_views.api_inbox, name='api_inbox'),
+    path('api/authors/<uuid:id>/inbox/', api_views.api_inbox, name='api_inbox'),
 
     # GET image entry file
     path('api/authors/<uuid:id>/entries/<uuid:post_id>/image', api_views.entry_image, name='api_entry_image'),
