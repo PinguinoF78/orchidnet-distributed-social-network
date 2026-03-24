@@ -111,28 +111,55 @@ def author_profile(request, id):
         return render(request, 'authors/profile.html', context)
 
 
+# def authors_list(request):
+#     """
+#     Displays a list of all authors hosted on THIS node.
+
+#     This fulfills the requirement that a node must be able to host multiple authors.
+
+#     In a distributed social network, each node acts as a server responsible for managing its own authors.
+#     This view proves that our node can store, manage, and present multiple independent author identities.
+
+#     This list also becomes the foundation for future features like:
+#     - discovering authors
+#     - following authors
+#     - browsing profiles
+#     - federation with other nodes
+
+#     Without this, the node would only support a single user, which violates the distributed social network model.
+#     """
+#     # Retrieve all authors stored in THIS node's database.
+#     authors = Author.objects.all()
+
+#     return render(request, 'authors/authors_list.html', {
+#         'authors': authors
+#     })
+
 def authors_list(request):
     """
-    Displays a list of all authors hosted on THIS node.
+    Displays a list of all authors *hosted on this node* (local authors only).
+    Remote/external authors (from other nodes) are excluded from the UI list to keep the page focused on 
+    users who signed up here.
 
-    This fulfills the requirement that a node must be able to host multiple authors.
-
-    In a distributed social network, each node acts as a server responsible for managing its own authors.
-    This view proves that our node can store, manage, and present multiple independent author identities.
-
-    This list also becomes the foundation for future features like:
-    - discovering authors
-    - following authors
-    - browsing profiles
-    - federation with other nodes
-
-    Without this, the node would only support a single user, which violates the distributed social network model.
+    This fulfills the intent of showing "our" authors in the browser UI, while the API (/api/authors/) 
+    still shows everyone for federation.
     """
-    # Retrieve all authors stored in THIS node's database.
-    authors = Author.objects.all()
+    # Get the current node's base URL (e.g. http://127.0.0.1:8000 or https://our-app.herokuapp.com)
+    current_host = request.scheme + "://" + request.get_host()
+
+    # Normalize: remove any trailing /api/ or / if present, then add /api/ consistently
+    # This matches exactly how get_host() in AuthorSerializer normalizes it
+    normalized_current = current_host.rstrip("/").rstrip("/api").rstrip("/") + "/api/"
+
+    # Filter authors whose host matches our normalized current host
+    # iexact = case-insensitive exact match (safe for http vs https in some edge cases)
+    # We use startswith + normalization to catch minor variations
+    local_authors = Author.objects.filter(
+        host__startswith=normalized_current
+    ).order_by('displayName')
 
     return render(request, 'authors/authors_list.html', {
-        'authors': authors
+        'authors': local_authors
     })
 
 @login_required
@@ -435,48 +462,71 @@ def unfollow(request, id):
 
 # Views for posts
 @login_required
-def create_post(request, id):
+def edit_post(request, id, post_id):
     """
-    Allows authors to create posts. Must include the title and content. Add set visibility options
+    Allows the author to edit their post. Authenticates the correct user has logged in.
+    Author can change visibility when editing.
     """
     author = get_object_or_404(Author, id=id)
+    post = get_object_or_404(Post, id=post_id, author=author)
 
-    # Ensure the logged-in user matches the author
+    # Ensure logged-in user matches author
     if request.user.pk != author.user.pk:
-        return HttpResponseForbidden("You cannot create a post for another author.")
+        return HttpResponseForbidden("You cannot edit a post for another author.")
+
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         type = request.POST.get('type')
         if type == Post.Type.TEXT:
             content = request.POST.get('content', '').strip()
-            content_type = "text/plain"
+            contentType = "text/plain"
         elif type == Post.Type.COMMONMARK:
             content = request.POST.get('content', '').strip()
-            content_type = "text/markdown"
-        else:
-            # https://stackoverflow.com/questions/18747730/storing-images-in-db-using-django-models
-            # https://www.geeksforgeeks.org/python/python-convert-image-to-string-and-vice-versa/
-            # https://tutorialreference.com/python/examples/faq/python-how-to-convert-image-to-base64-string-and-viceversa 
-            content_type = request.FILES['img'].content_type
-            content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
-            
-        visibility = request.POST.get('visibility')
+            contentType = "text/markdown"
+        elif type == Post.Type.IMAGE:
+            if request.FILES:
+                contentType = request.FILES['img'].contentType
+                content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
+            elif type == post.type:
+                contentType = post.contentType
+                content = post.content
+            else: 
+                content = None
+        new_visibility = request.POST.get('visibility', post.visibility)
 
-        # basic validation
         if title and content:
-            post = Post.objects.create(author=author, title=title, type=type, content=content, contentType=content_type, visibility=visibility)
-            push_post_to_remote(post, author) # for remote
-            # send to inbox
-            if visibility == Post.Visibility.UNLISTED:
+            if post.title != title or post.type != type or post.visibility != new_visibility or post.content != content:
+                post_edited = True
+            else:
+                post_edited = False
+            old_visibility = post.visibility
+            post.title = title
+            post.type = type
+            post.content = content
+            post.contentType = contentType
+            post.visibility = new_visibility
+            post.save()
+            if post_edited:
+                push_post_to_remote(post, author)
+
+            # Remove from inboxes if visibility is restricted
+            if old_visibility != new_visibility:
+                # Remove from all inboxes first
+                for user in Author.objects.all():
+                    if post in user.inbox.posts.all():
+                        user.inbox.posts.remove(post)
+
+            # Add to inboxes based on new visibility
+            if new_visibility == Post.Visibility.UNLISTED:
                 for follower in author.followers.all() | author.friends.all():
                     follower.inbox.posts.add(post)
-            if visibility == Post.Visibility.FRIENDS:
+            elif new_visibility == Post.Visibility.FRIENDS:
                 for friend in author.friends.all():
                     friend.inbox.posts.add(post)
 
             return redirect('post_detail', author.id, post.id)
-        
-    return render(request, 'posts/create_post.html', {'author': author, 'visibility_choices': Post.Visibility.choices, 'type_choices': Post.Type.choices})
+
+    return render(request, 'posts/edit_post.html', {'author': author, 'post': post, 'visibility_choices': Post.Visibility.choices, "type_choices": Post.Type.choices})
 
 
 # We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc. Can filter posts by visibility.
