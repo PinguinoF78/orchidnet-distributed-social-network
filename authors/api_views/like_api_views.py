@@ -662,7 +662,7 @@ def api_single_like(request, author_id, like_id):
     ]
 )
 @api_view(["GET"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
 def api_comment_likes(request, author_id, post_id, comment_fqid):
     """GET list of likes on a specific comment"""
 
