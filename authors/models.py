@@ -2,6 +2,7 @@ import uuid
 import uuid as django_uuid
 from django.db import models
 from django.conf import settings
+from django.contrib.auth.models import User
 
 class Author(models.Model):
     """
@@ -311,6 +312,7 @@ class Node(models.Model):
     Represents a remote node that this node can communicate with.
     Node admins can disable connections to nodes that go bad.
     """
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True)
     url = models.URLField(unique = True)
     username = models.CharField(max_length = 100)
     password = models.CharField(max_length = 100)
@@ -318,3 +320,10 @@ class Node(models.Model):
 
     def __str__(self):
         return f"{self.url} ({'enabled' if self.is_enabled else 'disabled'})"
+    
+    def save(self, *args, **kwargs):
+        # authomatically create a user instance
+        if not self.user:
+            self.user, _ = User.objects.get_or_create(username=self.username, password=self.password)
+        self.user.is_active = False
+        super().save(*args, **kwargs)
