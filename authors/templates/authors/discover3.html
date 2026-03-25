@@ -52,7 +52,7 @@
             {% for author in remote_authors %}
                 <li>
                     <a href="{% url 'author_profile' id=author.id %}">{{ author.displayName }}</a>
-                    <p>{{ author.api_url }}</p>
+                    <p><span style="color: var(--text-secondary);">FQID: </span> {{ author.api_url }}</p>
                 </li>
             {% endfor %}
         </ul>
