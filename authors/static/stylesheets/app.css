@@ -477,6 +477,14 @@ li:hover {
     font-size: 1.8rem;
 }
 
+.remote-tag {
+    font-size: 0.75rem;
+    color: #a855f7;
+    border: 1px solid #a855f7;
+    border-radius: 999px;
+    padding: 2px 8px;
+}
+
 /* Post cards used in profile feed */
 
 .post-card {
