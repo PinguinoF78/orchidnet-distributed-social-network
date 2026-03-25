@@ -73,10 +73,10 @@ urlpatterns = [
     path('api/authors/<uuid:id>/', api_views.api_author_profile, name='api_author_profile'),
 
     # POST create new entries
-    path('api/authors/<uuid:id>/entries/', api_views.api_entries, name='api_entries'),
+    path('api/authors/<uuid:id>/entries/', api_views.ApiEntries.as_view(), name='api_entries'),
 
     # PUT + DELETE for RESTful practice
-    path('api/authors/<uuid:id>/entries/<uuid:post_id>/', api_views.api_entry_detail, name='api_entry_detail'),
+    path('api/authors/<uuid:id>/entries/<uuid:post_id>/', api_views.ApiEntryDetail.as_view(), name='api_entry_detail'),
 
     # GET, PUT, DELETE to handle following
     path('api/authors/<uuid:id>/following/<path:fqid>', api_views.api_following, name='api_following'),
