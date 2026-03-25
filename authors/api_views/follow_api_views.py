@@ -181,8 +181,7 @@ def api_followers_list(request, id):
 
 # Remote nodes call these endpoints to check / update follow relationships across nodes; 
 # NodeBasicAuthentication validates their Node credentials (US 08.09).
-@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
-
+@authentication_classes([SessionAuthentication, BasicAuthentication])
 @permission_classes([IsAuthenticated])
 def api_following(request, id, fqid):
     """
@@ -349,7 +348,6 @@ def api_following(request, id, fqid):
 # Remote nodes call these endpoints to check / update follow relationships across nodes; 
 # NodeBasicAuthentication validates their Node credentials (US 08.09).
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
-
 @permission_classes([IsAuthenticated])
 def api_followers(request, id, fqid):
     """

@@ -37,6 +37,7 @@ from rest_framework import status
 from drf_spectacular.types import OpenApiTypes
 
 from authors.helpers import _comment_to_api, _comment_id_from_fqid # all other functions that are not api views
+from authors.node_auth import NodeBasicAuthentication
 
 
 # Documentation created with the help of Microsoft Copilot, Accessed March 16, 2026
@@ -123,6 +124,8 @@ Comments should be returned newest first.
     ]
 )
 @api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_entry_comments(request, author_id, post_id):
     post = get_object_or_404(Post, id=post_id, author_id=author_id)
     comments = Comment.objects.filter(post=post).select_related("author").order_by("-published")
@@ -241,6 +244,8 @@ Returns a **Comments object** as defined in the API specification.
     ]
 )
 @api_view(["GET"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_entry_comments_fqid(request, fqid):  # Fixed parameter name!
     entry_api_url = urllib.parse.unquote_plus(fqid).rstrip("/")
     post_uuid = entry_api_url.split("/")[-1]
@@ -351,6 +356,8 @@ Returns a **Comment object** as defined in the API specification.
     ]
 )
 @api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_entry_comment_detail_fqid(request, author_id, post_id, comment_fqid):
     post = get_object_or_404(Post, id=post_id, author_id=author_id)
     comment_id = _comment_id_from_fqid(comment_fqid)
@@ -519,6 +526,8 @@ The node receiving the comment is responsible for forwarding it to the appropria
     ]
 )
 @api_view(["GET", "POST"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_author_commented(request, author_id):
     author = get_object_or_404(Author, id=author_id)
 
@@ -656,6 +665,8 @@ Returns a **Comment object** as defined in the API specification.
     ]
 )
 @api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_author_commented_detail(request, author_id, comment_id):
     author = get_object_or_404(Author, id=author_id)
     comment = get_object_or_404(Comment, id=comment_id, author=author)
@@ -720,6 +731,8 @@ Returns a **Comment object** as defined in the API specification.
     ]
 )
 @api_view(["GET"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_commented_detail_fqid(request, comment_fqid):
     comment_id = _comment_id_from_fqid(comment_fqid)
     comment = get_object_or_404(Comment, id=comment_id)

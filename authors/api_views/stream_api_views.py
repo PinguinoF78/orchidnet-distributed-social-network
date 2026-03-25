@@ -119,7 +119,8 @@ from drf_spectacular.types import OpenApiTypes
     }
 )
 @api_view(['GET'])
-@login_required
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_author_stream(request, author_id):
     """
     API endpoint to retrieve a specific author's visible stream (posts they can see).

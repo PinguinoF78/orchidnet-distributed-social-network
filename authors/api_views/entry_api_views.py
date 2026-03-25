@@ -36,6 +36,7 @@ from rest_framework import status
 
 from drf_spectacular.types import OpenApiTypes
 from authors.helpers import push_post_to_remote
+from authors.node_auth import NodeBasicAuthentication
 
 @extend_schema(
     methods=["GET"],
@@ -155,7 +156,8 @@ from authors.helpers import push_post_to_remote
     ]
 )
 @api_view(["GET", "POST"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_entries(request, id):
     """
     GET  /api/authors/{id}/entries/ — list entries
@@ -401,7 +403,8 @@ def api_entries(request, id):
     ]
 )
 @api_view(["GET", "PUT", "DELETE"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_entry_detail(request, id, post_id):
     """
     GET    /api/authors/{id}/entries/{post_id}/ — get entry
@@ -539,6 +542,8 @@ def api_entry_detail(request, id, post_id):
     ]
 )   
 @api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def entry_image(request, id, post_id):
     post = get_object_or_404(Post, id=post_id)
     if post.type == Post.Type.IMAGE and post.visibility != Post.Visibility.FRIENDS:
@@ -577,6 +582,8 @@ def entry_image(request, id, post_id):
     }
 )
 @api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def entry_image_fqid(request, fqid):
     api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
     post = get_object_or_404(Post, api_url=api_url)

@@ -130,9 +130,10 @@ from authors.node_auth import NodeBasicAuthentication
 
 # NodeBasicAuthentication checks the Node table so remote nodes can POST to inboxes using the credentials 
 # a local admin registered (US 08.09). SessionAuthentication keeps browser-based testing working.
-@api_view(["GET", "POST", "DELETE"])
+@api_view(["POST"])
 @csrf_exempt
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_inbox(request, id):
     """
     POST /api/authors/<id>/inbox - send a post, follow request, or like

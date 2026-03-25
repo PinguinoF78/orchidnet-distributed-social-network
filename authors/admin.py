@@ -37,6 +37,7 @@ class NodeAdmin(admin.ModelAdmin):
     list_display = ('url', 'username', 'is_enabled')
     list_filter = ('is_enabled',)
     search_fields = ('url', 'username')
+    readonly_fields = ('username',)
 
 admin.site.register(Post)
 admin.site.register(Comment)
