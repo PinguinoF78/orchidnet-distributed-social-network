@@ -100,17 +100,17 @@ urlpatterns = [
     path('api/entries/<path:fqid>/image', api_views.entry_image_fqid, name='api_entry_image_fqid'),
 
     # Comments API
-    path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/', api_views.api_entry_comments, name='api_entry_comments'),
+    path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/', api_views.ApiEntryComments.as_view(), name='api_entry_comments'),
+    
     # Comment API (FQID)
-    path('api/entries/<path:fqid>/comments', api_views.api_entry_comments_fqid, name='api_entry_comments_fqid'),
-    path('api/entries/<path:fqid>/comments/', api_views.api_entry_comments_fqid),
-    path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/<path:comment_fqid>/', api_views.api_entry_comment_detail_fqid, name='api_entry_comment_detail_fqid'),
+    path('api/entries/<path:fqid>/comments', api_views.ApiEntryCommentsFQID.as_view(), name='api_entry_comments_fqid'),
+    path('api/entries/<path:fqid>/comments/', api_views.ApiEntryCommentsFQID.as_view()),
+    path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/<path:comment_fqid>/', api_views.ApiEntryCommentDetailFQID.as_view(), name='api_entry_comment_detail_fqid'),
 
     # Commented API
-    path('api/authors/<uuid:author_id>/commented/', api_views.api_author_commented, name='api_author_commented'),
-    path('api/authors/<uuid:author_id>/commented/<uuid:comment_id>/', api_views.api_author_commented_detail, name='api_author_commented_detail'),
-    path('api/commented/<path:comment_fqid>/', api_views.api_commented_detail_fqid, name='api_commented_detail_fqid'),
-
+    path('api/authors/<uuid:author_id>/commented/', api_views.ApiAuthorCommented.as_view(), name='api_author_commented'),
+    path('api/authors/<uuid:author_id>/commented/<uuid:comment_id>/', api_views.ApiAuthorCommentedDetail.as_view(), name='api_author_commented_detail'),
+    path('api/commented/<path:comment_fqid>/', api_views.ApiCommentedDetailFQID.as_view(), name='api_commented_detail_fqid'),
     # Streams
     path('stream/', template_views.stream, name='stream'),
 
