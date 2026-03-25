@@ -179,12 +179,16 @@ def push_post_to_remote(post, author):
             base_host += '/api'
         inbox_url = urljoin(base_host + '/', f"authors/{follower.id}/inbox/")
         try:
-            requests.post(
+            response = requests.post(
                 inbox_url,
                 json=post_body,
                 auth=(node.username, node.password),
                 timeout=5,
             )
+            print("PUSHING POST TO REMOTE")
+            print("Inbox URL:", inbox_url)
+            print("Payload:", post_body)
+            print("Response:", response.status_code, response.text)
         except requests.RequestException:
             # dont let a failed push crash the local operation
             pass
