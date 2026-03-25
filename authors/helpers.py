@@ -34,6 +34,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 from .models import Node
+from urllib.parse import urljoin
 
 from drf_spectacular.types import OpenApiTypes
 
@@ -171,7 +172,8 @@ def push_post_to_remote(post, author):
             continue
 
         # got help from Claude, Accessed 18 March 2026
-        inbox_url = f"{follower.api_url}/inbox"
+        # inbox_url = f"{follower.api_url}/inbox"
+        inbox_url = urljoin(follower.api_url, "inbox")
         try:
             requests.post(
                 inbox_url,
