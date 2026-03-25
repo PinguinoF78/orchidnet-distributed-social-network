@@ -943,7 +943,7 @@ def discover(request):
         host__startswith=normalized_current
     ).order_by('displayName')
 
-    return render(request, 'authors/discover2.html', {
+    return render(request, 'authors/discover3.html', {
         'remote_authors': remote_authors,
         'nodes': enabled_nodes
     })
