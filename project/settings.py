@@ -148,8 +148,7 @@ References:
 '''
 REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'authors.schema.TagRemoteAPI',
-    'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework.authentication.BasicAuthentication',
-                                       'rest_framework.authentication.SessionAuthentication',
+    'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework.authentication.SessionAuthentication',
                                        ],
 }
 
