@@ -61,7 +61,7 @@ def like_post(request, author_id, post_id):
     
     like, created = Like.objects.get_or_create(post=post, author=request.user.author)
     if not created:
-        like.delete()
+        Like.objects.filter(id=str(like.id)).delete()
         
     return redirect(reverse('post_detail', args=[author_id, post_id]))
 
@@ -88,7 +88,7 @@ def like_comment(request, author_id, post_id, comment_id):
     
     like, created = Like.objects.get_or_create(comment=comment, author=request.user.author)
     if not created:
-        like.delete()
+        Like.objects.filter(id=str(like.id)).delete()
         
     return redirect(reverse('post_detail', args=[author_id, post_id]))
 
@@ -175,10 +175,9 @@ Returns a **Likes object** as defined in the API specification.
         404: OpenApiResponse(description="Entry not found or deleted.")
     }
 )
-
-
-
 @api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_entry_likes(request, id, post_id):
 
     author = get_object_or_404(Author, id=id)
@@ -308,6 +307,8 @@ Returns a **Likes object** as defined in the API specification.
     ]
 )
 @api_view(["GET"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_entry_likes_fqid(request, fqid):
     api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
     post_uuid = api_url.split("/")[-1]
@@ -424,6 +425,7 @@ Retrieves a list of things liked by the specified author, or a single like if `l
 @api_view(["GET"])
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
 @permission_classes([IsAuthenticated])
+@permission_classes([])
 def api_author_liked(request, id):
     """GET list of things liked by this author, or single like by serial"""
     page_number = int(request.GET.get('page', 1))
@@ -525,7 +527,7 @@ Retrieves a list of things liked by the specified author, identified by their fu
     }
 )
 @api_view(["GET"])
-@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
 @permission_classes([IsAuthenticated])
 def api_author_liked_fqid(request, fqid):
     """GET list of things liked by this author (FQID)"""
@@ -581,7 +583,7 @@ Retrieves a single like object by its fully-qualified ID (FQID).
     }
 )
 @api_view(["GET"])
-@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
 @permission_classes([IsAuthenticated])
 def api_single_like_fqid(request, fqid):
     """GET a single like object by its full FQID"""
@@ -646,3 +648,66 @@ def api_single_like(request, author_id, like_id):
     author = get_object_or_404(Author, id=author_id)
     like = get_object_or_404(Like, id=like_id, author=author)
     return JsonResponse(LikeSerializer(like).data)
+
+@extend_schema(
+    methods=["GET"],
+    summary="Get likes on a comment",
+    description="""Retrieves a paginated list of likes on the specified comment.
+    Identifies the comment by its FQID. Inherits visibility rules from the parent post.
+    """,
+    parameters=[
+        OpenApiParameter(name="author_id", description="UUID of the post author", required=True, type=OpenApiTypes.STR, location=OpenApiParameter.PATH),
+        OpenApiParameter(name="post_id", description="UUID of the post", required=True, type=OpenApiTypes.STR, location=OpenApiParameter.PATH),
+        OpenApiParameter(name="comment_fqid", description="FQID of the comment (URL-encoded)", required=True, type=OpenApiTypes.STR, location=OpenApiParameter.PATH),
+        OpenApiParameter(name="page", description="Page number", required=False, type=OpenApiTypes.INT, location=OpenApiParameter.QUERY),
+        OpenApiParameter(name="size", description="Items per page", required=False, type=OpenApiTypes.INT, location=OpenApiParameter.QUERY),
+    ]
+)
+@api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_comment_likes(request, author_id, post_id, comment_fqid):
+    """GET list of likes on a specific comment"""
+
+    api_url = urllib.parse.unquote_plus(comment_fqid.rstrip("/")).rstrip("/")
+    comment_uuid = api_url.split("/")[-1]
+    
+    comment = Comment.objects.filter(Q(api_url=api_url) | Q(id__icontains=comment_uuid)).first()
+    if not comment:
+        return Response({"detail": "Comment not found"}, status=404)
+        
+    post = comment.post
+    if getattr(post, 'is_deleted', False) or post.visibility == 'DELETED':
+        return Response({"detail": "Post not found"}, status=404)
+        
+    if post.visibility == 'FRIENDS':
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required"}, status=403)
+        try:
+            viewer_author = request.user.author
+            if viewer_author != post.author and viewer_author not in post.author.followers.all():
+                return Response({"detail": "Not authorized to view friends-only likes"}, status=403)
+        except Exception:
+            return Response({"detail": "Not authorized"}, status=403)
+            
+    likes_qs = Like.objects.filter(comment=comment).order_by('-published')
+    
+    try:
+        page = int(request.GET.get('page', 1))
+        size = int(request.GET.get('size', 50))
+    except ValueError:
+        page, size = 1, 50
+        
+    start = (page - 1) * size
+    paginated_likes = likes_qs[start:start + size]
+    serializer = LikeSerializer(paginated_likes, many=True)
+
+    data = {
+        "type": "likes",
+        "id": f"{comment.api_url}/likes", 
+        "page_number": page,
+        "size": size,
+        "count": likes_qs.count(), 
+        "src": serializer.data      
+    }
+    return Response(data)

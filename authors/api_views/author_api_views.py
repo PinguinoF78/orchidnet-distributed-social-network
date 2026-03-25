@@ -108,6 +108,8 @@ from django.http import JsonResponse, Http404
     ]
 )
 @api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_authors_list(request):
     # GET /api/authors
     authors = Author.objects.all().order_by("id")
@@ -263,6 +265,7 @@ def api_authors_list(request):
 )
 @api_view(["GET", "PUT"])
 @authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_author_profile(request, id):
     """
     GET /api/authors/{id}/ — get author
@@ -329,6 +332,7 @@ def api_author_profile(request, id):
 )
 @api_view(["GET"])
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_author_profile_fqid(request, fqid):
     """
     GET /api/authors/{fqid}/ — get author

@@ -6,6 +6,10 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, Sp
 
 urlpatterns = [
 
+    # POST inbox
+    path('api/authors/<uuid:id>/inbox/', api_views.api_inbox, name='api_inbox_slash'),
+    path('api/authors/<uuid:id>/inbox', api_views.api_inbox, name='api_inbox_no_slash'),
+
     # Authors list page URL pattern: this endpoint allows access to the list of all authors hosted on THIS node, demonstrating that the node can manage multiple authors.
     path('authors/', template_views.authors_list, name='authors_list'),
 
@@ -69,16 +73,16 @@ urlpatterns = [
     path('api/authors/<uuid:id>/', api_views.api_author_profile, name='api_author_profile'),
 
     # POST create new entries
-    path('api/authors/<uuid:id>/entries/', api_views.api_entries, name='api_entries'),
+    path('api/authors/<uuid:id>/entries/', api_views.ApiEntries.as_view(), name='api_entries'),
 
     # PUT + DELETE for RESTful practice
-    path('api/authors/<uuid:id>/entries/<uuid:post_id>/', api_views.api_entry_detail, name='api_entry_detail'),
+    path('api/authors/<uuid:id>/entries/<uuid:post_id>/', api_views.ApiEntryDetail.as_view(), name='api_entry_detail'),
 
     # GET, PUT, DELETE to handle following
     path('api/authors/<uuid:id>/following/<path:fqid>', api_views.api_following, name='api_following'),
 
     # GET, PUT, DELETE to handle followers
-    path('api/authors/<uuid:id>/followers/<path:fqid>', api_views.api_followers, name='api_followers'),
+    path('api/authors/<uuid:id>/followers/<path:fqid>', api_views.ApiFollowers.as_view(), name='api_followers'),
 
     # GET list of following
     path('api/authors/<uuid:id>/following/', api_views.api_following_list, name='api_following_list'),
@@ -87,7 +91,7 @@ urlpatterns = [
     path('api/authors/<uuid:id>/followers/', api_views.api_followers_list, name='api_followers_list'),
 
     # POST inbox
-    path('api/authors/<uuid:id>/inbox', api_views.api_inbox, name='api_inbox'),
+    path('api/authors/<uuid:id>/inbox/', api_views.api_inbox, name='api_inbox'),
 
     # GET image entry file
     path('api/authors/<uuid:id>/entries/<uuid:post_id>/image', api_views.entry_image, name='api_entry_image'),
@@ -137,8 +141,9 @@ urlpatterns = [
     path('api/liked/<path:fqid>/',api_views.api_single_like_fqid, name='api_single_like_fqid'),
     
     # Comment Likes
-    # path('api/authors/<uuid:id>/entries/<uuid:post_id>/comments/<path:comment_id>/likes', views.api_comment_likes, name='api_comment_likes'),
-
+    path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/<path:comment_fqid>/likes', api_views.api_comment_likes, name='api_comment_likes'),
+    path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/<path:comment_fqid>/likes/', api_views.api_comment_likes),
+    
     # GET single author using fqid
     path('api/authors/<path:fqid>/', api_views.api_author_profile_fqid, name='api_author_profile_fqid'), # at the end due to url finding conflicts
     # Discover remote authors from other nodes

@@ -389,7 +389,7 @@ def follow(request, id):
             node = Node.objects.get(url=recipient.host, is_enabled=True)
             print(f"[FOLLOW] found node={node.url}, username={node.username}")
 
-            inbox_url = f"{recipient.api_url.rstrip('/')}/inbox"
+            inbox_url = f"{recipient.api_url.rstrip('/')}/inbox/"
             print(f"[FOLLOW] posting to inbox_url={inbox_url}")
 
             response = requests.post(
@@ -397,6 +397,9 @@ def follow(request, id):
                 json=serializer.data,
                 auth=(node.username, node.password)
             )
+
+            print(f"[FOLLOW] response status: {response.status_code}")
+            print(f"[FOLLOW] response body: {response.text}")
 
 
             if response.status_code not in [200, 201]:
@@ -430,31 +433,66 @@ def unfollow(request, id):
         actor = request.user.author
         other = get_object_or_404(Author, id=id)
 
-        if actor.friends.filter(id=other.id).exists():
-            actor.friends.remove(other)
-            actor.followers.add(other)
+        parsed = urllib.parse.urlparse(other.api_url)
+        is_remote = parsed.netloc != request.get_host()
 
-            # Remove other's friends-only posts from actor inbox
-            posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
-            for post in posts_to_remove:
-                actor.inbox.posts.remove(post)
+        if is_remote:
+            # Ensure the remote author exists locally
+            remote_author, _ = Author.objects.get_or_create(
+                api_url=other.api_url,
+                defaults={"host": other.host, "displayName": other.displayName},
+            )
 
-            # Remove actor's friends-only posts from other inbox
-            posts_to_remove = other.inbox.posts.filter(author=actor, visibility=Post.Visibility.FRIENDS)
-            for post in posts_to_remove:
-                other.inbox.posts.remove(post)
-                
+            try:
+                node = Node.objects.get(url=other.host, is_enabled=True)
+                unfollow_url = f"{actor.api_url.rstrip('/')}/following/{other.api_url}/"
+                response = requests.delete(unfollow_url, auth=(node.username, node.password), timeout=10)
 
-        elif actor.following.filter(id=other.id).exists():      # following, not friends
-            actor.following.remove(other)
+                if response.status_code in [200, 201, 204]:
+                    # Update local relationships
+                    if actor.friends.filter(id=other.id).exists():
+                        actor.friends.remove(other)
+                        actor.followers.add(other)
+                    elif actor.following.filter(id=other.id).exists():
+                        actor.following.remove(other)
 
-            # Just following so remove unlisted posts only
-            posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.UNLISTED)
-            for post in posts_to_remove:
-                actor.inbox.posts.remove(post)
+                    # Remove posts from inbox as usual
+                    posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
+                    for post in posts_to_remove:
+                        actor.inbox.posts.remove(post)
+                else:
+                    messages.error(request, "Could not unfollow remote author.")    # visible on Django admin
+                    return redirect('author_profile', id=other.id)
 
+            except Node.DoesNotExist:
+                messages.error(request, "No enabled node found for this remote author.")
         else:
-            raise Http404()
+            # local
+            if actor.friends.filter(id=other.id).exists():
+                actor.friends.remove(other)
+                actor.followers.add(other)
+
+                # Remove other's friends-only posts from actor inbox
+                posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
+                for post in posts_to_remove:
+                    actor.inbox.posts.remove(post)
+
+                # Remove actor's friends-only posts from other inbox
+                posts_to_remove = other.inbox.posts.filter(author=actor, visibility=Post.Visibility.FRIENDS)
+                for post in posts_to_remove:
+                    other.inbox.posts.remove(post)
+                    
+
+            elif actor.following.filter(id=other.id).exists():      # following, not friends
+                actor.following.remove(other)
+
+                # Just following so remove unlisted posts only
+                posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.UNLISTED)
+                for post in posts_to_remove:
+                    actor.inbox.posts.remove(post)
+
+            else:
+                raise Http404()
         
         actor.save()
         other.save()
@@ -546,6 +584,51 @@ def post_list(request, id):
         if p.type == Post.Type.COMMONMARK:
             p.content = md.render(p.content)
     return render(request, 'posts/post_list.html', {'author': author, 'posts': posts})
+
+# Views for posts
+@login_required
+def create_post(request, id):
+    """
+    Allows authors to create posts. Must include the title and content. Add set visibility options
+    """
+    author = get_object_or_404(Author, id=id)
+
+    # Ensure the logged-in user matches the author
+    if request.user.pk != author.user.pk:
+        return HttpResponseForbidden("You cannot create a post for another author.")
+    if request.method == 'POST':
+        title = request.POST.get('title', '').strip()
+        type = request.POST.get('type')
+        if type == Post.Type.TEXT:
+            content = request.POST.get('content', '').strip()
+            content_type = "text/plain"
+        elif type == Post.Type.COMMONMARK:
+            content = request.POST.get('content', '').strip()
+            content_type = "text/markdown"
+        else:
+            # https://stackoverflow.com/questions/18747730/storing-images-in-db-using-django-models
+            # https://www.geeksforgeeks.org/python/python-convert-image-to-string-and-vice-versa/
+            # https://tutorialreference.com/python/examples/faq/python-how-to-convert-image-to-base64-string-and-viceversa 
+            content_type = request.FILES['img'].content_type
+            content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
+            
+        visibility = request.POST.get('visibility')
+
+        # basic validation
+        if title and content:
+            post = Post.objects.create(author=author, title=title, type=type, content=content, contentType=content_type, visibility=visibility)
+            push_post_to_remote(post, author) # for remote
+            # send to inbox
+            if visibility == Post.Visibility.UNLISTED:
+                for follower in author.followers.all() | author.friends.all():
+                    follower.inbox.posts.add(post)
+            if visibility == Post.Visibility.FRIENDS:
+                for friend in author.friends.all():
+                    friend.inbox.posts.add(post)
+
+            return redirect('post_detail', author.id, post.id)
+        
+    return render(request, 'posts/create_post.html', {'author': author, 'visibility_choices': Post.Visibility.choices, 'type_choices': Post.Type.choices})
 
 
 @login_required
@@ -817,6 +900,28 @@ def discover(request):
                     Inbox.objects.get_or_create(author=author)
                     # auth_data['node_url'] = node.url
                     # remote_authors.append(auth_data)
+
+                    # # Fetch remote entries for this author
+                    # entries_url = f"{author.api_url.rstrip('/')}/entries/"
+                    # try:
+                    #     entries_resp = requests.get(entries_url, auth=(node.username, node.password), timeout=5)
+                    #     if entries_resp.status_code == 200:
+                    #         entries_data = entries_resp.json().get("entries", [])
+                    #         for entry in entries_data:
+                    #             # only create if doesn't exist to avoid duplicates
+                    #             Post.objects.get_or_create(
+                    #                 api_url=entry["id"],
+                    #                 defaults={
+                    #                     "title": entry.get("title", ""),
+                    #                     "content": entry.get("content", ""),
+                    #                     "content_type": entry.get("contentType", "text/plain"),
+                    #                     "visibility": entry.get("visibility", Post.Visibility.PUBLIC),
+                    #                     "author": author,
+                    #                     "created_at": entry.get("created_at"),
+                    #                 }
+                    #             )
+                    # except requests.RequestException as e:
+                    #     print(f"Failed to fetch posts for {author.displayName}: {e}")
                     
         except requests.RequestException as e:
             print(f"Failed to fetch from {node.url}: {e}")
@@ -828,7 +933,7 @@ def discover(request):
         host__startswith=normalized_current
     ).order_by('displayName')
 
-    return render(request, 'authors/discover2.html', {
+    return render(request, 'authors/discover3.html', {
         'remote_authors': remote_authors,
         'nodes': enabled_nodes
     })
