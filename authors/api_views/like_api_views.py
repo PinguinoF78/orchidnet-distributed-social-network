@@ -424,6 +424,7 @@ Retrieves a list of things liked by the specified author, or a single like if `l
 )
 @api_view(["GET"])
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 @permission_classes([])
 def api_author_liked(request, id):
     """GET list of things liked by this author, or single like by serial"""
@@ -664,6 +665,7 @@ def api_single_like(request, author_id, like_id):
 )
 @api_view(["GET"])
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_comment_likes(request, author_id, post_id, comment_fqid):
     """GET list of likes on a specific comment"""
 
