@@ -133,7 +133,7 @@ def push_post_to_remote(post, author):
     elif post.visibility == Post.Visibility.FRIENDS:
         reciever = list(author.friends.all())
     elif post.visibility == Post.Visibility.DELETED:
-        reciever = [inbox.author for inbox in post.sent_to.all() if inbox.author.host != author.host]   # list of authors who received the post
+        reciever = [inbox.author for inbox in post.sent_to.all() if inbox.author.host != author.host]
     else:
         return  # dont push if unknown visibility
 
