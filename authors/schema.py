@@ -11,7 +11,8 @@ class TagRemoteAPI(AutoSchema):
         
         # 3. Logic to determine auth-based tags
         auth_names = [auth.__name__ for auth in auth_classes]
-        if "NodeBasicAuthentication" in auth_names and (self.method == 'GET' or "inbox" in self.path):
+        # warning very circumstantial logic
+        if (("NodeBasicAuthentication" in auth_names) or len(auth_names)==1) and (self.method == 'GET' or "inbox" in self.path):
             tags.append("Remote")
         else:
             tags.append("Local")
