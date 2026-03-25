@@ -296,12 +296,15 @@ def home(request):
     for p in posts:
         if p.type == Post.Type.COMMONMARK:
             p.content = md.render(p.content)
+            
+    current_host = request.scheme + "://" + request.get_host()
+    current_host = current_host.rstrip("/").rstrip("/api").rstrip("/") + "/api/"
 
     # separate template because the stream is conceptually different from viewing posts of 1 author; it aggregates posts from multiple authors & represents a timeline
     return render(request, 'home.html', {
         'posts': posts,
         'user': request.user,
-        'current_host': request.scheme + "://" + request.get_host() + "/api/"
+        'current_host': current_author
     })
 
 @login_required

@@ -479,8 +479,8 @@ li:hover {
 
 .remote-tag {
     font-size: 0.75rem;
-    color: #a855f7;
-    border: 1px solid #a855f7;
+    color: var(--text-secondary);
+    border: 1px solid var(--accent-orchid);
     border-radius: 999px;
     padding: 2px 8px;
 }
