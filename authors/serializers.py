@@ -44,54 +44,6 @@ class AuthorsSerializer(serializers.Serializer):
     authors = AuthorSerializer(many=True)
 
 
-class EntrySerializer(serializers.ModelSerializer):
-    type = serializers.CharField(default="entry", read_only=True)
-    id = serializers.SerializerMethodField() # US 08.16: full API URL as id
-    web = serializers.SerializerMethodField()
-    description = serializers.SerializerMethodField()
-    published = serializers.SerializerMethodField()
-    author = AuthorSerializer(read_only=True)
-    visibility = serializers.SerializerMethodField()        # # US 02.10
-    # comments = CommentsSerializer(read_only=True)
-    # likes = LikesSerializer(read_only=True)
-
-    class Meta:
-        model = Post
-        # US 08.11 & 08.14: Include visibility and relational fields
-        fields = ['type', 'title', 'id', 'web', 'description', 'contentType', 'content', 'author', 'comments', 'likes', 'published', 'visibility']
-
-    def get_published(self, obj):
-        return obj.created_at
-    
-    def get_visibility(self, obj):      # US 02.10
-        if obj.is_deleted:
-            return "DELETED"
-        return obj.visibility
-    
-    def get_description(self, obj):
-        return obj.title        # TODO: temporary solution
-    
-    def get_web(self, obj):
-        # Browser-facing HTML profile URL: "http://nodebbbb/authors/222/posts/293
-        return obj.url
-    
-    def get_id(self, obj):
-        """
-        US 08.16: use stored api_url as canonical identifier.
-        Ensures remote nodes can reference this entry uniquely without UUID conflicts.
-        Full API URL: http://nodebbbb/api/authors/222/entries/249
-        """
-        return obj.api_url
-
-
-class EntriesSerializer(serializers.Serializer):
-    type = serializers.CharField(default="entries", read_only=True)
-    page_number = serializers.IntegerField()
-    size = serializers.IntegerField()
-    count = serializers.IntegerField()
-    src = EntrySerializer(many=True, read_only=True)
-
-
 class FollowRequestSerializer(serializers.Serializer):
     type = serializers.CharField(default="follow", read_only=True)
     summary = serializers.SerializerMethodField()
@@ -102,33 +54,6 @@ class FollowRequestSerializer(serializers.Serializer):
         actor = obj["actor"]
         target = obj["object"]
         return f"{actor.displayName} wants to follow {target.displayName}"
-    
-
-
-class CommentSerializer(serializers.ModelSerializer):
-    type = serializers.CharField(default="comment", read_only=True)
-    id = serializers.CharField(source="api_url", read_only=True)
-    comment = serializers.CharField(source="content")
-    entry = serializers.SerializerMethodField()
-    web = serializers.CharField(source="url", read_only=True)
-    author = AuthorSerializer(read_only=True)
-
-    class Meta:
-        model = Comment
-        fields = ["type", "author", "comment", "contentType", "published", "id", "entry", "web"]
-
-    def get_entry(self, obj):
-        return obj.post.api_url
-
-class CommentsSerializer(serializers.Serializer):
-    type = serializers.CharField(default="comments", read_only=True)
-    id = serializers.CharField()
-    web = serializers.CharField()
-    page_number = serializers.IntegerField()
-    size = serializers.IntegerField()
-    count = serializers.IntegerField()
-    src = CommentSerializer(many=True, read_only=True)
-
 
 
 class LikeSerializer(serializers.ModelSerializer):
@@ -150,15 +75,17 @@ class LikeSerializer(serializers.ModelSerializer):
 
 class LikesSerializer(serializers.Serializer):
     # written whith reference to Google Gemini
-    type = serializers.CharField(default="likes", read_only=True)
+    type = serializers.SerializerMethodField()
     id = serializers.SerializerMethodField()
     web = serializers.CharField(source="url")
     page_number = serializers.SerializerMethodField()
     size = serializers.SerializerMethodField()
     src = serializers.SerializerMethodField()
 
+    def get_type(self, obj):
+        return "likes"
+
     def get_id(self, obj):
-        print(obj)
         if isinstance(obj, Author):
             return f"{obj.api_url}/liked"
         elif isinstance(obj, Comment):
@@ -186,6 +113,123 @@ class LikesSerializer(serializers.Serializer):
         else:
             likes = p.page(page_number).object_list
         return LikeSerializer(likes, many=True).data
+    
+    count = serializers.IntegerField(read_only=True) # has to be at the bottom to work
+
+class CommentSerializer(serializers.ModelSerializer):
+    type = serializers.CharField(default="comment", read_only=True)
+    id = serializers.CharField(source="api_url", read_only=True)
+    comment = serializers.CharField(source="content", read_only=True)
+    entry = serializers.SerializerMethodField()
+    web = serializers.CharField(source="url", read_only=True)
+    author = AuthorSerializer(read_only=True)
+    likes = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Comment
+        fields = ["type", "author", "comment", "contentType", "published", "id", "entry", "web", "likes"]
+
+    def get_entry(self, obj):
+        return obj.post.api_url
+    
+    @extend_schema_field(LikesSerializer())
+    def get_likes(self, obj):
+        return LikesSerializer(obj).data
+
+class CommentsSerializer(serializers.Serializer):
+    type = serializers.SerializerMethodField()
+    id = serializers.CharField()
+    web = serializers.CharField(source="url")
+    page_number = serializers.SerializerMethodField()
+    size = serializers.SerializerMethodField()
+    src = serializers.SerializerMethodField()
+
+    def get_type(self, obj):
+        return "comments"
+
+    def get_id(self, obj):
+        if isinstance(obj, Post):
+            return f"{obj.api_url}/comments"
+        elif isinstance(obj, Author):
+            return f"{obj.api_url}/commented"
+        
+    def get_size(self, obj):
+        return self.context.get("size", 5)
+        
+    def get_page_number(self, obj):
+        return self.context.get("page_number", 1)
+
+    @extend_schema_field(CommentSerializer(many=True))
+    def get_src(self, obj):
+        size = getattr(obj, 'size', 5)
+        page_number = getattr(obj, 'page_number', 1)
+        p = Paginator(obj.comments.all().order_by('-published'), size)
+        setattr(obj, 'count', p.count) # set count
+        if page_number > p.num_pages:
+            comments = []
+        else:
+            comments = p.page(page_number).object_list
+        return CommentSerializer(comments, many=True).data
+    
+    count = serializers.IntegerField(read_only=True) # has to be at the bottom to work
+
+
+class EntrySerializer(serializers.ModelSerializer):
+    type = serializers.SerializerMethodField()
+    id = serializers.CharField(source="api_url") # US 08.16: full API URL as id
+    web = serializers.CharField(source="url")
+    description = serializers.SerializerMethodField()
+    published = serializers.CharField(source="created_at")
+    author = AuthorSerializer(read_only=True)
+    visibility = serializers.SerializerMethodField()        # # US 02.10
+    comments = serializers.SerializerMethodField()
+    likes = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Post
+        # US 08.11 & 08.14: Include visibility and relational fields
+        fields = ['type', 'title', 'id', 'web', 'description', 'contentType', 'content', 'author', 'comments', 'likes', 'published', 'visibility']
+    
+    def get_type(self, obj):
+        return "entry"
+    
+    def get_visibility(self, obj):      # US 02.10
+        if obj.is_deleted:
+            return "DELETED"
+        return obj.visibility
+    
+    def get_description(self, obj):
+        return obj.title        # TODO: temporary solution
+    
+    @extend_schema_field(LikesSerializer())
+    def get_likes(self, obj):
+        return LikesSerializer(obj).data
+
+    @extend_schema_field(CommentsSerializer())
+    def get_comments(self, obj):
+        return CommentsSerializer(obj).data
+
+
+class EntriesSerializer(serializers.Serializer): # Public only
+    type = serializers.SerializerMethodField()
+    page_number = serializers.IntegerField()
+    size = serializers.IntegerField()
+    src = serializers.SerializerMethodField()
+
+    def get_type(self, obj):
+        return "entries"
+
+    @extend_schema_field(EntrySerializer(many=True))
+    def get_src(self, obj):
+        size = getattr(self, "size", 5)
+        page_number = getattr(self, "page_number", 1)
+        p = Paginator(Post.objects.filter(visibility=Post.Visibility.PUBLIC).order_by('-created_at'), size)
+        setattr(self, 'count', p.count) # set count
+        if page_number > p.num_pages:
+            entries = []
+        else:
+            entries = p.page(page_number).object_list
+        return EntrySerializer(entries, many=True).data
     
     count = serializers.IntegerField(read_only=True) # has to be at the bottom to work
     
