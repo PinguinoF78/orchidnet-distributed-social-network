@@ -21,6 +21,11 @@
                         <a href="{% url 'author_profile' id=post.author.id %}">{{ post.author.displayName }}</a>
                     </span>
                     <span class="post-date">{{ post.created_at|date:"M d, Y • H:i" }}</span>
+                    <small>{{ post.author.host }} | {{ current_host }}</small>
+                    <span class="post-date">{{ post.created_at|date:"M d, Y • H:i" }}</span>
+                    {% if post.author.host != current_host %}
+                        <span class="remote-tag">🌐 Remote</span>
+                    {% endif %}
                 </div>
 
                 <h3 class="post-title">
