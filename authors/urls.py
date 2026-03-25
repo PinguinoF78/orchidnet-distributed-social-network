@@ -78,7 +78,7 @@ urlpatterns = [
     path('api/authors/<uuid:id>/following/<path:fqid>', api_views.api_following, name='api_following'),
 
     # GET, PUT, DELETE to handle followers
-    path('api/authors/<uuid:id>/followers/<path:fqid>', api_views.api_followers, name='api_followers'),
+    path('api/authors/<uuid:id>/followers/<path:fqid>', api_views.ApiFollowers.as_view(), name='api_followers'),
 
     # GET list of following
     path('api/authors/<uuid:id>/following/', api_views.api_following_list, name='api_following_list'),
