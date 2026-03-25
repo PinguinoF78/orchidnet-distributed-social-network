@@ -300,7 +300,8 @@ def home(request):
     # separate template because the stream is conceptually different from viewing posts of 1 author; it aggregates posts from multiple authors & represents a timeline
     return render(request, 'home.html', {
         'posts': posts,
-        'user': request.user
+        'user': request.user,
+        'current_host': request.scheme + "://" + request.get_host() + "/api/"
     })
 
 @login_required
