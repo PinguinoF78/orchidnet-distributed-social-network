@@ -173,7 +173,7 @@ def push_post_to_remote(post, author):
 
         # got help from Claude, Accessed 18 March 2026
         # inbox_url = f"{follower.api_url}/inbox"
-        inbox_url = urljoin(follower.api_url, "inbox")
+        inbox_url = urljoin(follower.url, "inbox")      # using the url and not api url because when we add nodes via Django admin panel we already have /api/ at the end
         try:
             requests.post(
                 inbox_url,
@@ -189,12 +189,12 @@ def push_post_to_remote(post, author):
 def get_or_fetch_author(fqid):
     fqid = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
 
-    # 1. Check locally
+    # Check locally
     author = Author.objects.filter(api_url=fqid).first()
     if author:
         return author
 
-    # 2. Fetch from remote
+    # Fetch from remote
     parsed_url = urllib.parse.urlparse(fqid)
     remote_host = parsed_url.netloc
 
@@ -211,7 +211,8 @@ def get_or_fetch_author(fqid):
         response.raise_for_status()
         data = response.json()
 
-        # 🔥 IMPORTANT: store/update locally
+        # created with help of Claude AI, Accessed March 25, 2026
+        # store/update locally
         author, _ = Author.objects.update_or_create(
             api_url=fqid,
             defaults={
