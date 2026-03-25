@@ -44,9 +44,11 @@ class NodeBasicAuthentication(BaseAuthentication):
 
         if node is None:
             # Credentials don't match any enabled node; deny access.
-            raise AuthenticationFailed(
-                "Invalid node credentials or node is disabled."
-            )
+            # raise AuthenticationFailed(
+            #     "Invalid node credentials or node is disabled."
+            # )
+            # Don't deny try another method
+            return None
 
         # Return (user, auth) tuple. We use a sentinel string for the "user" position because DRF requires 
         # a non-None first element to consider the request authenticated. Views that need the node object 
