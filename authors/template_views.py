@@ -910,6 +910,28 @@ def discover(request):
                     Inbox.objects.get_or_create(author=author)
                     # auth_data['node_url'] = node.url
                     # remote_authors.append(auth_data)
+
+                    # # Fetch remote entries for this author
+                    # entries_url = f"{author.api_url.rstrip('/')}/entries/"
+                    # try:
+                    #     entries_resp = requests.get(entries_url, auth=(node.username, node.password), timeout=5)
+                    #     if entries_resp.status_code == 200:
+                    #         entries_data = entries_resp.json().get("entries", [])
+                    #         for entry in entries_data:
+                    #             # only create if doesn't exist to avoid duplicates
+                    #             Post.objects.get_or_create(
+                    #                 api_url=entry["id"],
+                    #                 defaults={
+                    #                     "title": entry.get("title", ""),
+                    #                     "content": entry.get("content", ""),
+                    #                     "content_type": entry.get("contentType", "text/plain"),
+                    #                     "visibility": entry.get("visibility", Post.Visibility.PUBLIC),
+                    #                     "author": author,
+                    #                     "created_at": entry.get("created_at"),
+                    #                 }
+                    #             )
+                    # except requests.RequestException as e:
+                    #     print(f"Failed to fetch posts for {author.displayName}: {e}")
                     
         except requests.RequestException as e:
             print(f"Failed to fetch from {node.url}: {e}")
@@ -921,7 +943,7 @@ def discover(request):
         host__startswith=normalized_current
     ).order_by('displayName')
 
-    return render(request, 'authors/discover2.html', {
+    return render(request, 'authors/discover3.html', {
         'remote_authors': remote_authors,
         'nodes': enabled_nodes
     })

@@ -314,7 +314,7 @@ class Node(models.Model):
     """
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True)
     url = models.URLField(unique = True)
-    username = models.CharField(max_length = 100, editable=False)
+    username = models.CharField(max_length = 100)
     password = models.CharField(max_length = 100)
     is_enabled = models.BooleanField(default = True)   # admin can disable without deleting
 
@@ -325,6 +325,7 @@ class Node(models.Model):
         # authomatically create a user instance
         if not self.user:
             self.user, _ = User.objects.get_or_create(username=self.username, password=self.password)
+        self.user.username = self.username
         self.user.password = self.password
         self.user.is_active = False
         self.user.save()

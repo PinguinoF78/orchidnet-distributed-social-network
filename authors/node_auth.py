@@ -59,3 +59,4 @@ class NodeBasicAuthentication(BaseAuthentication):
     def authenticate_header(self, request):
         # Tells clients what authentication scheme to use when returning 401.
         return 'Basic realm="SocialDistribution Node"'
+    

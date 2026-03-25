@@ -764,3 +764,22 @@ li:hover {
     padding: 24px;
     margin-bottom: 22px;
 }
+
+/* Search input for discover page */
+#fqid-input {
+    background: #1a0033;           /* dark purple */
+    color: white;
+    width: 80%;
+    border: 1px solid #4A148C;
+    border-radius: 12px;
+    padding: 1em;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 1rem;
+    box-sizing: border-box;
+    outline: none;
+    margin-right: 12px;            /* space to the button */
+}
+
+#fqid-input::placeholder {
+    color: #b0a0d0;                /* lighter purple for placeholder */
+}
