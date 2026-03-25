@@ -33,6 +33,7 @@ from authors.serializers import AuthorSerializer, EntrySerializer, FollowRequest
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
+from authors.helpers import get_or_fetch_author
 
 from drf_spectacular.types import OpenApiTypes
 from authors.node_auth import NodeBasicAuthentication
@@ -181,7 +182,7 @@ def api_followers_list(request, id):
 
 # Remote nodes call these endpoints to check / update follow relationships across nodes; 
 # NodeBasicAuthentication validates their Node credentials (US 08.09).
-@authentication_classes([SessionAuthentication, BasicAuthentication])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
 @permission_classes([IsAuthenticated])
 def api_following(request, id, fqid):
     """
@@ -208,20 +209,21 @@ def api_following(request, id, fqid):
     
     api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
 
+    if "/api/authors/" not in api_url:
+        parsed = urllib.parse.urlparse(api_url)
+        api_url = f"{parsed.scheme}://{parsed.netloc}/api{parsed.path}"     # ensure it includes /api/
+
     # Parse the url into components: 
     # parsed.scheme is http or https, parsed.path
     # parsed.netloc is example.com:8000, which helps distinguish remote notes
     parsed = urllib.parse.urlparse(api_url)
     is_remote = parsed.netloc != request.get_host()
 
-    # If the author is remote, we can create a local author within our database
-    author_to_add, _ = Author.objects.get_or_create(
-        api_url=api_url,
-        defaults={
-            "host": f"{parsed.scheme}://{parsed.netloc}/api/",
-            "displayName": api_url.split("/")[-1],  # fallback to take the last part of the url (authors uuid) for remote authors not yet in database
-        }
-    )
+    # If the author is remote, we should GET the remote author
+    author_to_add = get_or_fetch_author(api_url)
+
+    if not author_to_add:
+        return JsonResponse({"error": "Author not found"}, status=404)
 
     if request.method == "GET":
         try:
@@ -231,26 +233,12 @@ def api_following(request, id, fqid):
             return JsonResponse({"error": "not following fqid author"}, status=404)
 
     elif request.method == "PUT":
-    # Try to fetch the remote author's data
-        try:
-            response = requests.get(api_url, timeout=5)
-            if response.status_code == 200:
-                remote_data = response.json()
-                author_to_add.displayName = remote_data.get("displayName", author_to_add.displayName)
-                author_to_add.host = remote_data.get("host", author_to_add.host)
-                author_to_add.url = remote_data.get("url", author_to_add.url)
-                author_to_add.github = remote_data.get("github", author_to_add.github)
-                author_to_add.profileImage = remote_data.get("profileImage", author_to_add.profileImage)
-                author_to_add.save()
-        except Exception as e:
-            print(f"[WARN] Could not fetch remote author: {e}")
-
         if author.following.filter(api_url=api_url).exists():
             return JsonResponse({"message": "Already following"}, status=200)
 
         if is_remote:
             try:
-                node = Node.objects.get(url=author_to_add.host, is_enabled=True)
+                node = Node.objects.filter(url__icontains=parsed.netloc, is_enabled=True).first()
 
                 serializer = FollowRequestSerializer({
                     "actor": author,
@@ -281,7 +269,7 @@ def api_following(request, id, fqid):
             except Exception as e:
                 print(f"[FOLLOW] ERROR: {e}")
                 return Response({"error": "Node not accessible"}, status=404)
-        else:
+        else:   # local
             inbox, _ = Inbox.objects.get_or_create(author=author_to_add)
 
             if inbox.incoming_follow_requests.filter(id=author.id).exists():
@@ -294,7 +282,10 @@ def api_following(request, id, fqid):
 
     elif request.method == "DELETE":
         try:
-            author_to_delete = Author.objects.get(api_url=api_url)
+            author_to_delete = get_or_fetch_author(api_url)
+            if not author_to_delete:
+                return JsonResponse({"error": "Author not found"}, status=404)
+            
             if author_to_delete.inbox.incoming_follow_requests.filter(api_url=author.api_url).exists():
                 author_to_delete.inbox.incoming_follow_requests.remove(author)
             elif author.friends.filter(api_url=api_url).exists():

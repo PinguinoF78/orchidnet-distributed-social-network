@@ -178,3 +178,46 @@ def push_post_to_remote(post, author):
         except requests.RequestException:
             # dont let a failed push crash the local operation
             pass
+
+# GET a single author - remote
+def get_or_fetch_author(fqid):
+    fqid = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
+
+    # 1. Check locally
+    author = Author.objects.filter(api_url=fqid).first()
+    if author:
+        return author
+
+    # 2. Fetch from remote
+    parsed_url = urllib.parse.urlparse(fqid)
+    remote_host = parsed_url.netloc
+
+    node = Node.objects.filter(url__icontains=remote_host, is_enabled=True).first()
+    if not node:
+        return None
+
+    try:
+        response = requests.get(
+            fqid,
+            auth=(node.username, node.password),
+            timeout=5
+        )
+        response.raise_for_status()
+        data = response.json()
+
+        # 🔥 IMPORTANT: store/update locally
+        author, _ = Author.objects.update_or_create(
+            api_url=fqid,
+            defaults={
+                "displayName": data.get("displayName"),
+                "host": data.get("host"),
+                "url": data.get("url"),
+                "github": data.get("github"),
+                "profileImage": data.get("profileImage"),
+            }
+        )
+        return author
+
+    except Exception as e:
+        print(f"[ERROR] Fetch failed: {e}")
+        return None
