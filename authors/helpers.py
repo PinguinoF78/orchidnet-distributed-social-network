@@ -173,7 +173,11 @@ def push_post_to_remote(post, author):
 
         # got help from Claude, Accessed 18 March 2026
         # inbox_url = f"{follower.api_url}/inbox"
-        inbox_url = urljoin(follower.url, "inbox")      # using the url and not api url because when we add nodes via Django admin panel we already have /api/ at the end
+        # inbox_url = urljoin(follower.url, "inbox")      # using the url and not api url because when we add nodes via Django admin panel we already have /api/ at the end
+        base_host = follower.host.rstrip('/')  # e.g., https://darkorchid-naima-5a088193b168.herokuapp.com
+        if not base_host.endswith('/api'):
+            base_host += '/api'
+        inbox_url = urljoin(base_host + '/', f"authors/{follower.id}/inbox/")
         try:
             requests.post(
                 inbox_url,
