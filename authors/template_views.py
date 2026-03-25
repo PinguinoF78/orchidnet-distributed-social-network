@@ -389,7 +389,7 @@ def follow(request, id):
             node = Node.objects.get(url=recipient.host, is_enabled=True)
             print(f"[FOLLOW] found node={node.url}, username={node.username}")
 
-            inbox_url = f"{recipient.api_url.rstrip('/')}/inbox"
+            inbox_url = f"{recipient.api_url.rstrip('/')}/inbox/"
             print(f"[FOLLOW] posting to inbox_url={inbox_url}")
 
             response = requests.post(
@@ -397,6 +397,9 @@ def follow(request, id):
                 json=serializer.data,
                 auth=(node.username, node.password)
             )
+
+            print(f"[FOLLOW] response status: {response.status_code}")
+            print(f"[FOLLOW] response body: {response.text}")
 
 
             if response.status_code not in [200, 201]:
@@ -442,10 +445,10 @@ def unfollow(request, id):
 
             try:
                 node = Node.objects.get(url=other.host, is_enabled=True)
-                unfollow_url = f"{other.api_url.rstrip('/')}/following/{actor.id}/"
+                unfollow_url = f"{actor.api_url.rstrip('/')}/following/{other.api_url}/"
                 response = requests.delete(unfollow_url, auth=(node.username, node.password), timeout=10)
 
-                if response.status_code in [200, 201]:
+                if response.status_code in [200, 201, 204]:
                     # Update local relationships
                     if actor.friends.filter(id=other.id).exists():
                         actor.friends.remove(other)

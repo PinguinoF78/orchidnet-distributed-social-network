@@ -2,7 +2,6 @@ import base64
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 from .models import Node
-from types import SimpleNamespace
 
 # The following function was written with the assistance of Claude, 2025-03-20.
 class NodeBasicAuthentication(BaseAuthentication):
@@ -45,17 +44,17 @@ class NodeBasicAuthentication(BaseAuthentication):
 
         if node is None:
             # Credentials don't match any enabled node; deny access.
-            raise AuthenticationFailed(
-                "Invalid node credentials or node is disabled."
-            )
+            # raise AuthenticationFailed(
+            #     "Invalid node credentials or node is disabled."
+            # )
+            # Don't deny try another method
+            return None
 
         # Return (user, auth) tuple. We use a sentinel string for the "user" position because DRF requires 
         # a non-None first element to consider the request authenticated. Views that need the node object 
         # can access request.auth.
-        # return ("node:" + node.url, node)
-        # Return a dummy authenticated user
-        dummy_user = SimpleNamespace(is_authenticated=True, author=None)
-        return (dummy_user, node)
+        #return ("node:" + node.url, node)
+        return (node.user, node)
 
     def authenticate_header(self, request):
         # Tells clients what authentication scheme to use when returning 401.

@@ -130,9 +130,10 @@ from authors.node_auth import NodeBasicAuthentication
 
 # NodeBasicAuthentication checks the Node table so remote nodes can POST to inboxes using the credentials 
 # a local admin registered (US 08.09). SessionAuthentication keeps browser-based testing working.
-@api_view(["GET", "POST"])
+@api_view(["POST"])
 @csrf_exempt
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_inbox(request, id):
     """
     POST /api/authors/<id>/inbox - send a post, follow request, or like
@@ -196,10 +197,13 @@ def api_inbox(request, id):
     if type_str == "like":
         author_data = body.get("author", {})
         api_url = author_data.get("id") 
-        object_url = body.get("object")
         
         if not api_url:
             return JsonResponse({"error": "Missing author ID"}, status=400)
+        
+        object_url = body.get("object")
+        if not object_url:
+            return JsonResponse({"error": "Missing 'object' field in Like object"}, status=400)
 
         remote_author, created = Author.objects.get_or_create(
             api_url=api_url,

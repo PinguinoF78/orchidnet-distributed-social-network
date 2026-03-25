@@ -36,6 +36,7 @@ from rest_framework import status
 
 from drf_spectacular.types import OpenApiTypes
 from authors.helpers import push_post_to_remote
+from authors.node_auth import NodeBasicAuthentication
 
 @extend_schema(
     methods=["GET"],
@@ -154,130 +155,146 @@ from authors.helpers import push_post_to_remote
         )
     ]
 )
-@api_view(["GET", "POST"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-def api_entries(request, id):
-    """
-    GET  /api/authors/{id}/entries/ — list entries
-    POST /api/authors/{id}/entries/ — create entry
-    """
-    author = get_object_or_404(Author, id=id)
+class ApiEntries(APIView):
+    def get_authenticators(self):
+        if self.request:
+            if self.request.method == 'GET':
+                return [NodeBasicAuthentication(), SessionAuthentication(), BasicAuthentication()]
+            else:
+                return [SessionAuthentication(), BasicAuthentication()]
+        else:
+            return []
 
-    if request.method == "GET":
-        base_query = Post.objects.filter(author=author, is_deleted=False).exclude(visibility=Post.Visibility.UNLISTED)
+    def get_permissions(self):
+        return [IsAuthenticated()]
+    
+    def get(self, request, id):
+        """
+        GET  /api/authors/{id}/entries/ — list entries
+        """
+        author = get_object_or_404(Author, id=id)
 
-        if request.user.is_authenticated and hasattr(request.user, 'author'):
-            if request.user == author.user:
-                # Owner sees everything else
-                posts = base_query
-            elif request.user.author in author.friends.all():
-                # Friends see public and friends-only
-                posts = base_query.filter(visibility__in=[Post.Visibility.PUBLIC, Post.Visibility.FRIENDS])
-            elif request.user.author in author.followers.all():
-                # Followers see public only 
-                posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
+        if request.method == "GET":
+            base_query = Post.objects.filter(author=author, is_deleted=False).exclude(visibility=Post.Visibility.UNLISTED)
+
+            if request.user.is_authenticated and hasattr(request.user, 'author'):
+                if request.user == author.user:
+                    # Owner sees everything else
+                    posts = base_query
+                elif request.user.author in author.friends.all():
+                    # Friends see public and friends-only
+                    posts = base_query.filter(visibility__in=[Post.Visibility.PUBLIC, Post.Visibility.FRIENDS])
+                elif request.user.author in author.followers.all():
+                    # Followers see public only 
+                    posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
+                else:
+                    posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
             else:
                 posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
-        else:
-            posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
 
-        posts = posts.order_by('-created_at')
+            posts = posts.order_by('-created_at')
 
-        try:
-            page = int(request.GET.get('page', 1))
-            size = int(request.GET.get('size', 10))
-        except ValueError:
-            return JsonResponse({"error": "Invalid page or size"}, status=400)
+            try:
+                page = int(request.GET.get('page', 1))
+                size = int(request.GET.get('size', 10))
+            except ValueError:
+                return JsonResponse({"error": "Invalid page or size"}, status=400)
 
-        start = (page - 1) * size
-        end = start + size
-        posts = posts[start:end]
+            start = (page - 1) * size
+            end = start + size
+            posts = posts[start:end]
 
-        # TODO: reformat to fit EntriesSerializer
-        # data = {
-        #     "type": "entries",
-        #     "items": [
-        #         {
-        #             "type": "entry",
-        #             "id": f"{author.host}authors/{author.id}/entries/{p.id}",
-        #             "title": p.title,
-        #             "content": p.content,
-        #             "contentType": p.content_type,
-        #             "visibility": p.visibility,
-        #             "author": f"{author.host}authors/{author.id}",
-        #             "created_at": p.created_at.isoformat(),
-        #         }
-        #         for p in posts
-        #     ]
-        # }
+            # TODO: reformat to fit EntriesSerializer
+            # data = {
+            #     "type": "entries",
+            #     "items": [
+            #         {
+            #             "type": "entry",
+            #             "id": f"{author.host}authors/{author.id}/entries/{p.id}",
+            #             "title": p.title,
+            #             "content": p.content,
+            #             "contentType": p.content_type,
+            #             "visibility": p.visibility,
+            #             "author": f"{author.host}authors/{author.id}",
+            #             "created_at": p.created_at.isoformat(),
+            #         }
+            #         for p in posts
+            #     ]
+            # }
 
-        # Using stored api_url / url instead of re-constructing from host + id parts.
-        # Re-constructing risks subtle mismatches (trailing slash, /api/ prefix) between nodes; 
-        # using the pre-computed, canonical value guarantees consistency (US 08.16).
-        data = {
-            "type": "entries",
-            "page_number": page,
-            "size": size,
-            "count": Post.objects.filter(author=author, is_deleted=False)
-                    .exclude(visibility=Post.Visibility.UNLISTED).count(),
-            "src": [
-                {
-                    "type": "entry",
-                    "id": p.api_url,        # canonical full API URL, stored at creation time
-                    "web": p.url,           # canonical browser URL, stored at creation time
-                    "title": p.title,
-                    "content": p.content,
-                    "contentType": p.contentType,
-                    "visibility": p.visibility,
-                    "author": {
-                        "type": "author",
-                        "id": author.api_url,   # full API URL, not a bare UUID
-                        "host": author.host,
-                        "displayName": author.displayName,
-                        "github": author.github or "",
-                        "profileImage": author.profileImage or "",
-                        "web": author.url,
-                    },
-                    "published": p.created_at.isoformat(),
-                }
-                for p in posts
-            ],
-        }
-        return JsonResponse(data)
+            # Using stored api_url / url instead of re-constructing from host + id parts.
+            # Re-constructing risks subtle mismatches (trailing slash, /api/ prefix) between nodes; 
+            # using the pre-computed, canonical value guarantees consistency (US 08.16).
+            data = {
+                "type": "entries",
+                "page_number": page,
+                "size": size,
+                "count": Post.objects.filter(author=author, is_deleted=False)
+                        .exclude(visibility=Post.Visibility.UNLISTED).count(),
+                "src": [
+                    {
+                        "type": "entry",
+                        "id": p.api_url,        # canonical full API URL, stored at creation time
+                        "web": p.url,           # canonical browser URL, stored at creation time
+                        "title": p.title,
+                        "content": p.content,
+                        "contentType": p.contentType,
+                        "visibility": p.visibility,
+                        "author": {
+                            "type": "author",
+                            "id": author.api_url,   # full API URL, not a bare UUID
+                            "host": author.host,
+                            "displayName": author.displayName,
+                            "github": author.github or "",
+                            "profileImage": author.profileImage or "",
+                            "web": author.url,
+                        },
+                        "published": p.created_at.isoformat(),
+                    }
+                    for p in posts
+                ],
+            }
+            return JsonResponse(data)
 
-    elif request.method == "POST":
-        data = request.data
-        title = data.get('title', '').strip()
-        content = data.get('content', '').strip()
-        visibility = data.get('visibility', Post.Visibility.PUBLIC)
-        content_type = data.get('contentType', 'text/plain')
-        post_type = data.get('type', Post.Type.TEXT)
+    def post(self, request, id):
+        """
+        POST /api/authors/{id}/entries/ — create entry
+        """
+        author = get_object_or_404(Author, id=id)
 
-        if not title or not content:
-            return Response({"error": "Missing fields"}, status=400)
-        if not request.user.is_authenticated or request.user.pk != author.user.pk:
-            return Response({"detail": "Forbidden"}, status=403)
-        
-        post = Post.objects.create(
-            author=author,
-            title=title,
-            content=content,
-            visibility=visibility,
-            type=post_type,
-            # content_type=content_type
-            contentType=content_type
-        )
+        if request.method == "POST":
+            data = request.data
+            title = data.get('title', '').strip()
+            content = data.get('content', '').strip()
+            visibility = data.get('visibility', Post.Visibility.PUBLIC)
+            content_type = data.get('contentType', 'text/plain')
+            post_type = data.get('type', Post.Type.TEXT)
 
-        return Response({
-            "type": "entry",
-            "id": f"{author.host}authors/{author.id}/entries/{post.id}",
-            "title": post.title,
-            "content": post.content,
-            "contentType": post.contentType,
-            "visibility": post.visibility,
-            "author": f"{author.host}authors/{author.id}",
-            "created_at": post.created_at.isoformat(),
-        }, status=201)
+            if not title or not content:
+                return Response({"error": "Missing fields"}, status=400)
+            if not request.user.is_authenticated or request.user.pk != author.user.pk:
+                return Response({"detail": "Forbidden"}, status=403)
+            
+            post = Post.objects.create(
+                author=author,
+                title=title,
+                content=content,
+                visibility=visibility,
+                type=post_type,
+                # content_type=content_type
+                contentType=content_type
+            )
+
+            return Response({
+                "type": "entry",
+                "id": f"{author.host}authors/{author.id}/entries/{post.id}",
+                "title": post.title,
+                "content": post.content,
+                "contentType": post.contentType,
+                "visibility": post.visibility,
+                "author": f"{author.host}authors/{author.id}",
+                "created_at": post.created_at.isoformat(),
+            }, status=201)
 
 
 @extend_schema(
@@ -400,109 +417,132 @@ def api_entries(request, id):
         )
     ]
 )
-@api_view(["GET", "PUT", "DELETE"])
-@authentication_classes([SessionAuthentication, BasicAuthentication])
-def api_entry_detail(request, id, post_id):
-    """
-    GET    /api/authors/{id}/entries/{post_id}/ — get entry
-    PUT    /api/authors/{id}/entries/{post_id}/ — edit entry
-    DELETE /api/authors/{id}/entries/{post_id}/ — delete entry
-    """
-    author = get_object_or_404(Author, id=id)
-    post = get_object_or_404(Post, id=post_id, author=author)
-
-    if request.method == "GET":
-        if post.is_deleted and not (request.user.is_authenticated and request.user.is_staff):
-            return Response({"detail": "Not found"}, status=404)
-
-        if post.visibility == Post.Visibility.FRIENDS:
-            if not request.user.is_authenticated or not hasattr(request.user, 'author') or request.user.author not in author.friends.all():
-                return Response(EntrySerializer(post).data)
-
-        # data = {
-        #     "type": "entry",
-        #     # fixed, same as before, it was str(post.id), now returns full API URL to match spec format
-        #     "id": f"{author.host}authors/{author.id}/entries/{post.id}",
-        #     "title": post.title,
-        #     "content": post.content,
-        #     "contentType": post.content_type,
-        #     "visibility": post.visibility,
-        #     "author": f"{post.author.host}authors/{post.author.id}",
-        #     "created_at": post.created_at.isoformat(),
-        # }
-
-        # Canonical URLs are stored on the model at save() time (US 08.16).
-        # Using them here prevents URL reconstruction bugs when host strings differ between nodes (e.g. trailing slash, /api/ suffix presence).
-        data = {
-            "type": "entry",
-            "id": post.api_url,
-            "web": post.url,
-            "title": post.title,
-            "content": post.content,
-            "contentType": post.contentType,
-            "visibility": post.visibility,
-            "author": {
-                "type": "author",
-                "id": post.author.api_url,
-                "host": post.author.host,
-                "displayName": post.author.displayName,
-                "github": post.author.github or "",
-                "profileImage": post.author.profileImage or "",
-                "web": post.author.url,
-            },
-            "published": post.created_at.isoformat(),
-        }
-        # return JsonResponse(EntrySerializer(post).data)
-        return JsonResponse(data)
-
-    elif request.method == "PUT":
-        if not request.user.is_authenticated or request.user.pk != author.user.pk:
-            return Response({"detail": "Forbidden"}, status=403)
-        if post.is_deleted:
-            return JsonResponse({"error": "Cannot update a deleted entry"}, status=404)
-
-        try:
-            body = json.loads(request.body)
-        except json.JSONDecodeError:
-            return JsonResponse({"error": "Invalid JSON"}, status=400)
-
-        title = body.get('title', post.title)
-        content = body.get('content', post.content)
-        visibility = body.get('visibility', post.visibility)
-        contentType = body.get('contentType', post.contentType)
-        if post.title != title or post.contentType != contentType or post.visibility != visibility or post.content != content:
-            post_edited = True
+class ApiEntryDetail(APIView):
+    def get_authenticators(self):
+        if self.request:
+            if self.request.method == 'GET':
+                return [NodeBasicAuthentication(), SessionAuthentication(), BasicAuthentication()]
+            else:
+                return [SessionAuthentication(), BasicAuthentication()]
         else:
-            post_edited = False
+            return []
 
-        post.title = title
-        post.content = content
-        post.visibility = visibility
-        post.contentType = contentType
-        post.setType()
-        post.save()
+    def get_permissions(self):
+        return [IsAuthenticated()]
+    
+    def get(self, request, id, post_id):
+        """
+        GET    /api/authors/{id}/entries/{post_id}/ — get entry
+        """
+        author = get_object_or_404(Author, id=id)
+        post = get_object_or_404(Post, id=post_id, author=author)
 
-        if post_edited:
-            push_post_to_remote(post, post.author)
+        if request.method == "GET":
+            if post.is_deleted and not (request.user.is_authenticated and request.user.is_staff):
+                return Response({"detail": "Not found"}, status=404)
 
-        return JsonResponse({"message": "Entry updated", "id": str(post.id)})
+            if post.visibility == Post.Visibility.FRIENDS:
+                if not request.user.is_authenticated or not hasattr(request.user, 'author') or request.user.author not in author.friends.all():
+                    return Response(EntrySerializer(post).data)
 
-    elif request.method == "DELETE":
-        if not request.user.is_authenticated or request.user.pk != author.user.pk:
-            return JsonResponse({"error": "Forbidden"}, status=403)
-        if post.is_deleted:
-            return JsonResponse({"error": "Cannot update a deleted entry"}, status=404)
+            # data = {
+            #     "type": "entry",
+            #     # fixed, same as before, it was str(post.id), now returns full API URL to match spec format
+            #     "id": f"{author.host}authors/{author.id}/entries/{post.id}",
+            #     "title": post.title,
+            #     "content": post.content,
+            #     "contentType": post.content_type,
+            #     "visibility": post.visibility,
+            #     "author": f"{post.author.host}authors/{post.author.id}",
+            #     "created_at": post.created_at.isoformat(),
+            # }
 
-        post.is_deleted = True
-        post.visibility = Post.Visibility.DELETED
-        post.save()
+            # Canonical URLs are stored on the model at save() time (US 08.16).
+            # Using them here prevents URL reconstruction bugs when host strings differ between nodes (e.g. trailing slash, /api/ suffix presence).
+            data = {
+                "type": "entry",
+                "id": post.api_url,
+                "web": post.url,
+                "title": post.title,
+                "content": post.content,
+                "contentType": post.contentType,
+                "visibility": post.visibility,
+                "author": {
+                    "type": "author",
+                    "id": post.author.api_url,
+                    "host": post.author.host,
+                    "displayName": post.author.displayName,
+                    "github": post.author.github or "",
+                    "profileImage": post.author.profileImage or "",
+                    "web": post.author.url,
+                },
+                "published": post.created_at.isoformat(),
+            }
+            # return JsonResponse(EntrySerializer(post).data)
+            return JsonResponse(data)
 
-        # remove from local inboxes
-        for user in Author.objects.all():
-            if post in user.inbox.posts.all():
-                user.inbox.posts.remove(post)
+    def put(self, request, id, post_id):
+        """
+        PUT    /api/authors/{id}/entries/{post_id}/ — edit entry
+        """
+        author = get_object_or_404(Author, id=id)
+        post = get_object_or_404(Post, id=post_id, author=author)
 
-        return JsonResponse({"message": "Entry deleted"})
+        if request.method == "PUT":
+            if not request.user.is_authenticated or request.user.pk != author.user.pk:
+                return Response({"detail": "Forbidden"}, status=403)
+            if post.is_deleted:
+                return JsonResponse({"error": "Cannot update a deleted entry"}, status=404)
+
+            try:
+                body = json.loads(request.body)
+            except json.JSONDecodeError:
+                return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+            title = body.get('title', post.title)
+            content = body.get('content', post.content)
+            visibility = body.get('visibility', post.visibility)
+            contentType = body.get('contentType', post.contentType)
+            if post.title != title or post.contentType != contentType or post.visibility != visibility or post.content != content:
+                post_edited = True
+            else:
+                post_edited = False
+
+            post.title = title
+            post.content = content
+            post.visibility = visibility
+            post.contentType = contentType
+            post.setType()
+            post.save()
+
+            if post_edited:
+                push_post_to_remote(post, post.author)
+
+            return JsonResponse({"message": "Entry updated", "id": str(post.id)})
+
+        
+    def delete(self, request, id, post_id):
+        """
+        DELETE /api/authors/{id}/entries/{post_id}/ — delete entry
+        """
+        author = get_object_or_404(Author, id=id)
+        post = get_object_or_404(Post, id=post_id, author=author)
+        if request.method == "DELETE":
+            if not request.user.is_authenticated or request.user.pk != author.user.pk:
+                return JsonResponse({"error": "Forbidden"}, status=403)
+            if post.is_deleted:
+                return JsonResponse({"error": "Cannot update a deleted entry"}, status=404)
+
+            post.is_deleted = True
+            post.visibility = Post.Visibility.DELETED
+            post.save()
+
+            # remove from local inboxes
+            for user in Author.objects.all():
+                if post in user.inbox.posts.all():
+                    user.inbox.posts.remove(post)
+
+            return JsonResponse({"message": "Entry deleted"})
 
 @extend_schema(
     summary="Get image entry as binary (specific author)",
@@ -539,6 +579,8 @@ def api_entry_detail(request, id, post_id):
     ]
 )   
 @api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def entry_image(request, id, post_id):
     post = get_object_or_404(Post, id=post_id)
     if post.type == Post.Type.IMAGE and post.visibility != Post.Visibility.FRIENDS:
@@ -577,6 +619,8 @@ def entry_image(request, id, post_id):
     }
 )
 @api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def entry_image_fqid(request, fqid):
     api_url = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
     post = get_object_or_404(Post, api_url=api_url)
