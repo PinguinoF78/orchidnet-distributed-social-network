@@ -712,14 +712,14 @@ def delete_post(request, id, post_id):
 
     if request.method == 'POST':
         post.is_deleted = True      # maintains the deleted entry in the database, but no longer shown on posts list
-        post.visibility = Post.Visibility.DELETED
+        # post.visibility = Post.Visibility.DELETED
         post.save()
 
         # Remove from all inboxes
         recipient_inboxes = post.sent_to.all()
-        push_post_to_delete(post, author)
+        push_post_to_delete(post, author)   # remote
         
-        for inbox in recipient_inboxes:
+        for inbox in recipient_inboxes: # local
             inbox.posts.remove(post)
             
         return redirect('post_list', id=author.id)
