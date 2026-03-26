@@ -196,21 +196,30 @@ def api_inbox(request, id):
          
     if type_str == "like":
         author_data = body.get("author", {})
-        api_url = author_data.get("id") 
-        
-        if not api_url:
+
+        # US 08.16: Uses full api url as author identifier not just uuid,
+        # to avoid collisions between nodes with the same uuids
+        liker_api_url = (author_data.get("id") or "").rstrip("/")
+
+        if not liker_api_url:
+        # 
             return JsonResponse({"error": "Missing author ID"}, status=400)
-        
-        object_url = body.get("object")
+        # get_or_create the author to ensure we have a local Author object for 
+        # the liker which is needed for the Like foreign key
+        object_url = (body.get("object") or "").rstrip("/")
         if not object_url:
             return JsonResponse({"error": "Missing 'object' field in Like object"}, status=400)
 
         remote_author, created = Author.objects.get_or_create(
-            api_url=api_url,
+            # US 08.16: Uses full api url as unique identifier for remote 
+            # authors to prevent collisions across nodes not just uuid
+            api_url=liker_api_url,
             defaults={
                 "displayName": author_data.get("displayName", "Unknown"),
-                "host": author_data.get("host"),
-                "url": author_data.get("web"),
+                # Stores url if available, otherwise fall back to the api 
+                # url which is not ideal but ensures we have something to link to
+                "host": author_data.get("host", ""),
+                "url": author_data.get("web", liker_api_url),
             }
         )
         
@@ -218,21 +227,36 @@ def api_inbox(request, id):
             Inbox.objects.get_or_create(author=remote_author)
         target_entry = Post.objects.filter(api_url=object_url).first()
         target_comment = Comment.objects.filter(api_url=object_url).first()
-        if target_entry==None and target_comment==None:
+        if target_entry is None and target_comment is None:
             return JsonResponse({"error": "Object does not exist"}, status=404)
         try:
-            like, created = Like.objects.get_or_create(
-                api_url=body.get("id"), 
-                defaults={
-                    "author": remote_author,
-                    "post": target_entry,
-                    "comment": target_comment
-                }
-            )
+            # US 08.16: Like objects can be uniquely identified by their 
+            # api url if provided which prevents duplicates if the same like 
+            # is sent multiple times due to retries or from different nodes. 
+            like_api_url = (body.get("id") or "").rstrip("/")
+            if like_api_url:
+                Like.objects.get_or_create(
+                    api_url=like_api_url,
+                    defaults={
+                        "author": remote_author,
+                        "post": target_entry,
+                        "comment": target_comment,
+                    },
+                )
+            else:
+                Like.objects.get_or_create(
+                    author=remote_author,
+                    post=target_entry,
+                    comment=target_comment,
+                )
+            # If no API URL is provided for the like, we fall back to matching 
+            # by author and target, which may create duplicates but ensures the 
+            # like is still recorded
             return JsonResponse({"message": "Like received"}, status=200)
 
         except Exception as e:
-            # If the database unique constraints fail or other issues occur
+            # keep compatibility with local unique constraints while preferring
+            # remote object id when provided
             return JsonResponse({"message": "Like could not be processed locally", "error": str(e)}, status=400)
     
     if type_str == "entry":
