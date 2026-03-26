@@ -178,7 +178,7 @@ def push_post_to_remote(post, author):
         base_host = follower.host.rstrip('/')  # e.g., https://darkorchid-naima-5a088193b168.herokuapp.com
         if not base_host.endswith('/api'):
             base_host += '/api'
-        inbox_url = urljoin(base_host + '/', f"authors/{follower.id}/inbox/")
+        inbox_url = urljoin(follower.api_url.rstrip('/') + '/', "inbox/")
         try:
             response = requests.post(
                 inbox_url,
