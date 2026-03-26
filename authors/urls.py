@@ -107,7 +107,7 @@ urlpatterns = [
     path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/<path:comment_fqid>/', api_views.api_entry_comment_detail_fqid, name='api_entry_comment_detail_fqid'),
 
     # Commented API
-    path('api/authors/<uuid:author_id>/commented/', api_views.api_author_commented, name='api_author_commented'),
+    path('api/authors/<uuid:author_id>/commented/', api_views.ApiAuthorCommented.as_view(), name='api_author_commented'),
     path('api/authors/<uuid:author_id>/commented/<uuid:comment_id>/', api_views.api_author_commented_detail, name='api_author_commented_detail'),
     path('api/commented/<path:comment_fqid>/', api_views.api_commented_detail_fqid, name='api_commented_detail_fqid'),
 
@@ -145,7 +145,8 @@ urlpatterns = [
     path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/<path:comment_fqid>/likes/', api_views.api_comment_likes),
     
     # GET single author using fqid
-    path('api/authors/<path:fqid>/', api_views.api_author_profile_fqid, name='api_author_profile_fqid'), # at the end due to url finding conflicts
+    path('api/authors/<path:fqid>/', api_views.api_author_profile_fqid, name='api_author_profile_fqid'), 
+    
     # Discover remote authors from other nodes
     path('discover/', template_views.discover, name='discover'),
     

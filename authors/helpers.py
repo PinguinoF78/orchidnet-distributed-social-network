@@ -66,6 +66,10 @@ def helper_post_detail(request, author, post):
     
 def serialize_like(like):
     """Helper to format like objects as per spec example"""
+    if like.comment:
+        object = like.comment.post.api_url
+    elif like.post:
+        object = like.post.api_url
     return {
         "type":"like",
         "author":{
@@ -79,7 +83,7 @@ def serialize_like(like):
         },
         "published": like.published.isoformat(),
         "id": like.api_url, # was like.id — that was a UUID, not a URL string
-        "object": like.object,
+        "object": object,
     }
 
 def _comment_to_api(comment: Comment):
