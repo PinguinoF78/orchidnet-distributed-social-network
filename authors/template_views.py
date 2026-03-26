@@ -37,7 +37,7 @@ from rest_framework import status
 from drf_spectacular.types import OpenApiTypes
 from django.contrib import messages
 
-from .helpers import helper_post_detail, push_post_to_remote # all other functions that are not views
+from .helpers import helper_post_detail, push_post_to_remote, push_post_to_delete # all other functions that are not views
 
 # ────────────────────────────────────────────────────────────────
 # HTML / Browser views (non-API)
@@ -717,7 +717,7 @@ def delete_post(request, id, post_id):
 
         # Remove from all inboxes
         recipient_inboxes = post.sent_to.all()
-        push_post_to_remote(post, author)
+        push_post_to_delete(post, author)
         
         for inbox in recipient_inboxes:
             inbox.posts.remove(post)
