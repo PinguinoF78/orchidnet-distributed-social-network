@@ -135,7 +135,7 @@ def api_authors_list(request):
     remote_authors = []
 
     for node in active_nodes:
-        remote_url = f"{node.url.rstrip('/')}/api/authors/"
+        remote_url = f"{node.url.rstrip('/')}/authors/"
         
         try:
             params = {'page': page, 'size': size}

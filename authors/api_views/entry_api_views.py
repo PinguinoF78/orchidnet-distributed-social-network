@@ -460,13 +460,13 @@ class ApiEntryDetail(APIView):
                 return JsonResponse({"error": "Cannot update a deleted entry"}, status=404)
 
             post.is_deleted = True
-            post.visibility = Post.Visibility.DELETED
             post.save()
 
             # remove from local inboxes
             for user in Author.objects.all():
                 if post in user.inbox.posts.all():
                     user.inbox.posts.remove(post)
+
 
             return JsonResponse({"message": "Entry deleted"})
 

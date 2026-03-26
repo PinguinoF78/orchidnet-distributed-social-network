@@ -249,6 +249,22 @@ def api_inbox(request, id):
                 }
             )
             Inbox.objects.get_or_create(author=actor)
+            
+            # Wrote delete functionality with the help of Copilot, Accessed 26th March, 2026
+            incoming_visibility = body.get("visibility", "PUBLIC").upper().strip()
+
+            # handle DELETED before get_or_create to avoid saving a deleted post
+            if incoming_visibility == Post.Visibility.DELETED:
+                post_api_url = body.get("id")
+                try:
+                    post = Post.objects.get(api_url=post_api_url)
+                    author.inbox.posts.remove(post)
+                    post.is_deleted = True
+                    post.save()
+                except Post.DoesNotExist:
+                    pass  # already gone, nothing to do
+                return JsonResponse({"message": "Post deleted from inbox"})
+        
             post, _ = Post.objects.get_or_create(
                 api_url=body.get("id"),
                 defaults={"author": actor, "url": body.get("web", "")}
@@ -256,7 +272,7 @@ def api_inbox(request, id):
             post.title = body.get("title")
             post.content = body.get("content")
             post.content_type = body.get("contentType")
-            post.visibility = body.get("visibility", "PUBLIC")
+            post.visibility = incoming_visibility
             post.setType()
             post.save()
             # only add to inbox if still following/friends
