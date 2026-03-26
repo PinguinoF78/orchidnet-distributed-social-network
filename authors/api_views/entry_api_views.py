@@ -267,7 +267,6 @@ class ApiEntries(APIView):
             "src": EntrySerializer(paginated_posts, many=True).data,
         }
         return JsonResponse(data)
-        
 
     def post(self, request, id):
         """
