@@ -131,15 +131,10 @@ def push_post_to_remote(post, author):
         reciever = list(Author.objects.exclude(host=author.host))
     elif post.visibility == Post.Visibility.UNLISTED:
         reciever = list(author.followers.all()) + list(author.friends.all())
-        # print(f"UNLISTED recipients: {[f.displayName for f in reciever]} ({len(reciever)})")
-        # for follower in author.followers:
-        #     print(f"[DEBUG PUSH] {follower.displayName} payload: {json.dumps(post_body)}")
     elif post.visibility == Post.Visibility.FRIENDS:
         reciever = list(author.friends.all())
-        # print(f"FRIENDS recipients: {[f.displayName for f in reciever]} ({len(reciever)})")
     elif post.visibility == Post.Visibility.DELETED:
         reciever = [inbox.author for inbox in post.sent_to.all() if inbox.author.host != author.host]
-        # print(f"DELETED recipients: {[f.displayName for f in reciever]} ({len(reciever)})")
     else:
         return  # dont push if unknown visibility
 
@@ -173,11 +168,6 @@ def push_post_to_remote(post, author):
             continue
 
         # got help from Claude, Accessed 18 March 2026
-        # inbox_url = f"{follower.api_url}/inbox"
-        # inbox_url = urljoin(follower.url, "inbox")      # using the url and not api url because when we add nodes via Django admin panel we already have /api/ at the end
-        base_host = follower.host.rstrip('/')  # e.g., https://darkorchid-naima-5a088193b168.herokuapp.com
-        if not base_host.endswith('/api'):
-            base_host += '/api'
         inbox_url = urljoin(follower.api_url.rstrip('/') + '/', "inbox/")
         try:
             response = requests.post(
@@ -237,3 +227,4 @@ def get_or_fetch_author(fqid):
     except Exception as e:
         print(f"[ERROR] Fetch failed: {e}")
         return None
+    
