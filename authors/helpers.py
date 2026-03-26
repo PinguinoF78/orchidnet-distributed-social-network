@@ -132,7 +132,8 @@ def push_post_to_remote(post, author):
     elif post.visibility == Post.Visibility.UNLISTED:
         reciever = list(author.followers.all()) + list(author.friends.all())
         print(f"UNLISTED recipients: {[f.displayName for f in reciever]} ({len(reciever)})")
-        print(f"[DEBUG PUSH] {follower.displayName} payload: {json.dumps(post_body)}")
+        for follower in author.followers:
+            print(f"[DEBUG PUSH] {follower.displayName} payload: {json.dumps(post_body)}")
     elif post.visibility == Post.Visibility.FRIENDS:
         reciever = list(author.friends.all())
         print(f"FRIENDS recipients: {[f.displayName for f in reciever]} ({len(reciever)})")
