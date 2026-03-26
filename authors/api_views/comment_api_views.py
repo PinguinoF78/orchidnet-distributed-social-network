@@ -123,40 +123,34 @@ Comments should be returned newest first.
         )
     ]
 )
-class ApiEntryComments(APIView):
-    def get_authenticators(self):
-        if self.request and self.request.method == 'GET':
-            return [NodeBasicAuthentication(), SessionAuthentication(), BasicAuthentication()]
-        return [SessionAuthentication(), BasicAuthentication()]
+@api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_entry_comments(request, author_id, post_id):
+    post = get_object_or_404(Post, id=post_id, author_id=author_id)
+    comments = Comment.objects.filter(post=post).select_related("author").order_by("-published")
 
-    def get_permissions(self):
-        return [IsAuthenticated()]
+    # Pagination
+    try:
+        page = int(request.GET.get("page", 1))
+        size = int(request.GET.get("size", 5))
+        if page < 1 or size < 1:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({"error": "Invalid page or size"}, status=400)
 
-    def get(self, request, author_id, post_id):
-        post = get_object_or_404(Post, id=post_id, author_id=author_id)
-        comments = Comment.objects.filter(post=post).select_related("author").order_by("-published")
-
-        # Pagination
-        try:
-            page = int(request.GET.get("page", 1))
-            size = int(request.GET.get("size", 5))
-            if page < 1 or size < 1:
-                raise ValueError
-        except ValueError:
-            return JsonResponse({"error": "Invalid page or size"}, status=400)
-
-        start = (page - 1) * size
-        paginated = comments[start:start + size]
-        
-        return JsonResponse({
-            "type": "comments",
-            "id": post.api_url + "/comments", 
-            "web": post.url,
-            "page_number": page,
-            "size": size,
-            "count": comments.count(),
-            "src": [_comment_to_api(c) for c in paginated],
-        })
+    start = (page - 1) * size
+    paginated = comments[start:start + size]
+    
+    return JsonResponse({
+        "type": "comments",
+        "id": post.api_url + "/comments", 
+        "web": post.url,
+        "page_number": page,
+        "size": size,
+        "count": comments.count(),
+        "src": [_comment_to_api(c) for c in paginated],
+    })
 
 
 # Documentation created with the help of Microsoft Copilot, Accessed March 16, 2026
@@ -249,46 +243,40 @@ Returns a **Comments object** as defined in the API specification.
         )
     ]
 )
-class ApiEntryCommentsFQID(APIView):
-    def get_authenticators(self):
-        if self.request and self.request.method == 'GET':
-            return [NodeBasicAuthentication(), SessionAuthentication(), BasicAuthentication()]
-        return [SessionAuthentication(), BasicAuthentication()]
-
-    def get_permissions(self):
-        return [IsAuthenticated()]
-
-    def get(self, request, fqid):
-        entry_api_url = urllib.parse.unquote_plus(fqid).rstrip("/")
-        post_uuid = entry_api_url.split("/")[-1]
+@api_view(["GET"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_entry_comments_fqid(request, fqid):
+    entry_api_url = urllib.parse.unquote_plus(fqid).rstrip("/")
+    post_uuid = entry_api_url.split("/")[-1]
+    
+    # Safe lookup to handle missing /api/ segments or trailing slashes
+    post = Post.objects.filter(Q(api_url=entry_api_url) | Q(id__icontains=post_uuid)).first()
+    if not post:
+        return JsonResponse({"detail": "Not found."}, status=404)
         
-        # Safe lookup to handle missing /api/ segments or trailing slashes
-        post = Post.objects.filter(Q(api_url=entry_api_url) | Q(id__icontains=post_uuid)).first()
-        if not post:
-            return JsonResponse({"detail": "Not found."}, status=404)
-            
-        comments = Comment.objects.filter(post=post).select_related("author").order_by("-published")
+    comments = Comment.objects.filter(post=post).select_related("author").order_by("-published")
 
-        try:
-            page = int(request.GET.get("page", 1))
-            size = int(request.GET.get("size", 5))
-            if page < 1 or size < 1:
-                raise ValueError
-        except ValueError:
-            return JsonResponse({"error": "Invalid page or size"}, status=400)
+    try:
+        page = int(request.GET.get("page", 1))
+        size = int(request.GET.get("size", 5))
+        if page < 1 or size < 1:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({"error": "Invalid page or size"}, status=400)
 
-        start = (page - 1) * size
-        paginated = comments[start:start + size]
-        
-        return JsonResponse({
-            "type": "comments",
-            "id": post.api_url + "/comments",
-            "web": post.url,
-            "page_number": page,
-            "size": size,
-            "count": comments.count(),
-            "src": [_comment_to_api(c) for c in paginated],
-        })
+    start = (page - 1) * size
+    paginated = comments[start:start + size]
+    
+    return JsonResponse({
+        "type": "comments",
+        "id": post.api_url + "/comments",
+        "web": post.url,
+        "page_number": page,
+        "size": size,
+        "count": comments.count(),
+        "src": [_comment_to_api(c) for c in paginated],
+    })
 
 
 # Documentation created with the help of Microsoft Copilot, Accessed March 16, 2026
@@ -367,20 +355,14 @@ Returns a **Comment object** as defined in the API specification.
         )
     ]
 )
-class ApiEntryCommentDetailFQID(APIView):
-    def get_authenticators(self):
-        if self.request and self.request.method == 'GET':
-            return [NodeBasicAuthentication(), SessionAuthentication(), BasicAuthentication()]
-        return [SessionAuthentication(), BasicAuthentication()]
-
-    def get_permissions(self):
-        return [IsAuthenticated()]
-
-    def get(self, request, author_id, post_id, comment_fqid):
-        post = get_object_or_404(Post, id=post_id, author_id=author_id)
-        comment_id = _comment_id_from_fqid(comment_fqid)
-        comment = get_object_or_404(Comment, id=comment_id, post=post)
-        return JsonResponse(_comment_to_api(comment))
+@api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_entry_comment_detail_fqid(request, author_id, post_id, comment_fqid):
+    post = get_object_or_404(Post, id=post_id, author_id=author_id)
+    comment_id = _comment_id_from_fqid(comment_fqid)
+    comment = get_object_or_404(Comment, id=comment_id, post=post)
+    return JsonResponse(_comment_to_api(comment))
 
 
 # Documentation created with the help of Microsoft Copilot, Accessed March 16, 2026
@@ -732,19 +714,13 @@ Returns a **Comment object** as defined in the API specification.
         )
     ]
 )
-class ApiAuthorCommentedDetail(APIView):
-    def get_authenticators(self):
-        if self.request and self.request.method == 'GET':
-            return [NodeBasicAuthentication(), SessionAuthentication(), BasicAuthentication()]
-        return [SessionAuthentication(), BasicAuthentication()]
-
-    def get_permissions(self):
-        return [IsAuthenticated()]
-
-    def get(self, request, author_id, comment_id):
-        author = get_object_or_404(Author, id=author_id)
-        comment = get_object_or_404(Comment, id=comment_id, author=author)
-        return JsonResponse(_comment_to_api(comment))
+@api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_author_commented_detail(request, author_id, comment_id):
+    author = get_object_or_404(Author, id=author_id)
+    comment = get_object_or_404(Comment, id=comment_id, author=author)
+    return JsonResponse(_comment_to_api(comment))
 
 
 # Documentation created with the help of Microsoft Copilot, Accessed March 16, 2026
@@ -804,19 +780,13 @@ Returns a **Comment object** as defined in the API specification.
         )
     ]
 )
-class ApiCommentedDetailFQID(APIView):
-    def get_authenticators(self):
-        if self.request and self.request.method == 'GET':
-            return [NodeBasicAuthentication(), SessionAuthentication(), BasicAuthentication()]
-        return [SessionAuthentication(), BasicAuthentication()]
-
-    def get_permissions(self):
-        return [IsAuthenticated()]
-
-    def get(self, request, comment_fqid):
-        comment_id = _comment_id_from_fqid(comment_fqid)
-        comment = get_object_or_404(Comment, id=comment_id)
-        return JsonResponse(_comment_to_api(comment))
+@api_view(["GET"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_commented_detail_fqid(request, comment_fqid):
+    comment_id = _comment_id_from_fqid(comment_fqid)
+    comment = get_object_or_404(Comment, id=comment_id)
+    return JsonResponse(_comment_to_api(comment))
     
 @login_required
 @require_http_methods(["POST"])        
