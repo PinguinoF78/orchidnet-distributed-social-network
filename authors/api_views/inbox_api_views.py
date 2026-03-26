@@ -236,6 +236,7 @@ def api_inbox(request, id):
             return JsonResponse({"message": "Like could not be processed locally", "error": str(e)}, status=400)
     
     if type_str == "entry":
+        print(f"[INBOX entry] visibility={body.get('visibility')} body={body}")
         try:
             author_data = body.get("author", {}) # changing to get or create for remote node logic
             actor, _ = Author.objects.get_or_create(
@@ -251,7 +252,7 @@ def api_inbox(request, id):
             Inbox.objects.get_or_create(author=actor)
             
             # Wrote delete functionality with the help of Copilot, Accessed 26th March, 2026
-            incoming_visibility = body.get("visibility", "PUBLIC")
+            incoming_visibility = body.get("visibility", "PUBLIC").upper().strip()
 
             # handle DELETED before get_or_create to avoid saving a deleted post
             if incoming_visibility == Post.Visibility.DELETED:
