@@ -2,7 +2,7 @@
 # Imports
 # ────────────────────────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
-from authors.models import Author, Post, Inbox, Entry, Comment, Like
+from authors.models import Author, Post, Inbox, Entry, Comment, Like, Node
 from authors.forms import AuthorForm
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
@@ -25,7 +25,7 @@ import json
 import uuid
 from django.views.decorators.http import require_http_methods       # to automatically reject (405 error) for unaccepted methods
 from django.views.decorators.csrf import csrf_exempt
-from rest_framework.decorators import api_view, authentication_classes, permission_classes, authentication_classes, permission_classes
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
@@ -144,7 +144,7 @@ def api_entry_comments(request, author_id, post_id):
     
     return JsonResponse({
         "type": "comments",
-        "id": post.api_url + "/comments", # added — spec requires this
+        "id": post.api_url + "/comments", 
         "web": post.url,
         "page_number": page,
         "size": size,
@@ -246,7 +246,7 @@ Returns a **Comments object** as defined in the API specification.
 @api_view(["GET"])
 @authentication_classes([SessionAuthentication, BasicAuthentication])
 @permission_classes([IsAuthenticated])
-def api_entry_comments_fqid(request, fqid):  # Fixed parameter name!
+def api_entry_comments_fqid(request, fqid):
     entry_api_url = urllib.parse.unquote_plus(fqid).rstrip("/")
     post_uuid = entry_api_url.split("/")[-1]
     
@@ -525,14 +525,20 @@ The node receiving the comment is responsible for forwarding it to the appropria
         )
     ]
 )
-@api_view(["GET", "POST"])
-@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
-@permission_classes([IsAuthenticated])
-def api_author_commented(request, author_id):
-    author = get_object_or_404(Author, id=author_id)
+class ApiAuthorCommented(APIView):
+    def get_authenticators(self):
+        if self.request and self.request.method == 'GET':
+            return [NodeBasicAuthentication(), SessionAuthentication(), BasicAuthentication()]
+        return [SessionAuthentication(), BasicAuthentication()]
 
-    if request.method == "GET":
-        comments = Comment.objects.filter(author=author).select_related("post", "author").order_by("-published")
+    def get_permissions(self):
+        return [IsAuthenticated()]
+
+    def get(self, request, author_id):
+        """
+        GET  /api/authors/{author_id}/commented/ — list comments (Local + Remote)
+        """
+        author = get_object_or_404(Author, id=author_id)
 
         try:
             page = int(request.GET.get("page", 1))
@@ -542,9 +548,47 @@ def api_author_commented(request, author_id):
         except ValueError:
             return JsonResponse({"error": "Invalid page or size"}, status=400)
 
+        # Fetch Local Comments
+        local_qs = Comment.objects.filter(author=author).select_related("post", "author")
+        all_comments = [_comment_to_api(c) for c in local_qs]
+
+        # Fetch Remote Comments from enabled nodes
+        enabled_nodes = Node.objects.filter(is_enabled=True)
+        for node in enabled_nodes:
+            node_base = node.url.rstrip('/')
+            if not node_base.endswith('api'):
+                node_base += '/api'
+                
+            endpoint = f"{node_base}/authors/{author_id}/commented/"
+            
+            try:
+                response = requests.get(
+                    endpoint,
+                    auth=(node.username, node.password),
+                    timeout=5
+                )
+                if response.status_code == 200:
+                    data = response.json()
+                    remote_items = data.get("src", data.get("items", []))
+                    all_comments.extend(remote_items)
+            except requests.RequestException:
+                pass 
+
+        unique_comments = {}
+        for c in all_comments:
+            c_id = c.get("id")
+            if c_id and c_id not in unique_comments:
+                unique_comments[c_id] = c
+ 
+        sorted_comments = sorted(
+            unique_comments.values(), 
+            key=lambda x: x.get("published", ""), 
+            reverse=True
+        )
+
         start = (page - 1) * size
         end = start + size
-        paginated_comments = comments[start:end]
+        paginated_comments = sorted_comments[start:end]
 
         return JsonResponse({
             "type": "comments",
@@ -552,46 +596,52 @@ def api_author_commented(request, author_id):
             "web": author.url,
             "page_number": page,
             "size": size,
-            "count": comments.count(),
-            "src": [_comment_to_api(c) for c in paginated_comments],
+            "count": len(sorted_comments),
+            "src": paginated_comments,
         })
 
-    if not request.user.is_authenticated or not hasattr(request.user, "author") or request.user.author != author:
-        return JsonResponse({"error": "Forbidden"}, status=403)
+    def post(self, request, author_id):
+        """
+        POST /api/authors/{author_id}/commented/ — create comment
+        """
+        author = get_object_or_404(Author, id=author_id)
 
-    try:
-        body = json.loads(request.body)
-    except json.JSONDecodeError:
-        return JsonResponse({"error": "Invalid JSON"}, status=400)
+        if not request.user.is_authenticated or not hasattr(request.user, "author") or request.user.author != author:
+            return JsonResponse({"error": "Forbidden"}, status=403)
 
-    if body.get("type") != "comment":
-        return JsonResponse({"error": "type must be comment"}, status=400)
-
-    entry_fqid = body.get("entry")
-    content = (body.get("comment") or body.get("content") or "").strip()
-    content_type = body.get("contentType", "text/plain")
-
-    if not entry_fqid or not content:
-        return JsonResponse({"error": "entry and comment are required"}, status=400)
-
-    entry_api_url = urllib.parse.unquote_plus(entry_fqid).rstrip("/")
-
-    post = Post.objects.filter(api_url=entry_api_url).first()
-    if post is None:
         try:
-            post_id = uuid.UUID(entry_api_url.split("/")[-1])
-        except ValueError:
-            return JsonResponse({"error": "Entry not found"}, status=404)
+            body = json.loads(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({"error": "Invalid JSON"}, status=400)
 
-        post = get_object_or_404(Post, id=post_id)
+        if body.get("type") != "comment":
+            return JsonResponse({"error": "type must be comment"}, status=400)
 
-    comment = Comment.objects.create(
-        author=author,
-        post=post,
-        content=content,
-        contentType=content_type,
-    )
-    return JsonResponse(_comment_to_api(comment), status=201)
+        entry_fqid = body.get("entry")
+        content = (body.get("comment") or body.get("content") or "").strip()
+        content_type = body.get("contentType", "text/plain")
+
+        if not entry_fqid or not content:
+            return JsonResponse({"error": "entry and comment are required"}, status=400)
+
+        entry_api_url = urllib.parse.unquote_plus(entry_fqid).rstrip("/")
+
+        post = Post.objects.filter(api_url=entry_api_url).first()
+        if post is None:
+            try:
+                post_id = uuid.UUID(entry_api_url.split("/")[-1])
+            except ValueError:
+                return JsonResponse({"error": "Entry not found"}, status=404)
+
+            post = get_object_or_404(Post, id=post_id)
+
+        comment = Comment.objects.create(
+            author=author,
+            post=post,
+            content=content,
+            contentType=content_type,
+        )
+        return JsonResponse(_comment_to_api(comment), status=201)
  
 
 # Documentation created with the help of Microsoft Copilot, Accessed March 16, 2026
