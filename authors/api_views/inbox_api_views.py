@@ -259,6 +259,91 @@ def api_inbox(request, id):
             post.visibility = body.get("visibility", "PUBLIC")
             post.setType()
             post.save()
+
+
+            # Handle nested likes and comments in the entry body (US 08.09)
+            # this allows remote nodes to include likes and comments when they POST an entry, 
+            # so the receiving node can save them without needing separate API calls.
+            post_likes = body.get("likes", {}).get("src", [])
+            comments = body.get("comments", {}).get("src", [])
+
+            def _get_or_create_author(author_payload):
+                if not isinstance(author_payload, dict):
+                    return None
+
+                author_api_url = author_payload.get("id")
+                if not author_api_url:
+                    return None
+
+                remote_author, _ = Author.objects.get_or_create(
+                    api_url=author_api_url,
+                    defaults={
+                        "url": author_payload.get("web", ""),
+                        "host": author_payload.get("host", ""),
+                        "displayName": author_payload.get("displayName", "Unknown"),
+                        "github": author_payload.get("github", ""),
+                        "profileImage": author_payload.get("profileImage", ""),
+                    },
+                )
+                Inbox.objects.get_or_create(author=remote_author)
+                return remote_author
+
+            if isinstance(post_likes, list):
+                for like_payload in post_likes:
+                    if not isinstance(like_payload, dict):
+                        continue
+                    like_id = like_payload.get("id")
+                    like_author = _get_or_create_author(like_payload.get("author", {}))
+                    if not like_id or like_author is None:
+                        continue
+                    Like.objects.get_or_create(
+                        api_url=like_id,
+                        defaults={
+                            "author": like_author,
+                            "post": post,
+                        },
+                    )
+
+            if isinstance(comments, list):
+                for comment_payload in comments:
+                    if not isinstance(comment_payload, dict):
+                        continue
+                    comment_id = comment_payload.get("id")
+                    comment_author = _get_or_create_author(comment_payload.get("author", {}))
+                    if not comment_id or comment_author is None:
+                        continue
+
+                    saved_comment, _ = Comment.objects.get_or_create(
+                        api_url=comment_id,
+                        defaults={
+                            "author": comment_author,
+                            "post": post,
+                            "content": comment_payload.get("comment", ""),
+                            "contentType": comment_payload.get("contentType", "text/plain"),
+                        },
+                    )
+
+                    comment_likes = comment_payload.get("likes", {}).get("src", [])
+                    if not isinstance(comment_likes, list):
+                        continue
+
+                    for comment_like_payload in comment_likes:
+                        if not isinstance(comment_like_payload, dict):
+                            continue
+                        comment_like_id = comment_like_payload.get("id")
+                        comment_like_author = _get_or_create_author(comment_like_payload.get("author", {}))
+                        if not comment_like_id or comment_like_author is None:
+                            continue
+
+                        Like.objects.get_or_create(
+                            api_url=comment_like_id,
+                            defaults={
+                                "author": comment_like_author,
+                                "comment": saved_comment,
+                            },
+                        )
+
+
             # only add to inbox if still following/friends
             if post.visibility == Post.Visibility.PUBLIC:
                 author.inbox.posts.add(post)
