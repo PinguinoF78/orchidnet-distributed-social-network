@@ -266,6 +266,10 @@ def api_inbox(request, id):
                 author.inbox.posts.add(post)
             elif post.visibility == Post.Visibility.UNLISTED and author.friends.filter(author=actor).exists():
                 author.inbox.posts.add(post)
+            elif post.visibility == Post.Visibility.DELETED:
+                author.inbox.posts.remove(post)
+                post.is_deleted = True
+                post.save()
             return JsonResponse({"message": "Post saved"})
         except:
             return JsonResponse({"error": "Incorrect json"}, status=400)

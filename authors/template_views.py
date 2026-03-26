@@ -37,7 +37,7 @@ from rest_framework import status
 from drf_spectacular.types import OpenApiTypes
 from django.contrib import messages
 
-from .helpers import helper_post_detail, push_post_to_remote # all other functions that are not views
+from .helpers import helper_post_detail, push_post_to_remote, push_post_to_delete # all other functions that are not views
 
 # ────────────────────────────────────────────────────────────────
 # HTML / Browser views (non-API)
@@ -285,9 +285,11 @@ def home(request):
         # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st  
         current_author = request.user.author
         
+        Post.objects.filter(visibility=Post.Visibility.DELETED).update(is_deleted=True)     # posts that we sent via remote nodes and are now deleted updated
         posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
     else:
         # select public posts that aren't deleted and order them by descending created_at
+        Post.objects.filter(visibility=Post.Visibility.DELETED).update(is_deleted=True)     # posts that we sent via remote nodes and are now deleted updated
         posts = Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).order_by('-created_at')
 
     # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
@@ -717,14 +719,14 @@ def delete_post(request, id, post_id):
 
     if request.method == 'POST':
         post.is_deleted = True      # maintains the deleted entry in the database, but no longer shown on posts list
-        post.visibility = Post.Visibility.DELETED
+        # post.visibility = Post.Visibility.DELETED
         post.save()
 
         # Remove from all inboxes
         recipient_inboxes = post.sent_to.all()
-        push_post_to_remote(post, author)
+        push_post_to_delete(post, author)   # remote
         
-        for inbox in recipient_inboxes:
+        for inbox in recipient_inboxes: # local
             inbox.posts.remove(post)
             
         return redirect('post_list', id=author.id)

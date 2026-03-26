@@ -34,6 +34,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 from .models import Node
+from urllib.parse import urljoin
 
 from drf_spectacular.types import OpenApiTypes
 
@@ -132,10 +133,10 @@ def push_post_to_remote(post, author):
         reciever = list(author.followers.all()) + list(author.friends.all())
     elif post.visibility == Post.Visibility.FRIENDS:
         reciever = list(author.friends.all())
-    elif post.visibility == Post.Visibility.DELETED:
-        reciever = [inbox.author for inbox in post.sent_to.all() if inbox.author.host != author.host]
+    # elif post.visibility == Post.Visibility.DELETED:
+    #     reciever = [inbox.author for inbox in post.sent_to.all() if inbox.author.host != author.host]
     else:
-        return  # dont push if unknown visibility
+        return  # dont push if unknown visibility or deleted
 
     post_body = {
         "type": "entry",
@@ -167,14 +168,18 @@ def push_post_to_remote(post, author):
             continue
 
         # got help from Claude, Accessed 18 March 2026
-        inbox_url = f"{follower.api_url}/inbox"
+        inbox_url = urljoin(follower.api_url.rstrip('/') + '/', "inbox/")
         try:
-            requests.post(
+            response = requests.post(
                 inbox_url,
                 json=post_body,
                 auth=(node.username, node.password),
                 timeout=5,
             )
+            print("PUSHING POST TO REMOTE")
+            print("Inbox URL:", inbox_url)
+            print("Payload:", post_body)
+            print("Response:", response.status_code, response.text)
         except requests.RequestException:
             # dont let a failed push crash the local operation
             pass
@@ -183,12 +188,12 @@ def push_post_to_remote(post, author):
 def get_or_fetch_author(fqid):
     fqid = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
 
-    # 1. Check locally
+    # Check locally
     author = Author.objects.filter(api_url=fqid).first()
     if author:
         return author
 
-    # 2. Fetch from remote
+    # Fetch from remote
     parsed_url = urllib.parse.urlparse(fqid)
     remote_host = parsed_url.netloc
 
@@ -205,7 +210,8 @@ def get_or_fetch_author(fqid):
         response.raise_for_status()
         data = response.json()
 
-        # 🔥 IMPORTANT: store/update locally
+        # created with help of Claude AI, Accessed March 25, 2026
+        # store/update locally
         author, _ = Author.objects.update_or_create(
             api_url=fqid,
             defaults={
@@ -221,3 +227,72 @@ def get_or_fetch_author(fqid):
     except Exception as e:
         print(f"[ERROR] Fetch failed: {e}")
         return None
+    
+
+
+def push_post_to_delete(post, author):
+    """
+    Push a post to the inboxes of all remote followers and friends.
+    Only sends to nodes that are enabled.
+    Remote followers are those whose host differs from the local author's host.
+    """
+    from .models import Node
+
+    if post.visibility == Post.Visibility.PUBLIC:
+        # reciever = list(Author.objects.get(~Q(host=author.host))) # only select remote authors
+        reciever = list(Author.objects.exclude(host=author.host))
+    elif post.visibility == Post.Visibility.UNLISTED:
+        reciever = list(author.followers.all()) + list(author.friends.all())
+    elif post.visibility == Post.Visibility.FRIENDS:
+        reciever = list(author.friends.all())
+    else:
+        return  # dont push if unknown visibility
+    
+    original_visibility = post.visibility
+    post.visibility = Post.Visibility.DELETED
+
+    post_body = {
+        "type": "entry",
+        "title": post.title,
+        "id": post.api_url,
+        "web": post.url,
+        "contentType": post.contentType,
+        "content": post.content,
+        "visibility": post.visibility,
+        "author": {
+            "type": "author",
+            "id": author.api_url,
+            "host": author.host,
+            "displayName": author.displayName,
+            "web": author.url,
+            "github": author.github or "",
+            "profileImage": author.profileImage or "",
+        },
+    }
+
+    for follower in reciever:
+        # only push to remote followers (different host)
+        if follower.host == author.host:
+            continue
+
+        # check if the remote node is enabled
+        node = Node.objects.filter(url=follower.host, is_enabled=True).first()
+        if not node:
+            continue
+
+        # got help from Claude, Accessed 18 March 2026
+        inbox_url = urljoin(follower.api_url.rstrip('/') + '/', "inbox/")
+        try:
+            response = requests.post(
+                inbox_url,
+                json=post_body,
+                auth=(node.username, node.password),
+                timeout=5,
+            )
+            print("PUSHING POST TO DELETE")
+            print("Inbox URL:", inbox_url)
+            print("Payload:", post_body)
+            print("Response:", response.status_code, response.text)
+        except requests.RequestException:
+            # dont let a failed push crash the local operation
+            pass
