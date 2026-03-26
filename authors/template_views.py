@@ -285,9 +285,11 @@ def home(request):
         # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st  
         current_author = request.user.author
         
+        Post.objects.filter(visibility=Post.Visibility.DELETED).update(is_deleted=True)     # posts that we sent via remote nodes and are now deleted updated
         posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
     else:
         # select public posts that aren't deleted and order them by descending created_at
+        Post.objects.filter(visibility=Post.Visibility.DELETED).update(is_deleted=True)     # posts that we sent via remote nodes and are now deleted updated
         posts = Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).order_by('-created_at')
 
     # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
