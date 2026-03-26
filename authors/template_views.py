@@ -286,7 +286,7 @@ def home(request):
         current_author = request.user.author
         
         Post.objects.filter(visibility=Post.Visibility.DELETED).update(is_deleted=True)     # posts that we sent via remote nodes and are now deleted updated
-        posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
+        posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.filter(is_deleted=False)).distinct().order_by('-created_at')
     else:
         # select public posts that aren't deleted and order them by descending created_at
         Post.objects.filter(visibility=Post.Visibility.DELETED).update(is_deleted=True)     # posts that we sent via remote nodes and are now deleted updated
