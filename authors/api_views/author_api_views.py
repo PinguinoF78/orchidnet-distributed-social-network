@@ -38,6 +38,7 @@ from rest_framework import status
 from drf_spectacular.types import OpenApiTypes
 
 from authors.node_auth import NodeBasicAuthentication
+from django.http import JsonResponse, Http404
 
 @extend_schema(
     methods=["GET"],
@@ -107,64 +108,57 @@ from authors.node_auth import NodeBasicAuthentication
         )
     ]
 )
-class ApiAuthorsList(APIView):
-    def get_authenticators(self):
-        if self.request and self.request.method == 'GET':
-            return [NodeBasicAuthentication(), SessionAuthentication(), BasicAuthentication()]
-        return [SessionAuthentication(), BasicAuthentication()]
+@api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_authors_list(request):
+    # GET /api/authors
+    authors = Author.objects.all().order_by("id")
 
-    def get_permissions(self):
-        return [IsAuthenticated()]
+    # Pagination
+    try:
+        page = int(request.GET.get('page', 1))
+        size = int(request.GET.get('size', 10))
+    except ValueError:
+        return JsonResponse({"error": "Invalid page or size"}, status=400)
 
-    def get(self, request):
-        """
-        GET /api/authors/ — list authors
-        """
-        authors = Author.objects.all().order_by("id")
+    start = (page - 1) * size
+    end = start + size
+    paginated = authors[start:end]
 
-        # Pagination
+    serializer = AuthorsSerializer({"authors": paginated})
+    response_data = serializer.data
+
+    # FETCH REMOTE AUTHORS
+
+    active_nodes = Node.objects.filter(is_enabled=True)
+    remote_authors = []
+
+    for node in active_nodes:
+        remote_url = f"{node.url.rstrip('/')}/api/authors/"
+        
         try:
-            page = int(request.GET.get('page', 1))
-            size = int(request.GET.get('size', 10))
-        except ValueError:
-            return JsonResponse({"error": "Invalid page or size"}, status=400)
-
-        start = (page - 1) * size
-        end = start + size
-        paginated = authors[start:end]
-
-        serializer = AuthorsSerializer({"authors": paginated})
-        response_data = serializer.data
-
-        # fethcing remote authors
-        active_nodes = Node.objects.filter(is_enabled=True)
-        remote_authors = []
-
-        for node in active_nodes:
-            remote_url = f"{node.url.rstrip('/')}/api/authors/"
+            params = {'page': page, 'size': size}
+            auth_credentials = (node.username, node.password)
+            resp = requests.get(remote_url, auth=auth_credentials, params=params, timeout=3)
             
-            try:
-                params = {'page': page, 'size': size}
-                auth_credentials = (node.username, node.password)
-                resp = requests.get(remote_url, auth=auth_credentials, params=params, timeout=3)
-                
-                if resp.status_code == 200:
-                    data = resp.json()
-                    if "items" in data:
-                        remote_authors.extend(data["items"])
-                    elif "authors" in data:
-                        remote_authors.extend(data["authors"])
-                        
-            except requests.exceptions.RequestException:
-                continue
-            
-        # Append the remote authors to the local ones
-        if "authors" in response_data:
-            response_data["authors"].extend(remote_authors)
-        elif "items" in response_data:
-            response_data["items"].extend(remote_authors)
+            if resp.status_code == 200:
+                data = resp.json()
+                if "items" in data:
+                    remote_authors.extend(data["items"])
+                elif "authors" in data:
+                    remote_authors.extend(data["authors"])
+                    
+        except requests.exceptions.RequestException:
+            continue
+        
+    # Append the remote authors to the local ones
+    if "authors" in response_data:
+        response_data["authors"].extend(remote_authors)
+    elif "items" in response_data:
+        response_data["items"].extend(remote_authors)
 
-        return Response(response_data, status=200)
+    return Response(response_data, status=200)
 
 
 @extend_schema(
@@ -270,29 +264,21 @@ class ApiAuthorsList(APIView):
         404: OpenApiResponse(description="Author not found.")
     }
 )
-class ApiAuthorProfile(APIView):
-    def get_authenticators(self):
-        if self.request and self.request.method == 'GET':
-            return [NodeBasicAuthentication(), SessionAuthentication(), BasicAuthentication()]
-        return [SessionAuthentication(), BasicAuthentication()]
+@api_view(["GET", "PUT"])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_author_profile(request, id):
+    """
+    GET /api/authors/{id}/ — get author
+    PUT /api/authors/{id}/ — update author
+    """
+    author = get_object_or_404(Author, id=id)
 
-    def get_permissions(self):
-        return [IsAuthenticated()]
-
-    def get(self, request, id):
-        """
-        GET /api/authors/{id}/ — get author
-        """
-        author = get_object_or_404(Author, id=id)
+    if request.method == "GET":
         serializer = AuthorSerializer(author)
         return JsonResponse(serializer.data)
 
-    def put(self, request, id):
-        """
-        PUT /api/authors/{id}/ — update author
-        """
-        author = get_object_or_404(Author, id=id)
-
+    elif request.method == "PUT":
         if not request.user.is_authenticated or request.user.pk != author.user.pk:
             return JsonResponse({"error": "Forbidden"}, status=403)
 
@@ -344,28 +330,24 @@ class ApiAuthorProfile(APIView):
         404: OpenApiResponse(description="Author not found.")
     }
 )
-class ApiAuthorProfileFQID(APIView):
-    def get_authenticators(self):
-        if self.request and self.request.method == 'GET':
-            return [NodeBasicAuthentication(), SessionAuthentication(), BasicAuthentication()]
-        return [SessionAuthentication(), BasicAuthentication()]
-
-    def get_permissions(self):
-        return [IsAuthenticated()]
-
-    def get(self, request, fqid):
-        """
-        GET /api/authors/{fqid}/ — get author
-        """
-        fqid_clean = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
-        author = Author.objects.filter(api_url=fqid_clean).first()
-        
-        if author:
+@api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_author_profile_fqid(request, fqid):
+    """
+    GET /api/authors/{fqid}/ — get author
+    """
+    fqid_clean = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
+    author = Author.objects.filter(api_url=fqid_clean).first()
+    if author:
+        if request.method == "GET":
             serializer = AuthorSerializer(author)
             return JsonResponse(serializer.data)
-        
+            
+    # 3. If not found locally, proxy the request to the remote node
+    if request.method == "GET":
         parsed_url = urlparse(fqid_clean)
-        remote_host = parsed_url.netloc 
+        remote_host = parsed_url.netloc # Gets the "team-other.herokuapp.com" part
         
         node = Node.objects.filter(url__icontains=remote_host, is_enabled=True).first()
         

@@ -67,10 +67,10 @@ urlpatterns = [
     # ────────────────────────────────────────────────────────────────
     # API Endpoints
     # ───────────────────────────────────────────────────────────────
-    path('api/authors/', api_views.ApiAuthorsList.as_view(), name='api_authors_list'),
+    path('api/authors/', api_views.api_authors_list, name='api_authors_list'),
     
     # GET single author
-    path('api/authors/<uuid:id>/', api_views.ApiAuthorProfile.as_view(), name='api_author_profile'),
+    path('api/authors/<uuid:id>/', api_views.api_author_profile, name='api_author_profile'),
 
     # POST create new entries
     path('api/authors/<uuid:id>/entries/', api_views.ApiEntries.as_view(), name='api_entries'),
@@ -100,17 +100,17 @@ urlpatterns = [
     path('api/entries/<path:fqid>/image', api_views.entry_image_fqid, name='api_entry_image_fqid'),
 
     # Comments API
-    path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/', api_views.ApiEntryComments.as_view(), name='api_entry_comments'),
-    
+    path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/', api_views.api_entry_comments, name='api_entry_comments'),
     # Comment API (FQID)
-    path('api/entries/<path:fqid>/comments', api_views.ApiEntryCommentsFQID.as_view(), name='api_entry_comments_fqid'),
-    path('api/entries/<path:fqid>/comments/', api_views.ApiEntryCommentsFQID.as_view()),
-    path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/<path:comment_fqid>/', api_views.ApiEntryCommentDetailFQID.as_view(), name='api_entry_comment_detail_fqid'),
+    path('api/entries/<path:fqid>/comments', api_views.api_entry_comments_fqid, name='api_entry_comments_fqid'),
+    path('api/entries/<path:fqid>/comments/', api_views.api_entry_comments_fqid),
+    path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/<path:comment_fqid>/', api_views.api_entry_comment_detail_fqid, name='api_entry_comment_detail_fqid'),
 
     # Commented API
     path('api/authors/<uuid:author_id>/commented/', api_views.ApiAuthorCommented.as_view(), name='api_author_commented'),
-    path('api/authors/<uuid:author_id>/commented/<uuid:comment_id>/', api_views.ApiAuthorCommentedDetail.as_view(), name='api_author_commented_detail'),
-    path('api/commented/<path:comment_fqid>/', api_views.ApiCommentedDetailFQID.as_view(), name='api_commented_detail_fqid'),
+    path('api/authors/<uuid:author_id>/commented/<uuid:comment_id>/', api_views.api_author_commented_detail, name='api_author_commented_detail'),
+    path('api/commented/<path:comment_fqid>/', api_views.api_commented_detail_fqid, name='api_commented_detail_fqid'),
+
     # Streams
     path('stream/', template_views.stream, name='stream'),
 
@@ -145,7 +145,7 @@ urlpatterns = [
     path('api/authors/<uuid:author_id>/entries/<uuid:post_id>/comments/<path:comment_fqid>/likes/', api_views.api_comment_likes),
     
     # GET single author using fqid
-    path('api/authors/<path:fqid>/', api_views.ApiAuthorProfileFQID.as_view(), name='api_author_profile_fqid'), 
+    path('api/authors/<path:fqid>/', api_views.api_author_profile_fqid, name='api_author_profile_fqid'), 
     
     # Discover remote authors from other nodes
     path('discover/', template_views.discover, name='discover'),
