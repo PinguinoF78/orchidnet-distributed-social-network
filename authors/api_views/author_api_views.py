@@ -26,7 +26,7 @@ import json
 import uuid
 from django.views.decorators.http import require_http_methods       # to automatically reject (405 error) for unaccepted methods
 from django.views.decorators.csrf import csrf_exempt
-from rest_framework.decorators import api_view, authentication_classes, permission_classes, authentication_classes, permission_classes
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
@@ -41,6 +41,7 @@ from authors.node_auth import NodeBasicAuthentication
 from django.http import JsonResponse, Http404
 
 @extend_schema(
+    methods=["GET"],
     summary="List all authors on this node (paginated)",
     description="""**When to use**: Discover all authors hosted on this node, for federation or author directories.  
     **Why use it**: Other nodes use this to discover authors for federation.  
@@ -108,6 +109,8 @@ from django.http import JsonResponse, Http404
     ]
 )
 @api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_authors_list(request):
     # GET /api/authors
     authors = Author.objects.all().order_by("id")
@@ -263,6 +266,7 @@ def api_authors_list(request):
 )
 @api_view(["GET", "PUT"])
 @authentication_classes([SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_author_profile(request, id):
     """
     GET /api/authors/{id}/ — get author
@@ -271,7 +275,6 @@ def api_author_profile(request, id):
     author = get_object_or_404(Author, id=id)
 
     if request.method == "GET":
-        # using AuthorSerializer instead of manual dict
         serializer = AuthorSerializer(author)
         return JsonResponse(serializer.data)
 
@@ -329,12 +332,13 @@ def api_author_profile(request, id):
 )
 @api_view(["GET"])
 @authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
 def api_author_profile_fqid(request, fqid):
     """
     GET /api/authors/{fqid}/ — get author
     """
-    fqid = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
-    author = Author.objects.filter(api_url=fqid).first()
+    fqid_clean = urllib.parse.unquote_plus(fqid.rstrip("/")).rstrip("/")
+    author = Author.objects.filter(api_url=fqid_clean).first()
     if author:
         if request.method == "GET":
             serializer = AuthorSerializer(author)
@@ -342,7 +346,7 @@ def api_author_profile_fqid(request, fqid):
             
     # 3. If not found locally, proxy the request to the remote node
     if request.method == "GET":
-        parsed_url = urlparse(fqid)
+        parsed_url = urlparse(fqid_clean)
         remote_host = parsed_url.netloc # Gets the "team-other.herokuapp.com" part
         
         node = Node.objects.filter(url__icontains=remote_host, is_enabled=True).first()
@@ -351,10 +355,9 @@ def api_author_profile_fqid(request, fqid):
             return JsonResponse({"detail": "Author not local, and no matching remote node found."}, status=404)
             
         try:
-            # Swap these field names with whatever you named the username/password fields in your Node model
             auth_credentials = (node.username, node.password) 
             
-            response = requests.get(fqid, auth=auth_credentials, timeout=5)
+            response = requests.get(fqid_clean, auth=auth_credentials, timeout=5)
             response.raise_for_status() 
             return JsonResponse(response.json())
             

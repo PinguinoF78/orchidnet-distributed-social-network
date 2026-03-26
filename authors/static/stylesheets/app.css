@@ -477,6 +477,14 @@ li:hover {
     font-size: 1.8rem;
 }
 
+.remote-tag {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    border: 1px solid var(--accent-orchid);
+    border-radius: 999px;
+    padding: 2px 8px;
+}
+
 /* Post cards used in profile feed */
 
 .post-card {
@@ -763,4 +771,23 @@ li:hover {
     border-radius: 14px;
     padding: 24px;
     margin-bottom: 22px;
+}
+
+/* Search input for discover page */
+#fqid-input {
+    background: #1a0033;           /* dark purple */
+    color: white;
+    width: 80%;
+    border: 1px solid #4A148C;
+    border-radius: 12px;
+    padding: 1em;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 1rem;
+    box-sizing: border-box;
+    outline: none;
+    margin-right: 12px;            /* space to the button */
+}
+
+#fqid-input::placeholder {
+    color: #b0a0d0;                /* lighter purple for placeholder */
 }

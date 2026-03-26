@@ -44,15 +44,19 @@ class NodeBasicAuthentication(BaseAuthentication):
 
         if node is None:
             # Credentials don't match any enabled node; deny access.
-            raise AuthenticationFailed(
-                "Invalid node credentials or node is disabled."
-            )
+            # raise AuthenticationFailed(
+            #     "Invalid node credentials or node is disabled."
+            # )
+            # Don't deny try another method
+            return None
 
         # Return (user, auth) tuple. We use a sentinel string for the "user" position because DRF requires 
         # a non-None first element to consider the request authenticated. Views that need the node object 
         # can access request.auth.
-        return ("node:" + node.url, node)
+        #return ("node:" + node.url, node)
+        return (node.user, node)
 
     def authenticate_header(self, request):
         # Tells clients what authentication scheme to use when returning 401.
         return 'Basic realm="SocialDistribution Node"'
+    

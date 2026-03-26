@@ -21,9 +21,9 @@ class CustomUserAdmin(UserAdmin):
     list_filter = ('is_active', 'is_staff')
     actions = [approve_users]  # Add custom approval action
 
-@admin.register(Entry)
-class EntryAdmin(admin.ModelAdmin):
-    list_display = ('title', 'author', 'visibility', 'published')
+@admin.register(Post)
+class PostAdmin(admin.ModelAdmin):
+    list_display = ('title', 'author', 'visibility', 'created_at')
     list_filter = ('visibility',)
     search_fields = ('title', 'content')
 
@@ -38,7 +38,6 @@ class NodeAdmin(admin.ModelAdmin):
     list_filter = ('is_enabled',)
     search_fields = ('url', 'username')
 
-admin.site.register(Post)
 admin.site.register(Comment)
 admin.site.register(Like)
 admin.site.register(Inbox)

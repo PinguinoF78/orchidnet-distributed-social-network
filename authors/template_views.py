@@ -29,12 +29,13 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.authentication import SessionAuthentication, BasicAuthentication
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, OpenApiExample, OpenApiResponse, OpenApiParameter
-from .serializers import AuthorSerializer, EntrySerializer
+from .serializers import AuthorSerializer, EntrySerializer, FollowRequestSerializer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 
 from drf_spectacular.types import OpenApiTypes
+from django.contrib import messages
 
 from .helpers import helper_post_detail, push_post_to_remote # all other functions that are not views
 
@@ -110,28 +111,55 @@ def author_profile(request, id):
         return render(request, 'authors/profile.html', context)
 
 
+# def authors_list(request):
+#     """
+#     Displays a list of all authors hosted on THIS node.
+
+#     This fulfills the requirement that a node must be able to host multiple authors.
+
+#     In a distributed social network, each node acts as a server responsible for managing its own authors.
+#     This view proves that our node can store, manage, and present multiple independent author identities.
+
+#     This list also becomes the foundation for future features like:
+#     - discovering authors
+#     - following authors
+#     - browsing profiles
+#     - federation with other nodes
+
+#     Without this, the node would only support a single user, which violates the distributed social network model.
+#     """
+#     # Retrieve all authors stored in THIS node's database.
+#     authors = Author.objects.all()
+
+#     return render(request, 'authors/authors_list.html', {
+#         'authors': authors
+#     })
+
 def authors_list(request):
     """
-    Displays a list of all authors hosted on THIS node.
+    Displays a list of all authors *hosted on this node* (local authors only).
+    Remote/external authors (from other nodes) are excluded from the UI list to keep the page focused on 
+    users who signed up here.
 
-    This fulfills the requirement that a node must be able to host multiple authors.
-
-    In a distributed social network, each node acts as a server responsible for managing its own authors.
-    This view proves that our node can store, manage, and present multiple independent author identities.
-
-    This list also becomes the foundation for future features like:
-    - discovering authors
-    - following authors
-    - browsing profiles
-    - federation with other nodes
-
-    Without this, the node would only support a single user, which violates the distributed social network model.
+    This fulfills the intent of showing "our" authors in the browser UI, while the API (/api/authors/) 
+    still shows everyone for federation.
     """
-    # Retrieve all authors stored in THIS node's database.
-    authors = Author.objects.all()
+    # Get the current node's base URL (e.g. http://127.0.0.1:8000 or https://our-app.herokuapp.com)
+    current_host = request.scheme + "://" + request.get_host()
+
+    # Normalize: remove any trailing /api/ or / if present, then add /api/ consistently
+    # This matches exactly how get_host() in AuthorSerializer normalizes it
+    normalized_current = current_host.rstrip("/").rstrip("/api").rstrip("/") + "/api/"
+
+    # Filter authors whose host matches our normalized current host
+    # iexact = case-insensitive exact match (safe for http vs https in some edge cases)
+    # We use startswith + normalization to catch minor variations
+    local_authors = Author.objects.filter(
+        host__startswith=normalized_current
+    ).order_by('displayName')
 
     return render(request, 'authors/authors_list.html', {
-        'authors': authors
+        'authors': local_authors
     })
 
 @login_required
@@ -268,11 +296,15 @@ def home(request):
     for p in posts:
         if p.type == Post.Type.COMMONMARK:
             p.content = md.render(p.content)
+            
+    current_host = request.scheme + "://" + request.get_host()
+    current_host = current_host.rstrip("/").rstrip("/api").rstrip("/") + "/api/"
 
     # separate template because the stream is conceptually different from viewing posts of 1 author; it aggregates posts from multiple authors & represents a timeline
     return render(request, 'home.html', {
         'posts': posts,
-        'user': request.user
+        'user': request.user,
+        'current_host': current_host
     })
 
 @login_required
@@ -320,18 +352,83 @@ def follow_requests(request):
         user_author.save()
         return render(request, 'requests.html', {"follow_requests": user_author.inbox.incoming_follow_requests.all()})
     
+# @login_required
+# @require_http_methods(["POST"])
+# def follow(request, id):
+#     if request.method == "POST":
+#         actor = request.user.author
+#         recipient = get_object_or_404(Author, id=id)
+#         recipient.inbox.incoming_follow_requests.add(actor)
+#         # actor.following.add(recipient)
+#         # actor.save()
+
+#         recipient.save()
+#         return redirect('author_profile', id=recipient.id)
+
 @login_required
 @require_http_methods(["POST"])
+# Created with the help of Claude AI, Accessed March 23, 2026
 def follow(request, id):
-    if request.method == "POST":
-        actor = request.user.author
-        recipient = get_object_or_404(Author, id=id)
-        recipient.inbox.incoming_follow_requests.add(actor)
-        # actor.following.add(recipient)
-        # actor.save()
+    actor = request.user.author
+    recipient = get_object_or_404(Author, id=id)
 
-        recipient.save()
-        return redirect('author_profile', id=recipient.id)
+    parsed = urllib.parse.urlparse(recipient.api_url)
+    is_remote = parsed.netloc != request.get_host()
+
+    print(f"[FOLLOW] actor={actor.api_url}")
+    print(f"[FOLLOW] recipient={recipient.api_url}")
+    print(f"[FOLLOW] recipient.host={recipient.host}")
+    print(f"[FOLLOW] is_remote={is_remote}")
+    print(f"[FOLLOW] request.get_host()={request.get_host()}")
+
+    if is_remote:
+        serializer = FollowRequestSerializer({
+            "actor": actor,
+            "object": recipient
+        })
+
+        print(f"[FOLLOW] follow request payload={serializer.data}")
+
+        try:
+            node = Node.objects.get(url=recipient.host, is_enabled=True)
+            print(f"[FOLLOW] found node={node.url}, username={node.username}")
+
+            inbox_url = f"{recipient.api_url.rstrip('/')}/inbox/"
+            print(f"[FOLLOW] posting to inbox_url={inbox_url}")
+
+            response = requests.post(
+                inbox_url,
+                json=serializer.data,
+                auth=(node.username, node.password)
+            )
+
+            print(f"[FOLLOW] response status: {response.status_code}")
+            print(f"[FOLLOW] response body: {response.text}")
+
+
+            if response.status_code not in [200, 201]:
+                messages.error(request, "Could not send follow request to remote author.")
+                return redirect('author_profile', id=recipient.id)
+
+            actor.following.add(recipient)
+            recipient.inbox.incoming_follow_requests.add(actor)
+            actor.save()
+
+        except Node.DoesNotExist:
+            messages.error(request, "No enabled node found for this remote author.")
+        except Exception as e:
+            print(f"[FOLLOW] ERROR remote follow failed: {e}")
+            messages.error(request, "Remote node unreachable.")
+    else:
+        print(f"[FOLLOW] local follow")
+        if not recipient.inbox.incoming_follow_requests.filter(id=actor.id).exists():
+            recipient.inbox.incoming_follow_requests.add(actor)
+            recipient.save()
+            print(f"[FOLLOW] added actor to recipient inbox follow requests")
+        else:
+            print(f"[FOLLOW] actor already in recipient inbox follow requests, skipping")
+
+    return redirect('author_profile', id=recipient.id)
 
 @login_required
 @require_http_methods(["POST"])
@@ -340,35 +437,157 @@ def unfollow(request, id):
         actor = request.user.author
         other = get_object_or_404(Author, id=id)
 
-        if actor.friends.filter(id=other.id).exists():
-            actor.friends.remove(other)
-            actor.followers.add(other)
+        parsed = urllib.parse.urlparse(other.api_url)
+        is_remote = parsed.netloc != request.get_host()
 
-            # Remove other's friends-only posts from actor inbox
-            posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
-            for post in posts_to_remove:
-                actor.inbox.posts.remove(post)
+        if is_remote:
+            # Ensure the remote author exists locally
+            remote_author, _ = Author.objects.get_or_create(
+                api_url=other.api_url,
+                defaults={"host": other.host, "displayName": other.displayName},
+            )
 
-            # Remove actor's friends-only posts from other inbox
-            posts_to_remove = other.inbox.posts.filter(author=actor, visibility=Post.Visibility.FRIENDS)
-            for post in posts_to_remove:
-                other.inbox.posts.remove(post)
-                
+            try:
+                node = Node.objects.get(url=other.host, is_enabled=True)
+                unfollow_url = f"{actor.api_url.rstrip('/')}/following/{other.api_url}/"
+                response = requests.delete(unfollow_url, auth=(node.username, node.password), timeout=10)
 
-        elif actor.following.filter(id=other.id).exists():      # following, not friends
-            actor.following.remove(other)
+                if response.status_code in [200, 201, 204]:
+                    # Update local relationships
+                    if actor.friends.filter(id=other.id).exists():
+                        actor.friends.remove(other)
+                        actor.followers.add(other)
+                    elif actor.following.filter(id=other.id).exists():
+                        actor.following.remove(other)
 
-            # Just following so remove unlisted posts only
-            posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.UNLISTED)
-            for post in posts_to_remove:
-                actor.inbox.posts.remove(post)
+                    # Remove posts from inbox as usual
+                    posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
+                    for post in posts_to_remove:
+                        actor.inbox.posts.remove(post)
+                else:
+                    messages.error(request, "Could not unfollow remote author.")    # visible on Django admin
+                    return redirect('author_profile', id=other.id)
 
+            except Node.DoesNotExist:
+                messages.error(request, "No enabled node found for this remote author.")
         else:
-            raise Http404()
+            # local
+            if actor.friends.filter(id=other.id).exists():
+                actor.friends.remove(other)
+                actor.followers.add(other)
+
+                # Remove other's friends-only posts from actor inbox
+                posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
+                for post in posts_to_remove:
+                    actor.inbox.posts.remove(post)
+
+                # Remove actor's friends-only posts from other inbox
+                posts_to_remove = other.inbox.posts.filter(author=actor, visibility=Post.Visibility.FRIENDS)
+                for post in posts_to_remove:
+                    other.inbox.posts.remove(post)
+                    
+
+            elif actor.following.filter(id=other.id).exists():      # following, not friends
+                actor.following.remove(other)
+
+                # Just following so remove unlisted posts only
+                posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.UNLISTED)
+                for post in posts_to_remove:
+                    actor.inbox.posts.remove(post)
+
+            else:
+                raise Http404()
         
         actor.save()
         other.save()
         return redirect('author_profile', id=other.id)
+
+# Views for posts
+@login_required
+def edit_post(request, id, post_id):
+    """
+    Allows the author to edit their post. Authenticates the correct user has logged in.
+    Author can change visibility when editing.
+    """
+    author = get_object_or_404(Author, id=id)
+    post = get_object_or_404(Post, id=post_id, author=author)
+
+    # Ensure logged-in user matches author
+    if request.user.pk != author.user.pk:
+        return HttpResponseForbidden("You cannot edit a post for another author.")
+
+    if request.method == 'POST':
+        title = request.POST.get('title', '').strip()
+        type = request.POST.get('type')
+        if type == Post.Type.TEXT:
+            content = request.POST.get('content', '').strip()
+            contentType = "text/plain"
+            contentType = "text/plain"
+        elif type == Post.Type.COMMONMARK:
+            content = request.POST.get('content', '').strip()
+            contentType = "text/markdown"
+        elif type == Post.Type.IMAGE:
+            if request.FILES:
+                contentType = request.FILES['img'].contentType
+                content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
+            elif type == post.type:
+                contentType = post.contentType
+                content = post.content
+            else: 
+                content = None
+        new_visibility = request.POST.get('visibility', post.visibility)
+
+        if title and content:
+            if post.title != title or post.type != type or post.visibility != new_visibility or post.content != content:
+                post_edited = True
+            else:
+                post_edited = False
+            old_visibility = post.visibility
+            post.title = title
+            post.type = type
+            post.content = content
+            post.contentType = contentType
+            post.visibility = new_visibility
+            post.save()
+            if post_edited:
+                push_post_to_remote(post, author)
+
+            # Remove from inboxes if visibility is restricted
+            if old_visibility != new_visibility:
+                # Remove from all inboxes first
+                for user in Author.objects.all():
+                    if post in user.inbox.posts.all():
+                        user.inbox.posts.remove(post)
+
+            # Add to inboxes based on new visibility
+            if new_visibility == Post.Visibility.UNLISTED:
+                for follower in author.followers.all() | author.friends.all():
+                    follower.inbox.posts.add(post)
+            elif new_visibility == Post.Visibility.FRIENDS:
+                for friend in author.friends.all():
+                    friend.inbox.posts.add(post)
+
+            return redirect('post_detail', author.id, post.id)
+
+    return render(request, 'posts/edit_post.html', {'author': author, 'post': post, 'visibility_choices': Post.Visibility.choices, "type_choices": Post.Type.choices})
+
+
+# We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc. Can filter posts by visibility.
+@require_http_methods(["GET"])
+def post_list(request, id): 
+    """
+    Allows an author to view a list of their non-deleted posts.
+    """
+    author = get_object_or_404(Author, id=id)
+    if request.user == author.user:
+        posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
+    else:
+        posts = Post.objects.filter(author=author, is_deleted=False, visibility=Post.Visibility.PUBLIC).order_by('-created_at') # Add selection for folower when implemented
+    md = MarkdownIt('commonmark', {'breaks':True,'html':True})
+    for p in posts:
+        if p.type == Post.Type.COMMONMARK:
+            p.content = md.render(p.content)
+    return render(request, 'posts/post_list.html', {'author': author, 'posts': posts})
 
 # Views for posts
 @login_required
@@ -416,24 +635,6 @@ def create_post(request, id):
     return render(request, 'posts/create_post.html', {'author': author, 'visibility_choices': Post.Visibility.choices, 'type_choices': Post.Type.choices})
 
 
-# We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc. Can filter posts by visibility.
-@require_http_methods(["GET"])
-def post_list(request, id): 
-    """
-    Allows an author to view a list of their non-deleted posts.
-    """
-    author = get_object_or_404(Author, id=id)
-    if request.user == author.user:
-        posts = Post.objects.filter(author=author, is_deleted=False).order_by('-created_at')
-    else:
-        posts = Post.objects.filter(author=author, is_deleted=False, visibility=Post.Visibility.PUBLIC).order_by('-created_at') # Add selection for folower when implemented
-    md = MarkdownIt('commonmark', {'breaks':True,'html':True})
-    for p in posts:
-        if p.type == Post.Type.COMMONMARK:
-            p.content = md.render(p.content)
-    return render(request, 'posts/post_list.html', {'author': author, 'posts': posts})
-
-
 @login_required
 def edit_post(request, id, post_id):
     """
@@ -452,16 +653,16 @@ def edit_post(request, id, post_id):
         type = request.POST.get('type')
         if type == Post.Type.TEXT:
             content = request.POST.get('content', '').strip()
-            content_type = "text/plain"
+            contentType = "text/plain"
         elif type == Post.Type.COMMONMARK:
             content = request.POST.get('content', '').strip()
-            content_type = "text/markdown"
+            contentType = "text/markdown"
         elif type == Post.Type.IMAGE:
             if request.FILES:
-                content_type = request.FILES['img'].content_type
+                contentType = request.FILES['img'].contentType
                 content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
             elif type == post.type:
-                content_type = post.contentType
+                contentType = post.contentType
                 content = post.content
             else: 
                 content = None
@@ -476,7 +677,7 @@ def edit_post(request, id, post_id):
             post.title = title
             post.type = type
             post.content = content
-            post.contentType = content_type
+            post.contentType = contentType
             post.visibility = new_visibility
             post.save()
             if post_edited:
@@ -604,48 +805,41 @@ def stream(request):
     for p in posts:
         if p.type == Post.Type.COMMONMARK:
             p.content = md.render(p.content)
+            
+    current_host = request.scheme + "://" + request.get_host()
+    current_host = current_host.rstrip("/").rstrip("/api").rstrip("/") + "/api/"
 
     # separate template because the stream is conceptually different from viewing posts of 1 author; it aggregates posts from multiple authors & represents a timeline
     return render(request, 'streams/stream.html', {
         'posts': posts,
-        'current_author': current_author
+        'current_author': current_author,
+        'current_host': current_host
     })
 
 @login_required
-def my_followers(request, id=None):
-    """
-    US 06.08: Display list of authors following me (followers).
-    Node tracks followers so author doesn't have to.
-    - If id is provided: show the target author's public followers list.
-    - If no id: show the logged-in user's own followers (accessed via /my-followers/).
-    """
-    if id:
-        # Viewing someone else's followers
-        author = get_object_or_404(Author, id=id)
+@login_required
+def my_followers(request, id=None, fqid=None):
+    if fqid:
+        # Extract UUID from the end of the FQID URL
+        author_id = fqid.rstrip('/').split('/')[-1]
+        author = get_object_or_404(Author, id=author_id)
         title = f"{author.displayName}'s Followers"
     else:
-        # Viewing own followers
         author = request.user.author
         title = "My Followers"
 
     followers = author.followers.all()
-    print(f"Followers for {author.displayName}: {followers.count()}")  # add this line
     return render(request, 'authors/followers.html', {
         'followers': followers,
         'title': title,
-        'author': author,  # Pass author so template can use displayName if needed
+        'author': author,
     })
 
 @login_required
-def my_following(request, id=None):
-    """
-    US 06.08: Display list of authors I am following.
-    Node tracks following list automatically.
-    - If id provided: show target author's following list (public).
-    - No id: show logged-in user's own following (via /my-following/).
-    """
-    if id:
-        author = get_object_or_404(Author, id=id)
+def my_following(request, id=None, fqid=None):
+    if fqid:
+        author_id = fqid.rstrip('/').split('/')[-1]
+        author = get_object_or_404(Author, id=author_id)
         title = f"{author.displayName}'s Following"
     else:
         author = request.user.author
@@ -691,8 +885,7 @@ def discover(request):
     for node in enabled_nodes:
         try:
             # Construct the /api/authors/ endpoint for the remote node
-            endpoint = f"{node.url.rstrip('/')}/api/authors/"
-        
+            endpoint = f"{node.url.rstrip('/').rstrip('/api')}/api/authors/"
             response = requests.get(
                 endpoint,
                 auth=(node.username, node.password),
@@ -705,14 +898,50 @@ def discover(request):
                 authors_list = data.get("items", data.get("authors", []))
                 
                 for auth_data in authors_list:
-                    auth_data['node_url'] = node.url
-                    remote_authors.append(auth_data)
+                    author, created = Author.objects.get_or_create(api_url=auth_data.get("id"), defaults={
+                        "url": auth_data.get("web", None),
+                        "host": auth_data.get("host"),
+                        "displayName": auth_data.get("displayName", "Unknown"),
+                        "github": auth_data.get("github", ""),
+                        "profileImage": auth_data.get("profileImage", ""),
+                    })
+                    Inbox.objects.get_or_create(author=author)
+                    # auth_data['node_url'] = node.url
+                    # remote_authors.append(auth_data)
+
+                    # # Fetch remote entries for this author
+                    # entries_url = f"{author.api_url.rstrip('/')}/entries/"
+                    # try:
+                    #     entries_resp = requests.get(entries_url, auth=(node.username, node.password), timeout=5)
+                    #     if entries_resp.status_code == 200:
+                    #         entries_data = entries_resp.json().get("entries", [])
+                    #         for entry in entries_data:
+                    #             # only create if doesn't exist to avoid duplicates
+                    #             Post.objects.get_or_create(
+                    #                 api_url=entry["id"],
+                    #                 defaults={
+                    #                     "title": entry.get("title", ""),
+                    #                     "content": entry.get("content", ""),
+                    #                     "content_type": entry.get("contentType", "text/plain"),
+                    #                     "visibility": entry.get("visibility", Post.Visibility.PUBLIC),
+                    #                     "author": author,
+                    #                     "created_at": entry.get("created_at"),
+                    #                 }
+                    #             )
+                    # except requests.RequestException as e:
+                    #     print(f"Failed to fetch posts for {author.displayName}: {e}")
                     
         except requests.RequestException as e:
             print(f"Failed to fetch from {node.url}: {e}")
             continue
 
-    return render(request, 'authors/discover.html', {
+    current_host = request.scheme + "://" + request.get_host()
+    normalized_current = current_host.rstrip("/").rstrip("/api").rstrip("/") + "/api/"
+    remote_authors = Author.objects.exclude(
+        host__startswith=normalized_current
+    ).order_by('displayName')
+
+    return render(request, 'authors/discover3.html', {
         'remote_authors': remote_authors,
         'nodes': enabled_nodes
     })
