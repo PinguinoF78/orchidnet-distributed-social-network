@@ -168,51 +168,105 @@ class ApiEntries(APIView):
     def get_permissions(self):
         return [IsAuthenticated()]
     
+    # def get(self, request, id):
+    #     """
+    #     GET  /api/authors/{id}/entries/ — list entries
+    #     """
+    #     author = get_object_or_404(Author, id=id)
+
+    #     if request.method == "GET":
+    #         base_query = Post.objects.filter(author=author, is_deleted=False).exclude(visibility=Post.Visibility.UNLISTED)
+
+    #         if request.user.is_authenticated and hasattr(request.user, 'author'):
+    #             if request.user == author.user:
+    #                 # Owner sees everything else
+    #                 posts = base_query
+    #             elif request.user.author in author.friends.all():
+    #                 # Friends see public and friends-only
+    #                 posts = base_query.filter(visibility__in=[Post.Visibility.PUBLIC, Post.Visibility.FRIENDS])
+    #             elif request.user.author in author.followers.all():
+    #                 # Followers see public only 
+    #                 posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
+    #             else:
+    #                 posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
+    #         else:
+    #             posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
+
+    #         posts = posts.order_by('-created_at')
+
+    #         try:
+    #             page = int(request.GET.get('page', 1))
+    #             size = int(request.GET.get('size', 10))
+    #         except ValueError:
+    #             return JsonResponse({"error": "Invalid page or size"}, status=400)
+
+    #         start = (page - 1) * size
+    #         end = start + size
+    #         posts = posts[start:end]
+
+    #         data = {
+    #             "type": "entries",
+    #             "page_number": page,
+    #             "size": size,
+    #             "count": Post.objects.filter(author=author, is_deleted=False)
+    #                     .exclude(visibility=Post.Visibility.UNLISTED).count(),
+    #             "src": EntrySerializer(posts, many=True).data,
+    #         }
+    #         return JsonResponse(data)
+
     def get(self, request, id):
         """
-        GET  /api/authors/{id}/entries/ — list entries
+        GET  /api/authors/{id}/entries/ - list entries
+        Returns entries the requester is allowed to see.
         """
         author = get_object_or_404(Author, id=id)
 
-        if request.method == "GET":
-            base_query = Post.objects.filter(author=author, is_deleted=False).exclude(visibility=Post.Visibility.UNLISTED)
+        # Start with all non-deleted posts by this author
+        posts = Post.objects.filter(author=author, is_deleted=False)
 
-            if request.user.is_authenticated and hasattr(request.user, 'author'):
-                if request.user == author.user:
-                    # Owner sees everything else
-                    posts = base_query
-                elif request.user.author in author.friends.all():
-                    # Friends see public and friends-only
-                    posts = base_query.filter(visibility__in=[Post.Visibility.PUBLIC, Post.Visibility.FRIENDS])
-                elif request.user.author in author.followers.all():
-                    # Followers see public only 
-                    posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
-                else:
-                    posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
+        if request.user.is_authenticated and hasattr(request.user, 'author'):
+            current = request.user.author
+
+            if current == author:
+                # Owner sees everything non-deleted
+                pass
+            elif current in author.friends.all():
+                # Friends see PUBLIC + FRIENDS
+                posts = posts.filter(visibility__in=[Post.Visibility.PUBLIC, Post.Visibility.FRIENDS])
+            elif current in author.followers.all():
+                # Followers see only PUBLIC
+                posts = posts.filter(visibility=Post.Visibility.PUBLIC)
             else:
-                posts = base_query.filter(visibility=Post.Visibility.PUBLIC)
+                # Strangers / not following → only PUBLIC
+                posts = posts.filter(visibility=Post.Visibility.PUBLIC)
+        else:
+            # Not logged in -> only PUBLIC
+            posts = posts.filter(visibility=Post.Visibility.PUBLIC)
 
-            posts = posts.order_by('-created_at')
+        posts = posts.order_by('-created_at')
 
-            try:
-                page = int(request.GET.get('page', 1))
-                size = int(request.GET.get('size', 10))
-            except ValueError:
-                return JsonResponse({"error": "Invalid page or size"}, status=400)
+        # Pagination
+        try:
+            page = int(request.GET.get('page', 1))
+            size = int(request.GET.get('size', 10))
+        except ValueError:
+            return JsonResponse({"error": "Invalid page or size"}, status=400)
 
-            start = (page - 1) * size
-            end = start + size
-            posts = posts[start:end]
+        # Count total BEFORE slicing
+        total_count = posts.count()
 
-            data = {
-                "type": "entries",
-                "page_number": page,
-                "size": size,
-                "count": Post.objects.filter(author=author, is_deleted=False)
-                        .exclude(visibility=Post.Visibility.UNLISTED).count(),
-                "src": EntrySerializer(posts, many=True).data,
-            }
-            return JsonResponse(data)
+        start = (page - 1) * size
+        end = start + size
+        paginated_posts = posts[start:end]
+
+        data = {
+            "type": "entries",
+            "page_number": page,
+            "size": size,
+            "count": total_count,
+            "src": EntrySerializer(paginated_posts, many=True).data,
+        }
+        return JsonResponse(data)
 
     def post(self, request, id):
         """
