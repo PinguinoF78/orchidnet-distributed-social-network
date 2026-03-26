@@ -542,6 +542,10 @@ class ApiEntryDetail(APIView):
                 if post in user.inbox.posts.all():
                     user.inbox.posts.remove(post)
 
+            # remove from remote inboxes
+            push_post_to_remote(post, post.author)
+
+
             return JsonResponse({"message": "Entry deleted"})
 
 @extend_schema(
