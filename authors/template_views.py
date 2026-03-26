@@ -826,7 +826,7 @@ def discover(request):
     for node in enabled_nodes:
         try:
             # Construct the /api/authors/ endpoint for the remote node
-            endpoint = f"{node.url.rstrip('/').rstrip('/api')}/api/authors/"
+            endpoint = f"{node.url.rstrip('/').rstrip('/api')}/authors/"
             response = requests.get(
                 endpoint,
                 auth=(node.username, node.password),
