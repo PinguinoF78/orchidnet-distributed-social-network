@@ -236,7 +236,6 @@ def api_inbox(request, id):
             return JsonResponse({"message": "Like could not be processed locally", "error": str(e)}, status=400)
     
     if type_str == "entry":
-        print(f"[INBOX entry] visibility={body.get('visibility')} body={body}")
         try:
             author_data = body.get("author", {}) # changing to get or create for remote node logic
             actor, _ = Author.objects.get_or_create(
@@ -285,7 +284,6 @@ def api_inbox(request, id):
                 author.inbox.posts.add(post)
             return JsonResponse({"message": "Post saved"})
         except:
-            print(f"[INBOX entry ERROR] {e}")
             return JsonResponse({"error": "Incorrect json"}, status=400)
         
     if type_str == "comment":
