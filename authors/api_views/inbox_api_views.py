@@ -284,6 +284,7 @@ def api_inbox(request, id):
                 author.inbox.posts.add(post)
             return JsonResponse({"message": "Post saved"})
         except:
+            print(f"[INBOX entry ERROR] {e}")
             return JsonResponse({"error": "Incorrect json"}, status=400)
         
     if type_str == "comment":
