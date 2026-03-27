@@ -1909,7 +1909,25 @@ class APIInboxEntryAndCommentTests(TestCase):
 
 
 
+    def test_inbox_entry_with_embedded_comments_src_creates_comments(self):
+        self.client.login(username="inbox_remote", password="pw")
 
+        post_api_url = f"{self.author_remote.api_url}/entries/{uuid.uuid4()}"
+        post_web_url = f"{self.author_remote.url}/posts/{uuid.uuid4()}"
+        comment_api_url = f"{self.author_remote.api_url}/commented/{uuid.uuid4()}"
+
+        body = self._entry_body(self.author_remote, post_api_url, post_web_url)
+        body["comments"] = {
+            "type": "comments",
+            "id": f"{post_api_url}/comments",
+            "src": [self._comment_body(self.author_remote, Post(api_url=post_api_url), comment_api_url)],
+        }
+
+        resp = self.client.post(self.inbox_url, data=json.dumps(body), content_type="application/json")
+        self.assertEqual(resp.status_code, 200)
+
+        saved_post = Post.objects.get(api_url=post_api_url)
+        self.assertTrue(Comment.objects.filter(api_url=comment_api_url, post=saved_post).exists())
 
     
     def test_inbox_comment_unknown_entry_returns_404(self):
