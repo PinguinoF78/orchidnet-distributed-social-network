@@ -141,24 +141,25 @@ def push_post_to_remote(post, author):
     else:
         return  # dont push if unknown visibility
 
-    post_body = {
-        "type": "entry",
-        "title": post.title,
-        "id": post.api_url,
-        "web": post.url,
-        "contentType": post.contentType,
-        "content": post.content,
-        "visibility": post.visibility,
-        "author": {
-            "type": "author",
-            "id": author.api_url,
-            "host": author.host,
-            "displayName": author.displayName,
-            "web": author.url,
-            "github": author.github or "",
-            "profileImage": author.profileImage or "",
-        },
-    }
+    # post_body = {
+    #     "type": "entry",
+    #     "title": post.title,
+    #     "id": post.api_url,
+    #     "web": post.url,
+    #     "contentType": post.contentType,
+    #     "content": post.content,
+    #     "visibility": post.visibility,
+    #     "author": {
+    #         "type": "author",
+    #         "id": author.api_url,
+    #         "host": author.host,
+    #         "displayName": author.displayName,
+    #         "web": author.url,
+    #         "github": author.github or "",
+    #         "profileImage": author.profileImage or "",
+    #     },
+    # }
+    post_body = EntrySerializer(post).data
 
     for follower in reciever:
         # only push to remote followers (different host)

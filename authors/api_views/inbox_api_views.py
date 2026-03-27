@@ -413,7 +413,7 @@ def api_inbox(request, id):
             comment_api_url = (body.get("id") or "").rstrip("/")
             if not comment_api_url:
                 return JsonResponse({"error": "Missing comment id"}, status=400)
-            Comment.objects.get_or_create(
+            saved_comment, _ = Comment.objects.get_or_create(
                 api_url=comment_api_url,
                 defaults={
                     "author": commenter,
@@ -422,6 +422,40 @@ def api_inbox(request, id):
                     "contentType": body.get("contentType", "text/plain"),
                 }
             )
+
+            # added for persist embedded likes on this incoming comment
+            comment_likes = body.get("likes", {}).get("src", [])
+            if isinstance(comment_likes, list):
+                for like_payload in comment_likes:
+                    if not isinstance(like_payload, dict):
+                        continue
+
+                    like_id = (like_payload.get("id") or "").rstrip("/")
+                    like_author_data = like_payload.get("author", {})
+                    like_author_api_url = (like_author_data.get("id") or "").rstrip("/")
+                    if not like_id or not like_author_api_url:
+                        continue
+
+                    liker, _ = Author.objects.get_or_create(
+                        api_url=like_author_api_url,
+                        defaults={
+                            "url": like_author_data.get("web", like_author_api_url),
+                            "host": like_author_data.get("host", ""),
+                            "displayName": like_author_data.get("displayName", "Unknown"),
+                            "github": like_author_data.get("github", ""),
+                            "profileImage": like_author_data.get("profileImage", ""),
+                        },
+                    )
+                    Inbox.objects.get_or_create(author=liker)
+
+                    Like.objects.get_or_create(
+                        api_url=like_id,
+                        defaults={
+                            "author": liker,
+                            "comment": saved_comment,
+                        },
+                    )
+
             return JsonResponse({"message": "Comment saved"}, status=200)
         except Exception as e:
             return JsonResponse({"error": f"Incorrect comment json: {e}"}, status=400)

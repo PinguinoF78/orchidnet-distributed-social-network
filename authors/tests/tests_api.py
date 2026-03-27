@@ -1932,7 +1932,7 @@ class APIInboxEntryAndCommentTests(TestCase):
 
 
 
-     def test_inbox_comment_with_embedded_likes_src_creates_comment_likes(self):
+    def test_inbox_comment_with_embedded_likes_src_creates_comment_likes(self):
         self.client.login(username="inbox_remote", password="pw")
 
         local_post = Post.objects.create(
@@ -1997,8 +1997,8 @@ class APIInboxEntryAndCommentTests(TestCase):
         self.assertEqual(Comment.objects.filter(api_url=comment_api_url).count(), 1)
         self.assertEqual(Like.objects.filter(api_url=post_like_api_url).count(), 1)
         self.assertEqual(Like.objects.filter(api_url=comment_like_api_url).count(), 1)
-        
-                 
+
+
     
     def test_inbox_comment_unknown_entry_returns_404(self):
         """Comment referencing an entry not on this node returns 404."""
