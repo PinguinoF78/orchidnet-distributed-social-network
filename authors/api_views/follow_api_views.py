@@ -182,7 +182,7 @@ def api_followers_list(request, id):
 
 # Remote nodes call these endpoints to check / update follow relationships across nodes; 
 # NodeBasicAuthentication validates their Node credentials (US 08.09).
-@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
 @permission_classes([IsAuthenticated])
 def api_following(request, id, fqid):
     """
@@ -257,6 +257,7 @@ def api_following(request, id, fqid):
 
                 if response.status_code not in [200, 201]:
                     return Response({"error": "Problem with foreign node of fqid author"}, status=404)
+                    # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
 
                 author.following.add(author_to_add)
 

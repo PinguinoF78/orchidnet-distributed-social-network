@@ -37,7 +37,7 @@ from rest_framework import status
 from drf_spectacular.types import OpenApiTypes
 from django.contrib import messages
 
-from .helpers import helper_post_detail, push_post_to_remote # all other functions that are not views
+from .helpers import helper_post_detail, push_post_to_remote, push_post_to_delete # all other functions that are not views
 
 # ────────────────────────────────────────────────────────────────
 # HTML / Browser views (non-API)
@@ -285,9 +285,11 @@ def home(request):
         # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st  
         current_author = request.user.author
         
-        posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.all()).distinct().order_by('-created_at')
+        Post.objects.filter(visibility=Post.Visibility.DELETED).update(is_deleted=True)     # posts that we sent via remote nodes and are now deleted updated
+        posts  = (Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).exclude(author_id__exact=current_author.id) | current_author.inbox.posts.filter(is_deleted=False)).distinct().order_by('-created_at')
     else:
         # select public posts that aren't deleted and order them by descending created_at
+        Post.objects.filter(visibility=Post.Visibility.DELETED).update(is_deleted=True)     # posts that we sent via remote nodes and are now deleted updated
         posts = Post.objects.filter(is_deleted=False).filter(visibility=Post.Visibility.PUBLIC).order_by('-created_at')
 
     # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
@@ -503,75 +505,6 @@ def unfollow(request, id):
         return redirect('author_profile', id=other.id)
 
 # Views for posts
-@login_required
-def edit_post(request, id, post_id):
-    """
-    Allows the author to edit their post. Authenticates the correct user has logged in.
-    Author can change visibility when editing.
-    """
-    author = get_object_or_404(Author, id=id)
-    post = get_object_or_404(Post, id=post_id, author=author)
-
-    # Ensure logged-in user matches author
-    if request.user.pk != author.user.pk:
-        return HttpResponseForbidden("You cannot edit a post for another author.")
-
-    if request.method == 'POST':
-        title = request.POST.get('title', '').strip()
-        type = request.POST.get('type')
-        if type == Post.Type.TEXT:
-            content = request.POST.get('content', '').strip()
-            contentType = "text/plain"
-            contentType = "text/plain"
-        elif type == Post.Type.COMMONMARK:
-            content = request.POST.get('content', '').strip()
-            contentType = "text/markdown"
-        elif type == Post.Type.IMAGE:
-            if request.FILES:
-                contentType = request.FILES['img'].contentType
-                content = base64.b64encode(request.FILES['img'].read()).decode('utf-8')
-            elif type == post.type:
-                contentType = post.contentType
-                content = post.content
-            else: 
-                content = None
-        new_visibility = request.POST.get('visibility', post.visibility)
-
-        if title and content:
-            if post.title != title or post.type != type or post.visibility != new_visibility or post.content != content:
-                post_edited = True
-            else:
-                post_edited = False
-            old_visibility = post.visibility
-            post.title = title
-            post.type = type
-            post.content = content
-            post.contentType = contentType
-            post.visibility = new_visibility
-            post.save()
-            if post_edited:
-                push_post_to_remote(post, author)
-
-            # Remove from inboxes if visibility is restricted
-            if old_visibility != new_visibility:
-                # Remove from all inboxes first
-                for user in Author.objects.all():
-                    if post in user.inbox.posts.all():
-                        user.inbox.posts.remove(post)
-
-            # Add to inboxes based on new visibility
-            if new_visibility == Post.Visibility.UNLISTED:
-                for follower in author.followers.all() | author.friends.all():
-                    follower.inbox.posts.add(post)
-            elif new_visibility == Post.Visibility.FRIENDS:
-                for friend in author.friends.all():
-                    friend.inbox.posts.add(post)
-
-            return redirect('post_detail', author.id, post.id)
-
-    return render(request, 'posts/edit_post.html', {'author': author, 'post': post, 'visibility_choices': Post.Visibility.choices, "type_choices": Post.Type.choices})
-
-
 # We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc. Can filter posts by visibility.
 @require_http_methods(["GET"])
 def post_list(request, id): 
@@ -609,7 +542,7 @@ def create_post(request, id):
         elif type == Post.Type.COMMONMARK:
             content = request.POST.get('content', '').strip()
             content_type = "text/markdown"
-        else:
+        else: # IMAGE
             # https://stackoverflow.com/questions/18747730/storing-images-in-db-using-django-models
             # https://www.geeksforgeeks.org/python/python-convert-image-to-string-and-vice-versa/
             # https://tutorialreference.com/python/examples/faq/python-how-to-convert-image-to-base64-string-and-viceversa 
@@ -620,13 +553,14 @@ def create_post(request, id):
 
         # basic validation
         if title and content:
+            # create & save post
             post = Post.objects.create(author=author, title=title, type=type, content=content, contentType=content_type, visibility=visibility)
-            push_post_to_remote(post, author) # for remote
-            # send to inbox
+            push_post_to_remote(post, author) # push to remote nodes after post is saved
+            # add to local inboxes based on visibility
             if visibility == Post.Visibility.UNLISTED:
                 for follower in author.followers.all() | author.friends.all():
                     follower.inbox.posts.add(post)
-            if visibility == Post.Visibility.FRIENDS:
+            elif visibility == Post.Visibility.FRIENDS:
                 for friend in author.friends.all():
                     friend.inbox.posts.add(post)
 
@@ -717,14 +651,14 @@ def delete_post(request, id, post_id):
 
     if request.method == 'POST':
         post.is_deleted = True      # maintains the deleted entry in the database, but no longer shown on posts list
-        post.visibility = Post.Visibility.DELETED
+        # post.visibility = Post.Visibility.DELETED
         post.save()
 
         # Remove from all inboxes
         recipient_inboxes = post.sent_to.all()
-        push_post_to_remote(post, author)
+        push_post_to_delete(post, author)   # remote
         
-        for inbox in recipient_inboxes:
+        for inbox in recipient_inboxes: # local
             inbox.posts.remove(post)
             
         return redirect('post_list', id=author.id)
@@ -793,11 +727,18 @@ def stream(request):
 
     # filter(is_deleted=False): deleted posts must never appear in the stream unless explicitly requested by admins, to preserve expected social network behavior & prevent showing "ghost" posts
     # order_by('-created_at'): minus sign sorts descending, ensuring newest posts appear 1st
-    posts = Post.objects.filter(
+    public_posts = Post.objects.filter(
         is_deleted=False
     ).filter(
         visibility=Post.Visibility.PUBLIC
     ).order_by('-created_at')
+
+    # Get posts that arrived in our inbox (this includes remote UNLISTED and FRIENDS posts 
+    # that were sent to us because we follow/friend the author)
+    inbox_posts = current_author.inbox.posts.filter(is_deleted=False)
+
+    # Combine them and remove duplicates, then sort newest first
+    posts = (public_posts | inbox_posts).distinct().order_by('-created_at')
 
     # Markdown rendering: posts stored as CommonMark must be converted to HTML before display, otherwise users would see raw markdown syntax instead of formatted content
     md = MarkdownIt('commonmark', {'breaks': True, 'html': True})
@@ -898,9 +839,16 @@ def discover(request):
                 authors_list = data.get("items", data.get("authors", []))
                 
                 for auth_data in authors_list:
+                    raw_host = auth_data.get("host", "").rstrip("/")  # remove trailing slash
+                    # ensure it ends with /api/
+                    if not raw_host.endswith("/api"):
+                        raw_host += "/api"
+                    normalized_host = raw_host + "/" 
+
                     author, created = Author.objects.get_or_create(api_url=auth_data.get("id"), defaults={
                         "url": auth_data.get("web", None),
-                        "host": auth_data.get("host"),
+                        # "host": auth_data.get("host"),
+                        "host": normalized_host,
                         "displayName": auth_data.get("displayName", "Unknown"),
                         "github": auth_data.get("github", ""),
                         "profileImage": auth_data.get("profileImage", ""),

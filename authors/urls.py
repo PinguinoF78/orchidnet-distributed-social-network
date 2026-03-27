@@ -146,6 +146,9 @@ urlpatterns = [
     
     # GET single author using fqid
     path('api/authors/<path:fqid>/', api_views.api_author_profile_fqid, name='api_author_profile_fqid'), 
+
+    # GET entry by fqid
+    path('api/entries/<path:fqid>/', api_views.api_entry_fqid, name='api_entry_fqid'),
     
     # Discover remote authors from other nodes
     path('discover/', template_views.discover, name='discover'),
