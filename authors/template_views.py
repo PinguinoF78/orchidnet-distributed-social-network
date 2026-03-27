@@ -839,8 +839,11 @@ def discover(request):
                 authors_list = data.get("items", data.get("authors", []))
                 
                 for auth_data in authors_list:
-                    raw_host = auth_data.get("host", "").rstrip("/")
-                    normalized_host = raw_host.removesuffix("/api")     # to always include /api/ at end
+                    raw_host = auth_data.get("host", "").rstrip("/")  # remove trailing slash
+                    # ensure it ends with /api/
+                    if not raw_host.endswith("/api"):
+                        raw_host += "/api"
+                    normalized_host = raw_host + "/" 
 
                     author, created = Author.objects.get_or_create(api_url=auth_data.get("id"), defaults={
                         "url": auth_data.get("web", None),
