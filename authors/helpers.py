@@ -174,7 +174,7 @@ def push_post_to_remote(post, author):
             continue
 
         # got help from Claude, Accessed 18 March 2026
-        inbox_url = urljoin(follower.api_url.rstrip('/') + '/', "inbox/")
+        inbox_url = urljoin(follower.api_url.rstrip('/') + '/', "inbox")
         try:
             response = requests.post(
                 inbox_url,
@@ -289,7 +289,7 @@ def push_post_to_delete(post, author):
             continue
 
         # got help from Claude, Accessed 18 March 2026
-        inbox_url = urljoin(follower.api_url.rstrip('/') + '/', "inbox/")
+        inbox_url = urljoin(follower.api_url.rstrip('/') + '/', "inbox")
         try:
             response = requests.post(
                 inbox_url,
