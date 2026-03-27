@@ -304,3 +304,109 @@ def push_post_to_delete(post, author):
         except requests.RequestException:
             # dont let a failed push crash the local operation
             pass
+
+def push_like_to_remote(like, liker_author, post):
+    """
+    Push a like to the post author's inbox if they are on a remote node.
+    Only fires when the post author lives on a different host than the liker.
+    """
+    from .models import Node
+    from authors.serializers import AuthorSerializer
+
+    post_author = post.author
+    # post is local, no push needed, the like is already in our DB
+    if post_author.host == liker_author.host:
+        return
+
+    node = Node.objects.filter(url=post_author.host, is_enabled=True).first()
+    if not node:
+        return
+
+    like_body = {
+        "type": "like",
+        "author": AuthorSerializer(liker_author).data,
+        "object": post.api_url,
+        "id": like.api_url,
+    }
+
+    inbox_url = f"{post_author.api_url}/inbox"
+    try:
+        requests.post(
+            inbox_url,
+            json=like_body,
+            auth=(node.username, node.password),
+            timeout=5,
+        )
+    except requests.RequestException:
+        pass
+
+
+def push_comment_like_to_remote(like, liker_author, comment):
+    """
+    Push a comment like to the post author's inbox if they are on a remote node.
+    """
+    from .models import Node
+    from authors.serializers import AuthorSerializer
+
+    post_author = comment.post.author
+    if post_author.host == liker_author.host:
+        return
+
+    node = Node.objects.filter(url=post_author.host, is_enabled=True).first()
+    if not node:
+        return
+
+    like_body = {
+        "type": "like",
+        "author": AuthorSerializer(liker_author).data,
+        "object": comment.api_url,
+        "id": like.api_url,
+    }
+
+    inbox_url = f"{post_author.api_url}/inbox"
+    try:
+        requests.post(
+            inbox_url,
+            json=like_body,
+            auth=(node.username, node.password),
+            timeout=5,
+        )
+    except requests.RequestException:
+        pass
+
+
+def push_comment_to_remote(comment, commenter_author, post):
+    """
+    Push a new comment to the post author's inbox if they are on a remote node.
+    """
+    from .models import Node
+    from authors.serializers import AuthorSerializer
+
+    post_author = post.author
+    if post_author.host == commenter_author.host:
+        return
+
+    node = Node.objects.filter(url=post_author.host, is_enabled=True).first()
+    if not node:
+        return
+
+    comment_body = {
+        "type": "comment",
+        "id": comment.api_url,
+        "author": AuthorSerializer(commenter_author).data,
+        "comment": comment.content,
+        "contentType": comment.contentType,
+        "published": comment.published.isoformat(),
+        "entry": post.api_url,
+    }
+
+    inbox_url = f"{post_author.api_url}/inbox"
+    try:
+        requests.post(
+            inbox_url,
+            json=comment_body,
+            auth=(node.username, node.password),
+            timeout=5,
+        )
+    except requests.RequestException:
+        pass

@@ -36,7 +36,8 @@ from rest_framework import status
 
 from drf_spectacular.types import OpenApiTypes
 
-from authors.helpers import serialize_like # all other functions that are not api views
+# from authors.helpers import serialize_like # all other functions that are not api views
+from authors.helpers import serialize_like, push_like_to_remote, push_comment_like_to_remote
 from authors.node_auth import NodeBasicAuthentication
 
 
@@ -62,6 +63,9 @@ def like_post(request, author_id, post_id):
     like, created = Like.objects.get_or_create(post=post, author=request.user.author)
     if not created:
         Like.objects.filter(id=str(like.id)).delete()
+    else:
+        # push to remote only when creating a new like, not when unliking
+        push_like_to_remote(like, request.user.author, post)
         
     return redirect(reverse('post_detail', args=[author_id, post_id]))
 
@@ -89,6 +93,8 @@ def like_comment(request, author_id, post_id, comment_id):
     like, created = Like.objects.get_or_create(comment=comment, author=request.user.author)
     if not created:
         Like.objects.filter(id=str(like.id)).delete()
+    else:
+        push_comment_like_to_remote(like, request.user.author, comment)
         
     return redirect(reverse('post_detail', args=[author_id, post_id]))
 
