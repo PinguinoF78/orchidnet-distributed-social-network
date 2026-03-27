@@ -839,9 +839,13 @@ def discover(request):
                 authors_list = data.get("items", data.get("authors", []))
                 
                 for auth_data in authors_list:
+                    raw_host = auth_data.get("host", "").rstrip("/")
+                    normalized_host = raw_host.removesuffix("/api")     # to always include /api/ at end
+
                     author, created = Author.objects.get_or_create(api_url=auth_data.get("id"), defaults={
                         "url": auth_data.get("web", None),
-                        "host": auth_data.get("host"),
+                        # "host": auth_data.get("host"),
+                        "host": normalized_host,
                         "displayName": auth_data.get("displayName", "Unknown"),
                         "github": auth_data.get("github", ""),
                         "profileImage": auth_data.get("profileImage", ""),
