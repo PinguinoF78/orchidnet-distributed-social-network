@@ -609,4 +609,59 @@ def entry_image_fqid(request, fqid):
         return HttpResponse(img, content_type=post.contentType)
     else:
         return JsonResponse({"error":"This post doesn't have an image file"}, status=404)
+    
+
+@extend_schema(
+    methods=["GET"],
+    summary="Get a specific entry by fqid",
+    description="""Retrieves full details of a single entry.
+    Visibility rules apply: FRIENDS entries only visible to friends, UNLISTED to anyone with the link.
+
+    Pagination: Not applicable — single entry.
+    """,
+    responses={
+        200: OpenApiResponse(
+            response=EntrySerializer,
+            description="Entry retrieved successfully.",
+            examples=[
+                OpenApiExample(
+                    name="Single entry response",
+                    value={
+                        "type": "entry",
+                        "id": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee/entries/a1b2c3d4-0000-0000-0000-000000000000",
+                        "title": "Hello World",
+                        "content": "This is my first entry to the world :D",
+                        "contentType": "text/plain",
+                        "visibility": "PUBLIC",
+                        "author": "http://127.0.0.1:8000/api/authors/c7d84ea2-27bb-44ba-8e9c-07bc149a88ee",
+                        "created_at": "2026-02-28T12:00:00Z"
+                    }
+                )
+            ]
+        ),
+        403: OpenApiResponse(description="You are not authorized."),
+        404: OpenApiResponse(description="Entry not found or already deleted.")
+    }
+)   
+@api_view(["GET"])
+@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@permission_classes([IsAuthenticated])
+def api_entry_fqid(request, fqid):
+    fqid = fqid.rstrip("/")
+    post = get_object_or_404(Post, api_url=fqid)
+    if post.visibility == Post.Visibility.DELETED or post.is_deleted:
+        return JsonResponse({"error":"Not found"}, status=404)
+    else:
+        if post.visibility == Post.Visibility.PUBLIC or post.visibility == Post.Visibility.UNLISTED:
+            return JsonResponse(EntrySerializer(post).data, status=200)
+        elif request.user and hasattr(request.user, "author"):
+            if request.user.author == post.author:
+                return JsonResponse(EntrySerializer(post).data, status=200)
+            elif post.visibility == Post.Visibility.FRIENDS and post.author.friends.filter(id=request.user.author.id).exists():
+                return JsonResponse(EntrySerializer(post).data, status=200)
+            else:
+                return JsonResponse({"error":"You are not authorized"}, status=403)
+            
+        else:
+            return JsonResponse({"error":"Not found"}, status=404)
 
