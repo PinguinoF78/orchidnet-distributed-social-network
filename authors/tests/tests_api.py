@@ -1763,6 +1763,25 @@ class APIInboxEntryAndCommentTests(TestCase):
             "contentType": "text/plain",
             "entry": post.api_url,
         }
+    
+
+    # test helper to build a like body for inbox POSTs
+    def _like_body(self, liker, object_api_url, like_api_url):
+        return {
+            "type": "like",
+            "id": like_api_url,
+            "author": {
+                "type": "author",
+                "id": liker.api_url,
+                "host": liker.host,
+                "displayName": liker.displayName,
+                "github": liker.github or "",
+                "profileImage": liker.profileImage or "",
+                "web": liker.url,
+            },
+            "object": object_api_url,
+        }
+    
 
     def test_inbox_entry_saved_to_db(self):
         """Entry POSTed to inbox is saved as a Post and added to inbox."""
@@ -1866,6 +1885,9 @@ class APIInboxEntryAndCommentTests(TestCase):
 
         self.assertEqual(Comment.objects.filter(api_url=comment_api_url).count(), 1)
 
+
+
+    
     def test_inbox_comment_unknown_entry_returns_404(self):
         """Comment referencing an entry not on this node returns 404."""
         self.client.login(username="inbox_remote", password="pw")
@@ -2144,6 +2166,53 @@ class PushToRemoteTests(TestCase):
         self.assertEqual(body["content"], "Hello remote")
         self.assertEqual(body["visibility"], "PUBLIC")
         self.assertIn("author", body)
+
+    # this test covers the case where a post 
+    # with existing comments and likes is pushed 
+    # to a remote follower, and ensures that the 
+    # push body includes those comments and likes 
+    # in the correct format with their src URLs, so 
+    # that the remote node can save them if it doesn't 
+    # already have them
+    @patch("authors.helpers.requests.post")
+    def test_push_body_includes_nested_comments_and_likes_src(self, mock_post):
+        from authors.helpers import push_post_to_remote
+
+        post = self._make_post(Post.Visibility.PUBLIC)
+        comment = Comment.objects.create(
+            author=self.author_local,
+            post=post,
+            content="A pushed comment",
+            contentType="text/plain",
+            api_url=f"{self.author_local.api_url}/commented/{uuid.uuid4()}",
+        )
+        post_like = Like.objects.create(
+            author=self.author_local,
+            post=post,
+            api_url=f"{self.author_local.api_url}/liked/{uuid.uuid4()}",
+        )
+        comment_like = Like.objects.create(
+            author=self.author_remote,
+            comment=comment,
+            api_url=f"{self.author_remote.api_url}/liked/{uuid.uuid4()}",
+        )
+
+        push_post_to_remote(post, self.author_local)
+
+        self.assertTrue(mock_post.called)
+        body = mock_post.call_args[1]["json"]
+        self.assertIn("comments", body)
+        self.assertIn("likes", body)
+
+        self.assertIn("src", body["comments"])
+        self.assertIn("src", body["likes"])
+        self.assertTrue(any(c.get("id") == comment.api_url for c in body["comments"]["src"]))
+        self.assertTrue(any(l.get("id") == post_like.api_url for l in body["likes"]["src"]))
+        pushed_comment = next(c for c in body["comments"]["src"] if c.get("id") == comment.api_url)
+        self.assertIn("likes", pushed_comment)
+        self.assertTrue(any(l.get("id") == comment_like.api_url for l in pushed_comment["likes"]["src"]))
+
+
 
 class NodeAdminTests(TestCase):
     def setUp(self):
