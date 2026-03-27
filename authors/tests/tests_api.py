@@ -813,6 +813,60 @@ class InboxLikeTests(TestCase):
         self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
         self.assertEqual(Like.objects.count(), 1)
 
+    
+    def test_like_via_inbox_remote_like_id_is_idempotent(self):
+        """
+        When remote like id is provided, api_url is used as canonical dedupe key.
+        """
+        self.client.login(username=self.rachel.user.username, password="pw")
+        like_id = f"{self.rachel.api_url}/liked/{uuid.uuid4()}"
+        payload = self._like_body(self.rachel, self.post)
+        payload["id"] = like_id
+
+        body = json.dumps(payload)
+        self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
+        self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
+
+        self.assertEqual(Like.objects.filter(api_url=like_id).count(), 1)
+        self.assertEqual(self.post.likes.count(), 1)
+
+    # test for a bug where the remote like ID was ignored 
+    # and duplicates were created on repeated delivery
+    def test_comment_like_via_inbox_remote_like_id_is_idempotent(self):
+        """
+        Duplicate delivery of the same remote comment-like payload is idempotent.
+        """
+        self.client.login(username=self.rachel.user.username, password="pw")
+        comment = Comment.objects.create(
+            author=self.alice,
+            post=self.post,
+            content="Original comment",
+            contentType="text/plain",
+        )
+        like_id = f"{self.rachel.api_url}/liked/{uuid.uuid4()}"
+        payload = {
+            "type": "like",
+            "id": like_id,
+            "author": {
+                "type": "author",
+                "id": self.rachel.api_url,
+                "host": self.rachel.host,
+                "displayName": self.rachel.displayName,
+                "github": self.rachel.github or "",
+                "profileImage": self.rachel.profileImage or "",
+                "web": self.rachel.url,
+            },
+            "object": comment.api_url,
+        }
+
+        body = json.dumps(payload)
+        self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
+        self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
+
+        self.assertEqual(Like.objects.filter(api_url=like_id).count(), 1)
+        self.assertEqual(comment.likes.count(), 1)
+
+
     def test_like_via_inbox_creates_remote_author_stub(self):
         """
         If the liker is not yet in the DB, a stub Author is created automatically.
