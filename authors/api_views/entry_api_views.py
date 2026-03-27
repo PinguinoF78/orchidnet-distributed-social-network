@@ -644,7 +644,7 @@ def entry_image_fqid(request, fqid):
     }
 )   
 @api_view(["GET"])
-@authentication_classes([NodeBasicAuthentication, SessionAuthentication, BasicAuthentication])
+@authentication_classes([SessionAuthentication, BasicAuthentication])
 @permission_classes([IsAuthenticated])
 def api_entry_fqid(request, fqid):
     fqid = fqid.rstrip("/")
