@@ -1929,6 +1929,38 @@ class APIInboxEntryAndCommentTests(TestCase):
         saved_post = Post.objects.get(api_url=post_api_url)
         self.assertTrue(Comment.objects.filter(api_url=comment_api_url, post=saved_post).exists())
 
+
+
+
+     def test_inbox_comment_with_embedded_likes_src_creates_comment_likes(self):
+        self.client.login(username="inbox_remote", password="pw")
+
+        local_post = Post.objects.create(
+            author=self.author_local,
+            title="Local Post",
+            content="content",
+            contentType="text/plain",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+        )
+        comment_api_url = f"{self.author_remote.api_url}/commented/{uuid.uuid4()}"
+        like_api_url = f"{self.author_remote.api_url}/liked/{uuid.uuid4()}"
+
+        body = self._comment_body(self.author_remote, local_post, comment_api_url)
+        body["likes"] = {
+            "type": "likes",
+            "id": f"{comment_api_url}/likes",
+            "src": [self._like_body(self.author_remote, comment_api_url, like_api_url)],
+        }
+
+        resp = self.client.post(self.inbox_url, data=json.dumps(body), content_type="application/json")
+        self.assertEqual(resp.status_code, 200)
+
+        saved_comment = Comment.objects.get(api_url=comment_api_url)
+        self.assertTrue(Like.objects.filter(api_url=like_api_url, comment=saved_comment).exists())  
+
+        
+         
     
     def test_inbox_comment_unknown_entry_returns_404(self):
         """Comment referencing an entry not on this node returns 404."""
