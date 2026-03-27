@@ -1959,8 +1959,46 @@ class APIInboxEntryAndCommentTests(TestCase):
         saved_comment = Comment.objects.get(api_url=comment_api_url)
         self.assertTrue(Like.objects.filter(api_url=like_api_url, comment=saved_comment).exists())  
 
+
+    def test_inbox_embedded_entry_idempotent_for_post_comment_and_like_api_urls(self):
+        self.client.login(username="inbox_remote", password="pw")
+
+        post_api_url = f"{self.author_remote.api_url}/entries/{uuid.uuid4()}"
+        post_web_url = f"{self.author_remote.url}/posts/{uuid.uuid4()}"
+        comment_api_url = f"{self.author_remote.api_url}/commented/{uuid.uuid4()}"
+        post_like_api_url = f"{self.author_remote.api_url}/liked/{uuid.uuid4()}"
+        comment_like_api_url = f"{self.author_remote.api_url}/liked/{uuid.uuid4()}"
+
+        body = self._entry_body(self.author_remote, post_api_url, post_web_url)
+        body["likes"] = {
+            "type": "likes",
+            "id": f"{post_api_url}/likes",
+            "src": [self._like_body(self.author_remote, post_api_url, post_like_api_url)],
+        }
+        comment_payload = self._comment_body(self.author_remote, Post(api_url=post_api_url), comment_api_url)
+        comment_payload["likes"] = {
+            "type": "likes",
+            "id": f"{comment_api_url}/likes",
+            "src": [self._like_body(self.author_remote, comment_api_url, comment_like_api_url)],
+        }
+        body["comments"] = {
+            "type": "comments",
+            "id": f"{post_api_url}/comments",
+            "src": [comment_payload],
+        }
+
+        payload = json.dumps(body)
+        first = self.client.post(self.inbox_url, data=payload, content_type="application/json")
+        second = self.client.post(self.inbox_url, data=payload, content_type="application/json")
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(Post.objects.filter(api_url=post_api_url).count(), 1)
+        self.assertEqual(Comment.objects.filter(api_url=comment_api_url).count(), 1)
+        self.assertEqual(Like.objects.filter(api_url=post_like_api_url).count(), 1)
+        self.assertEqual(Like.objects.filter(api_url=comment_like_api_url).count(), 1)
         
-         
+                 
     
     def test_inbox_comment_unknown_entry_returns_404(self):
         """Comment referencing an entry not on this node returns 404."""
