@@ -135,6 +135,7 @@ def api_authors_list(request):
     remote_authors = []
 
     for node in active_nodes:
+        # remote_url = f"{node.url.rstrip('/')}/authors/"
         node_base = node.url.rstrip('/')
         if not node_base.endswith('api'):
             node_base += '/api'
