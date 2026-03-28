@@ -411,7 +411,7 @@ def follow(request, id):
                 )
 
                 if response.status_code not in [200, 201]:
-                    return Response({"error": "Problem with foreign node of fqid author"}, status=404)
+                    return redirect('author_profile', id=author_to_add.id)
                     # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
 
                 if not author.followers.filter(api_url=author_to_add.api_url).exists():
@@ -433,9 +433,15 @@ def follow(request, id):
                 print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
                 if not author.followers.filter(api_url=author_to_add.api_url).exists():
                     author.following.add(author_to_add)
+                    posts_to_add = author_to_add.posts.filter(visibility=Post.Visibility.UNLISTED)
+                    for post in posts_to_add:
+                        author.inbox.posts.add(post)
                 else:
                     author.friends.add(author_to_add)
                     author.followers.remove(author_to_add)
+                    posts_to_add = author_to_add.posts.filter(visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
+                    for post in posts_to_add:
+                        author.inbox.posts.add(post)
             except Exception as e:
                 print(f"[FOLLOW] ERROR: {e}")
                 return redirect('author_profile', id=author_to_add.id)
