@@ -31,6 +31,7 @@ class PostAdmin(admin.ModelAdmin):
 @admin.register(Author)
 class AuthorAdmin(admin.ModelAdmin):
     readonly_fields = ('inbox',)
+    list_display = ('displayName', 'host')
 
 @admin.register(Node)
 class NodeAdmin(admin.ModelAdmin):

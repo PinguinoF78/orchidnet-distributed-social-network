@@ -307,7 +307,7 @@ def push_post_to_delete(post, author):
 
 def push_post_to_single_author(post, author):
     node = Node.objects.filter(url=author.host, is_enabled=True).first()
-    post_body = EntrySerializer(post)
+    post_body = EntrySerializer(post).data
     inbox_url = author.api_url.strip("/") + "/inbox"
     try:
         response = requests.post(

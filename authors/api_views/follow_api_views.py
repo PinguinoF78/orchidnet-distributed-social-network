@@ -264,9 +264,15 @@ def api_following(request, id, fqid):
 
                     if not author.followers.filter(api_url=author_to_add.api_url).exists():
                         author.following.add(author_to_add)
+                        posts_to_add = author_to_add.posts.filter(visibility=Post.Visibility.UNLISTED)
+                        for post in posts_to_add:
+                            author.inbox.posts.add(post)
                     else:
                         author.friends.add(author_to_add)
                         author.followers.remove(author_to_add)
+                        posts_to_add = author_to_add.posts.filter(visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
+                        for post in posts_to_add:
+                            author.inbox.posts.add(post)
 
                 except Node.DoesNotExist:
                     return Response({"error": "No enabled node found for this remote author"}, status=404)

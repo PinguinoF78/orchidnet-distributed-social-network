@@ -373,75 +373,131 @@ def follow_requests(request):
 @require_http_methods(["POST"])
 # Created with the help of Claude AI, Accessed March 23, 2026
 def follow(request, id):
-    actor = request.user.author
-    recipient = get_object_or_404(Author, id=id)
+    author = request.user.author # actor
+    author_to_add = get_object_or_404(Author, id=id) # recipient
 
-    parsed = urllib.parse.urlparse(recipient.api_url)
+    parsed = urllib.parse.urlparse(author_to_add.api_url)
     is_remote = parsed.netloc != request.get_host()
 
-    print(f"[FOLLOW] actor={actor.api_url}")
-    print(f"[FOLLOW] recipient={recipient.api_url}")
-    print(f"[FOLLOW] recipient.host={recipient.host}")
+    print(f"[FOLLOW] actor={author.api_url}")
+    print(f"[FOLLOW] recipient={author_to_add.api_url}")
+    print(f"[FOLLOW] recipient.host={author_to_add.host}")
     print(f"[FOLLOW] is_remote={is_remote}")
     print(f"[FOLLOW] request.get_host()={request.get_host()}")
 
-    if is_remote:
-        serializer = FollowRequestSerializer({
-            "actor": actor,
-            "object": recipient
-        })
-
-        print(f"[FOLLOW] follow request payload={serializer.data}")
-
-        try:
-            node = Node.objects.get(url=recipient.host, is_enabled=True)
-            print(f"[FOLLOW] found node={node.url}, username={node.username}")
-
-            inbox_url = f"{recipient.api_url.rstrip('/')}/inbox/"
-            print(f"[FOLLOW] posting to inbox_url={inbox_url}")
-
-            response = requests.post(
-                inbox_url,
-                json=serializer.data,
-                auth=(node.username, node.password)
-            )
-
-            print(f"[FOLLOW] response status: {response.status_code}")
-            print(f"[FOLLOW] response body: {response.text}")
-
-
-            if response.status_code not in [200, 201]:
-                messages.error(request, "Could not send follow request to remote author.")
-                return redirect('author_profile', id=recipient.id)
-
-            if not actor.followers.filter(api_url=recipient.api_url).exists():
-                actor.following.add(recipient)
-                posts_to_add = recipient.posts.filter(visibility=Post.Visibility.UNLISTED)
-                for post in posts_to_add:
-                    actor.inbox.posts.add(post)
-            else:
-                actor.friends.add(recipient)
-                actor.followers.remove(recipient)
-                posts_to_add = recipient.posts.filter(visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
-                for post in posts_to_add:
-                    actor.inbox.posts.add(post)
-            actor.save()
-
-        except Node.DoesNotExist:
-            messages.error(request, "No enabled node found for this remote author.")
-        except Exception as e:
-            print(f"[FOLLOW] ERROR remote follow failed: {e}")
-            messages.error(request, "Remote node unreachable.")
+    inbox, _ = Inbox.objects.get_or_create(author=author_to_add)
+    if (author.following.filter(api_url=author_to_add.api_url) | author.friends.filter(api_url=author_to_add.api_url)).exists():
+        return JsonResponse({"message": "Already following"}, status=200)
+    elif author_to_add.inbox.incoming_follow_requests.filter(id=author.id).exists():
+        return JsonResponse({"message": "Already requested"}, status=200)
     else:
-        print(f"[FOLLOW] local follow")
-        if not recipient.inbox.incoming_follow_requests.filter(id=actor.id).exists():
-            recipient.inbox.incoming_follow_requests.add(actor)
-            recipient.save()
-            print(f"[FOLLOW] added actor to recipient inbox follow requests")
-        else:
-            print(f"[FOLLOW] actor already in recipient inbox follow requests, skipping")
+        if is_remote:
+            try:
+                node = Node.objects.filter(url__icontains=parsed.netloc, is_enabled=True).first()
 
-    return redirect('author_profile', id=recipient.id)
+                serializer = FollowRequestSerializer({
+                    "actor": author,
+                    "object": author_to_add
+                })
+
+                inbox_url = f"{author_to_add.api_url.rstrip('/')}/inbox"
+                print(f"[FOLLOW] POST to inbox_url={inbox_url}")
+
+                response = requests.post(
+                    inbox_url,
+                    json=serializer.data,
+                    auth=(node.username, node.password),
+                    timeout=10
+                )
+
+                if response.status_code not in [200, 201]:
+                    return Response({"error": "Problem with foreign node of fqid author"}, status=404)
+                    # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
+
+                if not author.followers.filter(api_url=author_to_add.api_url).exists():
+                    author.following.add(author_to_add)
+                    posts_to_add = author_to_add.posts.filter(visibility=Post.Visibility.UNLISTED)
+                    for post in posts_to_add:
+                        author.inbox.posts.add(post)
+                else:
+                    author.friends.add(author_to_add)
+                    author.followers.remove(author_to_add)
+                    posts_to_add = author_to_add.posts.filter(visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
+                    for post in posts_to_add:
+                        author.inbox.posts.add(post)
+
+            except Node.DoesNotExist:
+                return Response({"error": "No enabled node found for this remote author"}, status=404)
+            except requests.exceptions.ChunkedEncodingError as e:
+                # Response truncated but POST likely delivered — treat as success
+                print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
+                if not author.followers.filter(api_url=author_to_add.api_url).exists():
+                    author.following.add(author_to_add)
+                else:
+                    author.friends.add(author_to_add)
+                    author.followers.remove(author_to_add)
+            except Exception as e:
+                print(f"[FOLLOW] ERROR: {e}")
+                return Response({"error": "Node not accessible"}, status=404)
+        else:   # local
+            author_to_add.inbox.incoming_follow_requests.add(author)
+    # if is_remote:
+    #     serializer = FollowRequestSerializer({
+    #         "actor": actor,
+    #         "object": recipient
+    #     })
+
+    #     print(f"[FOLLOW] follow request payload={serializer.data}")
+
+    #     try:
+    #         node = Node.objects.get(url=recipient.host, is_enabled=True)
+    #         print(f"[FOLLOW] found node={node.url}, username={node.username}")
+
+    #         inbox_url = f"{recipient.api_url.rstrip('/')}/inbox/"
+    #         print(f"[FOLLOW] posting to inbox_url={inbox_url}")
+
+    #         response = requests.post(
+    #             inbox_url,
+    #             json=serializer.data,
+    #             auth=(node.username, node.password)
+    #         )
+
+    #         print(f"[FOLLOW] response status: {response.status_code}")
+    #         print(f"[FOLLOW] response body: {response.text}")
+
+
+    #         if response.status_code not in [200, 201]:
+    #             messages.error(request, "Could not send follow request to remote author.")
+    #             return redirect('author_profile', id=recipient.id)
+
+    #         if not actor.followers.filter(api_url=recipient.api_url).exists():
+    #             actor.following.add(recipient)
+    #             posts_to_add = recipient.posts.filter(visibility=Post.Visibility.UNLISTED)
+    #             for post in posts_to_add:
+    #                 actor.inbox.posts.add(post)
+    #         else:
+    #             actor.friends.add(recipient)
+    #             actor.followers.remove(recipient)
+    #             posts_to_add = recipient.posts.filter(visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
+    #             for post in posts_to_add:
+    #                 actor.inbox.posts.add(post)
+    #         actor.save()
+
+    #     except Node.DoesNotExist:
+    #         messages.error(request, "No enabled node found for this remote author.")
+    #     except Exception as e:
+    #         print(f"[FOLLOW] ERROR remote follow failed: {e}")
+    #         messages.error(request, "Remote node unreachable.")
+    # else:
+    #     print(f"[FOLLOW] local follow")
+    #     if not recipient.inbox.incoming_follow_requests.filter(id=actor.id).exists():
+    #         recipient.inbox.incoming_follow_requests.add(actor)
+    #         recipient.save()
+    #         print(f"[FOLLOW] added actor to recipient inbox follow requests")
+    #     else:
+    #         print(f"[FOLLOW] actor already in recipient inbox follow requests, skipping")
+
+    return redirect('author_profile', id=author_to_add.id)
 
 @login_required
 @require_http_methods(["POST"])
