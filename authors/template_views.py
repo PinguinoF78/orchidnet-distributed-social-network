@@ -431,6 +431,9 @@ def follow(request, id):
                     posts_to_add = author_to_add.posts.filter(is_deleted=False, visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
                     for post in posts_to_add:
                         author.inbox.posts.add(post)
+                    send_posts = author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
+                    for post in send_posts:
+                        push_post_to_single_author(post, author_to_add)
 
             except Node.DoesNotExist:
                 return redirect('author_profile', id=author_to_add.id)
