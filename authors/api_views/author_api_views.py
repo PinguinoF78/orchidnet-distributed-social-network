@@ -131,37 +131,37 @@ def api_authors_list(request):
 
     # FETCH REMOTE AUTHORS
 
-    active_nodes = Node.objects.filter(is_enabled=True)
-    remote_authors = []
+    # active_nodes = Node.objects.filter(is_enabled=True)
+    # remote_authors = []
 
-    for node in active_nodes:
-        # remote_url = f"{node.url.rstrip('/')}/authors/"
-        node_base = node.url.rstrip('/')
-        if not node_base.endswith('api'):
-            node_base += '/api'
+    # for node in active_nodes:
+    #     # remote_url = f"{node.url.rstrip('/')}/authors/"
+    #    node_base = node.url.rstrip('/')
+    #    if not node_base.endswith('api'):
+    #        node_base += '/api'
             
-        remote_url = f"{node_base}/authors/"
+    #    remote_url = f"{node_base}/authors/"
         
-        try:
-            params = {'page': page, 'size': size}
-            auth_credentials = (node.username, node.password)
-            resp = requests.get(remote_url, auth=auth_credentials, params=params, timeout=3)
+    #     try:
+    #         params = {'page': page, 'size': size}
+    #         auth_credentials = (node.username, node.password)
+    #         resp = requests.get(remote_url, auth=auth_credentials, params=params, timeout=3)
             
-            if resp.status_code == 200:
-                data = resp.json()
-                if "items" in data:
-                    remote_authors.extend(data["items"])
-                elif "authors" in data:
-                    remote_authors.extend(data["authors"])
+    #         if resp.status_code == 200:
+    #             data = resp.json()
+    #             if "items" in data:
+    #                 remote_authors.extend(data["items"])
+    #             elif "authors" in data:
+    #                 remote_authors.extend(data["authors"])
                     
-        except requests.exceptions.RequestException:
-            continue
+    #     except requests.exceptions.RequestException:
+    #         continue
         
-    # Append the remote authors to the local ones
-    if "authors" in response_data:
-        response_data["authors"].extend(remote_authors)
-    elif "items" in response_data:
-        response_data["items"].extend(remote_authors)
+    # # Append the remote authors to the local ones
+    # if "authors" in response_data:
+    #     response_data["authors"].extend(remote_authors)
+    # elif "items" in response_data:
+    #     response_data["items"].extend(remote_authors)
 
     return Response(response_data, status=200)
 

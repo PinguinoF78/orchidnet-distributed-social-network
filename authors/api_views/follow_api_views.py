@@ -257,6 +257,7 @@ def api_following(request, id, fqid):
 
                 if response.status_code not in [200, 201]:
                     return Response({"error": "Problem with foreign node of fqid author"}, status=404)
+                    # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
 
                 author.following.add(author_to_add)
 

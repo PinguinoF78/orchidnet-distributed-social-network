@@ -815,6 +815,60 @@ class InboxLikeTests(TestCase):
         self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
         self.assertEqual(Like.objects.count(), 1)
 
+    
+    def test_like_via_inbox_remote_like_id_is_idempotent(self):
+        """
+        When remote like id is provided, api_url is used as canonical dedupe key.
+        """
+        self.client.login(username=self.rachel.user.username, password="pw")
+        like_id = f"{self.rachel.api_url}/liked/{uuid.uuid4()}"
+        payload = self._like_body(self.rachel, self.post)
+        payload["id"] = like_id
+
+        body = json.dumps(payload)
+        self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
+        self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
+
+        self.assertEqual(Like.objects.filter(api_url=like_id).count(), 1)
+        self.assertEqual(self.post.likes.count(), 1)
+
+    # test for a bug where the remote like ID was ignored 
+    # and duplicates were created on repeated delivery
+    def test_comment_like_via_inbox_remote_like_id_is_idempotent(self):
+        """
+        Duplicate delivery of the same remote comment-like payload is idempotent.
+        """
+        self.client.login(username=self.rachel.user.username, password="pw")
+        comment = Comment.objects.create(
+            author=self.alice,
+            post=self.post,
+            content="Original comment",
+            contentType="text/plain",
+        )
+        like_id = f"{self.rachel.api_url}/liked/{uuid.uuid4()}"
+        payload = {
+            "type": "like",
+            "id": like_id,
+            "author": {
+                "type": "author",
+                "id": self.rachel.api_url,
+                "host": self.rachel.host,
+                "displayName": self.rachel.displayName,
+                "github": self.rachel.github or "",
+                "profileImage": self.rachel.profileImage or "",
+                "web": self.rachel.url,
+            },
+            "object": comment.api_url,
+        }
+
+        body = json.dumps(payload)
+        self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
+        self.client.post(f"/api/authors/{self.alice.id}/inbox", data=body, content_type="application/json")
+
+        self.assertEqual(Like.objects.filter(api_url=like_id).count(), 1)
+        self.assertEqual(comment.likes.count(), 1)
+
+
     def test_like_via_inbox_creates_remote_author_stub(self):
         """
         If the liker is not yet in the DB, a stub Author is created automatically.
@@ -1609,6 +1663,25 @@ class APIInboxEntryAndCommentTests(TestCase):
             "contentType": "text/plain",
             "entry": post.api_url,
         }
+    
+
+    # test helper to build a like body for inbox POSTs
+    def _like_body(self, liker, object_api_url, like_api_url):
+        return {
+            "type": "like",
+            "id": like_api_url,
+            "author": {
+                "type": "author",
+                "id": liker.api_url,
+                "host": liker.host,
+                "displayName": liker.displayName,
+                "github": liker.github or "",
+                "profileImage": liker.profileImage or "",
+                "web": liker.url,
+            },
+            "object": object_api_url,
+        }
+    
 
     def test_inbox_entry_saved_to_db(self):
         """Entry POSTed to inbox is saved as a Post and added to inbox."""
@@ -1712,6 +1785,121 @@ class APIInboxEntryAndCommentTests(TestCase):
 
         self.assertEqual(Comment.objects.filter(api_url=comment_api_url).count(), 1)
 
+
+
+    def test_inbox_entry_with_embedded_likes_src_creates_post_likes(self):
+        self.client.login(username="inbox_remote", password="pw")
+
+        post_api_url = f"{self.author_remote.api_url}/entries/{uuid.uuid4()}"
+        post_web_url = f"{self.author_remote.url}/posts/{uuid.uuid4()}"
+        like_api_url = f"{self.author_remote.api_url}/liked/{uuid.uuid4()}"
+
+        body = self._entry_body(self.author_remote, post_api_url, post_web_url)
+        body["likes"] = {
+            "type": "likes",
+            "id": f"{post_api_url}/likes",
+            "src": [self._like_body(self.author_remote, post_api_url, like_api_url)],
+        }
+
+        resp = self.client.post(self.inbox_url, data=json.dumps(body), content_type="application/json")
+        self.assertEqual(resp.status_code, 200)
+
+        saved_post = Post.objects.get(api_url=post_api_url)
+        self.assertTrue(Like.objects.filter(api_url=like_api_url, post=saved_post).exists())
+
+
+
+    def test_inbox_entry_with_embedded_comments_src_creates_comments(self):
+        self.client.login(username="inbox_remote", password="pw")
+
+        post_api_url = f"{self.author_remote.api_url}/entries/{uuid.uuid4()}"
+        post_web_url = f"{self.author_remote.url}/posts/{uuid.uuid4()}"
+        comment_api_url = f"{self.author_remote.api_url}/commented/{uuid.uuid4()}"
+
+        body = self._entry_body(self.author_remote, post_api_url, post_web_url)
+        body["comments"] = {
+            "type": "comments",
+            "id": f"{post_api_url}/comments",
+            "src": [self._comment_body(self.author_remote, Post(api_url=post_api_url), comment_api_url)],
+        }
+
+        resp = self.client.post(self.inbox_url, data=json.dumps(body), content_type="application/json")
+        self.assertEqual(resp.status_code, 200)
+
+        saved_post = Post.objects.get(api_url=post_api_url)
+        self.assertTrue(Comment.objects.filter(api_url=comment_api_url, post=saved_post).exists())
+
+
+
+
+    def test_inbox_comment_with_embedded_likes_src_creates_comment_likes(self):
+        self.client.login(username="inbox_remote", password="pw")
+
+        local_post = Post.objects.create(
+            author=self.author_local,
+            title="Local Post",
+            content="content",
+            contentType="text/plain",
+            visibility=Post.Visibility.PUBLIC,
+            type=Post.Type.TEXT,
+        )
+        comment_api_url = f"{self.author_remote.api_url}/commented/{uuid.uuid4()}"
+        like_api_url = f"{self.author_remote.api_url}/liked/{uuid.uuid4()}"
+
+        body = self._comment_body(self.author_remote, local_post, comment_api_url)
+        body["likes"] = {
+            "type": "likes",
+            "id": f"{comment_api_url}/likes",
+            "src": [self._like_body(self.author_remote, comment_api_url, like_api_url)],
+        }
+
+        resp = self.client.post(self.inbox_url, data=json.dumps(body), content_type="application/json")
+        self.assertEqual(resp.status_code, 200)
+
+        saved_comment = Comment.objects.get(api_url=comment_api_url)
+        self.assertTrue(Like.objects.filter(api_url=like_api_url, comment=saved_comment).exists())  
+
+
+    def test_inbox_embedded_entry_idempotent_for_post_comment_and_like_api_urls(self):
+        self.client.login(username="inbox_remote", password="pw")
+
+        post_api_url = f"{self.author_remote.api_url}/entries/{uuid.uuid4()}"
+        post_web_url = f"{self.author_remote.url}/posts/{uuid.uuid4()}"
+        comment_api_url = f"{self.author_remote.api_url}/commented/{uuid.uuid4()}"
+        post_like_api_url = f"{self.author_remote.api_url}/liked/{uuid.uuid4()}"
+        comment_like_api_url = f"{self.author_remote.api_url}/liked/{uuid.uuid4()}"
+
+        body = self._entry_body(self.author_remote, post_api_url, post_web_url)
+        body["likes"] = {
+            "type": "likes",
+            "id": f"{post_api_url}/likes",
+            "src": [self._like_body(self.author_remote, post_api_url, post_like_api_url)],
+        }
+        comment_payload = self._comment_body(self.author_remote, Post(api_url=post_api_url), comment_api_url)
+        comment_payload["likes"] = {
+            "type": "likes",
+            "id": f"{comment_api_url}/likes",
+            "src": [self._like_body(self.author_remote, comment_api_url, comment_like_api_url)],
+        }
+        body["comments"] = {
+            "type": "comments",
+            "id": f"{post_api_url}/comments",
+            "src": [comment_payload],
+        }
+
+        payload = json.dumps(body)
+        first = self.client.post(self.inbox_url, data=payload, content_type="application/json")
+        second = self.client.post(self.inbox_url, data=payload, content_type="application/json")
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(Post.objects.filter(api_url=post_api_url).count(), 1)
+        self.assertEqual(Comment.objects.filter(api_url=comment_api_url).count(), 1)
+        self.assertEqual(Like.objects.filter(api_url=post_like_api_url).count(), 1)
+        self.assertEqual(Like.objects.filter(api_url=comment_like_api_url).count(), 1)
+
+
+    
     def test_inbox_comment_unknown_entry_returns_404(self):
         """Comment referencing an entry not on this node returns 404."""
         self.client.force_login(user=self.user_remote)
@@ -1990,6 +2178,53 @@ class PushToRemoteTests(TestCase):
         self.assertEqual(body["content"], "Hello remote")
         self.assertEqual(body["visibility"], "PUBLIC")
         self.assertIn("author", body)
+
+    # this test covers the case where a post 
+    # with existing comments and likes is pushed 
+    # to a remote follower, and ensures that the 
+    # push body includes those comments and likes 
+    # in the correct format with their src URLs, so 
+    # that the remote node can save them if it doesn't 
+    # already have them
+    @patch("authors.helpers.requests.post")
+    def test_push_body_includes_nested_comments_and_likes_src(self, mock_post):
+        from authors.helpers import push_post_to_remote
+
+        post = self._make_post(Post.Visibility.PUBLIC)
+        comment = Comment.objects.create(
+            author=self.author_local,
+            post=post,
+            content="A pushed comment",
+            contentType="text/plain",
+            api_url=f"{self.author_local.api_url}/commented/{uuid.uuid4()}",
+        )
+        post_like = Like.objects.create(
+            author=self.author_local,
+            post=post,
+            api_url=f"{self.author_local.api_url}/liked/{uuid.uuid4()}",
+        )
+        comment_like = Like.objects.create(
+            author=self.author_remote,
+            comment=comment,
+            api_url=f"{self.author_remote.api_url}/liked/{uuid.uuid4()}",
+        )
+
+        push_post_to_remote(post, self.author_local)
+
+        self.assertTrue(mock_post.called)
+        body = mock_post.call_args[1]["json"]
+        self.assertIn("comments", body)
+        self.assertIn("likes", body)
+
+        self.assertIn("src", body["comments"])
+        self.assertIn("src", body["likes"])
+        self.assertTrue(any(c.get("id") == comment.api_url for c in body["comments"]["src"]))
+        self.assertTrue(any(l.get("id") == post_like.api_url for l in body["likes"]["src"]))
+        pushed_comment = next(c for c in body["comments"]["src"] if c.get("id") == comment.api_url)
+        self.assertIn("likes", pushed_comment)
+        self.assertTrue(any(l.get("id") == comment_like.api_url for l in pushed_comment["likes"]["src"]))
+
+
 
 class NodeAdminTests(TestCase):
     def setUp(self):

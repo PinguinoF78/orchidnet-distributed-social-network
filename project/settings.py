@@ -135,7 +135,7 @@ USE_TZ = True
 
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATIC_URL = "/static/"
-
+RESTART_TRIGGER=1
 LOGIN_URL = "login"
 
 # Swagger / OpenAPI configuration

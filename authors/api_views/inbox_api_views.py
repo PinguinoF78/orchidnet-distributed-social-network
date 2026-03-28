@@ -196,21 +196,30 @@ def api_inbox(request, id):
          
     if type_str == "like":
         author_data = body.get("author", {})
-        api_url = author_data.get("id") 
-        
-        if not api_url:
+
+        # US 08.16: Uses full api url as author identifier not just uuid,
+        # to avoid collisions between nodes with the same uuids
+        liker_api_url = (author_data.get("id") or "").rstrip("/")
+
+        if not liker_api_url:
+        # 
             return JsonResponse({"error": "Missing author ID"}, status=400)
-        
-        object_url = body.get("object")
+        # get_or_create the author to ensure we have a local Author object for 
+        # the liker which is needed for the Like foreign key
+        object_url = (body.get("object") or "").rstrip("/")
         if not object_url:
             return JsonResponse({"error": "Missing 'object' field in Like object"}, status=400)
 
         remote_author, created = Author.objects.get_or_create(
-            api_url=api_url,
+            # US 08.16: Uses full api url as unique identifier for remote 
+            # authors to prevent collisions across nodes not just uuid
+            api_url=liker_api_url,
             defaults={
                 "displayName": author_data.get("displayName", "Unknown"),
-                "host": author_data.get("host"),
-                "url": author_data.get("web"),
+                # Stores url if available, otherwise fall back to the api 
+                # url which is not ideal but ensures we have something to link to
+                "host": author_data.get("host", ""),
+                "url": author_data.get("web", liker_api_url),
             }
         )
         
@@ -218,21 +227,36 @@ def api_inbox(request, id):
             Inbox.objects.get_or_create(author=remote_author)
         target_entry = Post.objects.filter(api_url=object_url).first()
         target_comment = Comment.objects.filter(api_url=object_url).first()
-        if target_entry==None and target_comment==None:
+        if target_entry is None and target_comment is None:
             return JsonResponse({"error": "Object does not exist"}, status=404)
         try:
-            like, created = Like.objects.get_or_create(
-                api_url=body.get("id"), 
-                defaults={
-                    "author": remote_author,
-                    "post": target_entry,
-                    "comment": target_comment
-                }
-            )
+            # US 08.16: Like objects can be uniquely identified by their 
+            # api url if provided which prevents duplicates if the same like 
+            # is sent multiple times due to retries or from different nodes. 
+            like_api_url = (body.get("id") or "").rstrip("/")
+            if like_api_url:
+                Like.objects.get_or_create(
+                    api_url=like_api_url,
+                    defaults={
+                        "author": remote_author,
+                        "post": target_entry,
+                        "comment": target_comment,
+                    },
+                )
+            else:
+                Like.objects.get_or_create(
+                    author=remote_author,
+                    post=target_entry,
+                    comment=target_comment,
+                )
+            # If no API URL is provided for the like, we fall back to matching 
+            # by author and target, which may create duplicates but ensures the 
+            # like is still recorded
             return JsonResponse({"message": "Like received"}, status=200)
 
         except Exception as e:
-            # If the database unique constraints fail or other issues occur
+            # keep compatibility with local unique constraints while preferring
+            # remote object id when provided
             return JsonResponse({"message": "Like could not be processed locally", "error": str(e)}, status=400)
     
     if type_str == "entry":
@@ -275,6 +299,91 @@ def api_inbox(request, id):
             post.visibility = incoming_visibility
             post.setType()
             post.save()
+
+
+            # Handle nested likes and comments in the entry body (US 08.09)
+            # this allows remote nodes to include likes and comments when they POST an entry, 
+            # so the receiving node can save them without needing separate API calls.
+            post_likes = body.get("likes", {}).get("src", [])
+            comments = body.get("comments", {}).get("src", [])
+
+            def _get_or_create_author(author_payload):
+                if not isinstance(author_payload, dict):
+                    return None
+
+                author_api_url = author_payload.get("id")
+                if not author_api_url:
+                    return None
+
+                remote_author, _ = Author.objects.get_or_create(
+                    api_url=author_api_url,
+                    defaults={
+                        "url": author_payload.get("web", ""),
+                        "host": author_payload.get("host", ""),
+                        "displayName": author_payload.get("displayName", "Unknown"),
+                        "github": author_payload.get("github", ""),
+                        "profileImage": author_payload.get("profileImage", ""),
+                    },
+                )
+                Inbox.objects.get_or_create(author=remote_author)
+                return remote_author
+
+            if isinstance(post_likes, list):
+                for like_payload in post_likes:
+                    if not isinstance(like_payload, dict):
+                        continue
+                    like_id = like_payload.get("id")
+                    like_author = _get_or_create_author(like_payload.get("author", {}))
+                    if not like_id or like_author is None:
+                        continue
+                    Like.objects.get_or_create(
+                        api_url=like_id,
+                        defaults={
+                            "author": like_author,
+                            "post": post,
+                        },
+                    )
+
+            if isinstance(comments, list):
+                for comment_payload in comments:
+                    if not isinstance(comment_payload, dict):
+                        continue
+                    comment_id = comment_payload.get("id")
+                    comment_author = _get_or_create_author(comment_payload.get("author", {}))
+                    if not comment_id or comment_author is None:
+                        continue
+
+                    saved_comment, _ = Comment.objects.get_or_create(
+                        api_url=comment_id,
+                        defaults={
+                            "author": comment_author,
+                            "post": post,
+                            "content": comment_payload.get("comment", ""),
+                            "contentType": comment_payload.get("contentType", "text/plain"),
+                        },
+                    )
+
+                    comment_likes = comment_payload.get("likes", {}).get("src", [])
+                    if not isinstance(comment_likes, list):
+                        continue
+
+                    for comment_like_payload in comment_likes:
+                        if not isinstance(comment_like_payload, dict):
+                            continue
+                        comment_like_id = comment_like_payload.get("id")
+                        comment_like_author = _get_or_create_author(comment_like_payload.get("author", {}))
+                        if not comment_like_id or comment_like_author is None:
+                            continue
+
+                        Like.objects.get_or_create(
+                            api_url=comment_like_id,
+                            defaults={
+                                "author": comment_like_author,
+                                "comment": saved_comment,
+                            },
+                        )
+
+
             # only add to inbox if still following/friends
             # if post.visibility == Post.Visibility.PUBLIC:
             #     author.inbox.posts.add(post)
@@ -323,7 +432,7 @@ def api_inbox(request, id):
             comment_api_url = (body.get("id") or "").rstrip("/")
             if not comment_api_url:
                 return JsonResponse({"error": "Missing comment id"}, status=400)
-            Comment.objects.get_or_create(
+            saved_comment, _ = Comment.objects.get_or_create(
                 api_url=comment_api_url,
                 defaults={
                     "author": commenter,
@@ -332,6 +441,40 @@ def api_inbox(request, id):
                     "contentType": body.get("contentType", "text/plain"),
                 }
             )
+
+            # added for persist embedded likes on this incoming comment
+            comment_likes = body.get("likes", {}).get("src", [])
+            if isinstance(comment_likes, list):
+                for like_payload in comment_likes:
+                    if not isinstance(like_payload, dict):
+                        continue
+
+                    like_id = (like_payload.get("id") or "").rstrip("/")
+                    like_author_data = like_payload.get("author", {})
+                    like_author_api_url = (like_author_data.get("id") or "").rstrip("/")
+                    if not like_id or not like_author_api_url:
+                        continue
+
+                    liker, _ = Author.objects.get_or_create(
+                        api_url=like_author_api_url,
+                        defaults={
+                            "url": like_author_data.get("web", like_author_api_url),
+                            "host": like_author_data.get("host", ""),
+                            "displayName": like_author_data.get("displayName", "Unknown"),
+                            "github": like_author_data.get("github", ""),
+                            "profileImage": like_author_data.get("profileImage", ""),
+                        },
+                    )
+                    Inbox.objects.get_or_create(author=liker)
+
+                    Like.objects.get_or_create(
+                        api_url=like_id,
+                        defaults={
+                            "author": liker,
+                            "comment": saved_comment,
+                        },
+                    )
+
             return JsonResponse({"message": "Comment saved"}, status=200)
         except Exception as e:
             return JsonResponse({"error": f"Incorrect comment json: {e}"}, status=400)
