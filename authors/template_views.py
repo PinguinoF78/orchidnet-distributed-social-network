@@ -428,7 +428,7 @@ def follow(request, id):
                 else:
                     author.friends.add(author_to_add)
                     author.followers.remove(author_to_add)
-                    posts_to_add = author_to_add.posts.filter(visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
+                    posts_to_add = author_to_add.posts.filter(is_deleted=False, visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
                     for post in posts_to_add:
                         author.inbox.posts.add(post)
 
@@ -439,15 +439,18 @@ def follow(request, id):
                 print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
                 if not author.followers.filter(api_url=author_to_add.api_url).exists():
                     author.following.add(author_to_add)
-                    posts_to_add = author_to_add.posts.filter(visibility=Post.Visibility.UNLISTED)
+                    posts_to_add = author_to_add.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED)
                     for post in posts_to_add:
                         author.inbox.posts.add(post)
                 else:
                     author.friends.add(author_to_add)
                     author.followers.remove(author_to_add)
-                    posts_to_add = author_to_add.posts.filter(visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
+                    posts_to_add = author_to_add.posts.filter(is_deleted=False, visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
                     for post in posts_to_add:
                         author.inbox.posts.add(post)
+                    send_posts = author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
+                    for post in send_posts:
+                        push_post_to_single_author(post, author_to_add)
             except Exception as e:
                 print(f"[FOLLOW] ERROR: {e}")
                 return redirect('author_profile', id=author_to_add.id)
