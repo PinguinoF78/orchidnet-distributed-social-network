@@ -62,6 +62,7 @@ urlpatterns = [
     # Public view of another author's followers / following (no friends)
     path('followers/<uuid:id>/', template_views.my_followers, name='followers'),
     path('following/<uuid:id>/', template_views.my_following, name='following'),
+    path('friends/<uuid:id>', template_views.my_friends, name='friends'),
     # No public path for friends, keep it private to owner only
     
     # ────────────────────────────────────────────────────────────────

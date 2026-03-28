@@ -843,12 +843,9 @@ def stream(request):
     })
 
 @login_required
-@login_required
-def my_followers(request, id=None, fqid=None):
-    if fqid:
-        # Extract UUID from the end of the FQID URL
-        author_id = fqid.rstrip('/').split('/')[-1]
-        author = get_object_or_404(Author, id=author_id)
+def my_followers(request, id=None):
+    if id:
+        author = get_object_or_404(Author, id=id)
         title = f"{author.displayName}'s Followers"
     else:
         author = request.user.author
@@ -862,10 +859,9 @@ def my_followers(request, id=None, fqid=None):
     })
 
 @login_required
-def my_following(request, id=None, fqid=None):
-    if fqid:
-        author_id = fqid.rstrip('/').split('/')[-1]
-        author = get_object_or_404(Author, id=author_id)
+def my_following(request, id=None):
+    if id:
+        author = get_object_or_404(Author, id=id)
         title = f"{author.displayName}'s Following"
     else:
         author = request.user.author
@@ -880,20 +876,14 @@ def my_following(request, id=None, fqid=None):
 
 @login_required
 def my_friends(request, id=None):
-    """
-    US 06.08: Display list of my friends (mutual follow).
-    Node maintains friends list for visibility rules.
-    - Only accessible for the logged-in user (no public id param).
-    - Friends are private -> redirect or 404 if id provided.
-    """
     if id:
-        # Friends are private -> deny access to others' friends list
-        return render(request, 'authors/error.html', {'message': 'Friends list is private.'}, status=403)
+        author = get_object_or_404(Author, id=id)
+        title = f"{author.displayName}'s Friends"
+    else:
+        author = request.user.author
+        title = "My Friends"
 
-    author = request.user.author
-    title = "My Friends"
     friends = author.friends.all()
-
     return render(request, 'authors/friends.html', {
         'friends': friends,
         'title': title,
