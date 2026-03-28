@@ -427,10 +427,10 @@ def follow(request, id):
                         author.inbox.posts.add(post)
 
             except Node.DoesNotExist:
-                return Response({"error": "No enabled node found for this remote author"}, status=404)
+                return redirect('author_profile', id=author_to_add.id)
             except requests.exceptions.ChunkedEncodingError as e:
                 # Response truncated but POST likely delivered — treat as success
-                print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
+                return redirect('author_profile', id=author_to_add.id)
                 if not author.followers.filter(api_url=author_to_add.api_url).exists():
                     author.following.add(author_to_add)
                 else:
@@ -438,7 +438,7 @@ def follow(request, id):
                     author.followers.remove(author_to_add)
             except Exception as e:
                 print(f"[FOLLOW] ERROR: {e}")
-                return Response({"error": "Node not accessible"}, status=404)
+                return redirect('author_profile', id=author_to_add.id)
         else:   # local
             author_to_add.inbox.incoming_follow_requests.add(author)
     # if is_remote:
