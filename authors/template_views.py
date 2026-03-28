@@ -37,7 +37,7 @@ from rest_framework import status
 from drf_spectacular.types import OpenApiTypes
 from django.contrib import messages
 
-from .helpers import helper_post_detail, push_post_to_remote, push_post_to_delete, follow_operation_local_and_remote # all other functions that are not views
+from .helpers import helper_post_detail, push_post_to_remote, push_post_to_delete, push_post_to_single_author, follow_operation_local_and_remote # all other functions that are not views
 
 # ────────────────────────────────────────────────────────────────
 # HTML / Browser views (non-API)
