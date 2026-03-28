@@ -326,28 +326,30 @@ def follow_requests(request):
                 user_author.friends.add(request_author)
 
                 # Add friend's unlisted and friends posts to inbox if not already present
-                friend_posts = user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
-                posts = friend_posts.union(user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED))
+                # friend_posts = user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
+                # posts = friend_posts.union(user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED))
+                posts = user_author.posts.filter(is_deleted=False)
 
                 for post in posts:
                     if post not in request_author.inbox.posts.all():
                         request_author.inbox.posts.add(post)
+                        user_author.inbox.posts.add(post)  # Since the users are both friends now, existing posts must also be sent to user's inbox
                         if is_remote:
                             push_post_to_single_author(post, request_author)
 
                 # Since the users are both friends now, existing posts must also be sent to user's inbox
-                friend_posts = request_author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
-                posts = friend_posts.union(request_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED))
+                # friend_posts = request_author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
+                # posts = friend_posts.union(request_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED))
 
-                for post in posts:
-                    if post not in user_author.inbox.posts.all():
-                        user_author.inbox.posts.add(post)
+                # for post in posts:
+                #     if post not in user_author.inbox.posts.all():
+                #         user_author.inbox.posts.add(post)
 
             else:   # request author becomes a follower and can view unlisted posts 
                 user_author.followers.add(request_author)
 
                 # Add their unlisted posts to request_author inbox if not already present
-                unlisted_posts = user_author.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED)
+                unlisted_posts = user_author.posts.filter(is_deleted=False, visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.PUBLIC])
                 
                 for post in unlisted_posts:
                     if post not in request_author.inbox.posts.all():
