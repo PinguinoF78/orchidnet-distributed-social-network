@@ -430,7 +430,7 @@ def follow(request, id):
                 return redirect('author_profile', id=author_to_add.id)
             except requests.exceptions.ChunkedEncodingError as e:
                 # Response truncated but POST likely delivered — treat as success
-                return redirect('author_profile', id=author_to_add.id)
+                print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
                 if not author.followers.filter(api_url=author_to_add.api_url).exists():
                     author.following.add(author_to_add)
                 else:
