@@ -37,7 +37,7 @@ from rest_framework import status
 from drf_spectacular.types import OpenApiTypes
 from django.contrib import messages
 
-from .helpers import helper_post_detail, push_post_to_remote, push_post_to_delete, push_post_to_single_author # all other functions that are not views
+from .helpers import helper_post_detail, push_post_to_remote, push_post_to_delete, follow_operation_local_and_remote # all other functions that are not views
 
 # ────────────────────────────────────────────────────────────────
 # HTML / Browser views (non-API)
@@ -420,40 +420,16 @@ def follow(request, id):
                     return redirect('author_profile', id=author_to_add.id)
                     # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
 
-                if not author.followers.filter(api_url=author_to_add.api_url).exists():
-                    author.following.add(author_to_add)
-                    posts_to_add = author_to_add.posts.filter(visibility=Post.Visibility.UNLISTED)
-                    for post in posts_to_add:
-                        author.inbox.posts.add(post)
-                else:
-                    author.friends.add(author_to_add)
-                    author.followers.remove(author_to_add)
-                    posts_to_add = author_to_add.posts.filter(is_deleted=False, visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
-                    for post in posts_to_add:
-                        author.inbox.posts.add(post)
-                    send_posts = author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
-                    for post in send_posts:
-                        push_post_to_single_author(post, author_to_add)
+                follow_operation_local_and_remote(author, author_to_add)
 
             except Node.DoesNotExist:
                 return redirect('author_profile', id=author_to_add.id)
             except requests.exceptions.ChunkedEncodingError as e:
                 # Response truncated but POST likely delivered — treat as success
                 print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
-                if not author.followers.filter(api_url=author_to_add.api_url).exists():
-                    author.following.add(author_to_add)
-                    posts_to_add = author_to_add.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED)
-                    for post in posts_to_add:
-                        author.inbox.posts.add(post)
-                else:
-                    author.friends.add(author_to_add)
-                    author.followers.remove(author_to_add)
-                    posts_to_add = author_to_add.posts.filter(is_deleted=False, visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
-                    for post in posts_to_add:
-                        author.inbox.posts.add(post)
-                    send_posts = author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
-                    for post in send_posts:
-                        push_post_to_single_author(post, author_to_add)
+
+                follow_operation_local_and_remote(author, author_to_add)
+
             except Exception as e:
                 print(f"[FOLLOW] ERROR: {e}")
                 return redirect('author_profile', id=author_to_add.id)

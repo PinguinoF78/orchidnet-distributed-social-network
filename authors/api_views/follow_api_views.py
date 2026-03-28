@@ -33,7 +33,7 @@ from authors.serializers import AuthorSerializer, EntrySerializer, FollowRequest
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
-from authors.helpers import get_or_fetch_author
+from authors.helpers import get_or_fetch_author, follow_operation_local_and_remote
 
 from drf_spectacular.types import OpenApiTypes
 from authors.node_auth import NodeBasicAuthentication
@@ -262,28 +262,14 @@ def api_following(request, id, fqid):
                         return Response({"error": "Problem with foreign node of fqid author"}, status=404)
                         # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
 
-                    if not author.followers.filter(api_url=author_to_add.api_url).exists():
-                        author.following.add(author_to_add)
-                        posts_to_add = author_to_add.posts.filter(visibility=Post.Visibility.UNLISTED)
-                        for post in posts_to_add:
-                            author.inbox.posts.add(post)
-                    else:
-                        author.friends.add(author_to_add)
-                        author.followers.remove(author_to_add)
-                        posts_to_add = author_to_add.posts.filter(visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
-                        for post in posts_to_add:
-                            author.inbox.posts.add(post)
+                    follow_operation_local_and_remote(author, author_to_add)
 
                 except Node.DoesNotExist:
                     return Response({"error": "No enabled node found for this remote author"}, status=404)
                 except requests.exceptions.ChunkedEncodingError as e:
                     # Response truncated but POST likely delivered — treat as success
                     print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
-                    if not author.followers.filter(api_url=author_to_add.api_url).exists():
-                        author.following.add(author_to_add)
-                    else:
-                        author.friends.add(author_to_add)
-                        author.followers.remove(author_to_add)
+                    follow_operation_local_and_remote(author, author_to_add)
                 except Exception as e:
                     print(f"[FOLLOW] ERROR: {e}")
                     return Response({"error": "Node not accessible"}, status=404)

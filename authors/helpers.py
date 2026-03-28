@@ -323,3 +323,25 @@ def push_post_to_single_author(post, author):
     except requests.RequestException:
         # dont let a failed push crash the local operation
         pass
+
+def follow_operation_local_and_remote(actor, recipient):
+    """
+    Requires the objects.
+    Doesn't check if the operation is needed.
+    :param actor
+    :param recipient
+    """
+    if not actor.followers.filter(api_url=recipient.api_url).exists():
+        actor.following.add(recipient)
+        posts_to_add = recipient.posts.filter(is_deleted=False, visibility=Post.Visibility.UNLISTED)
+        for post in posts_to_add:
+            actor.inbox.posts.add(post)
+    else:
+        actor.friends.add(recipient)
+        actor.followers.remove(recipient)
+        posts_to_add = recipient.posts.filter(is_deleted=False, visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
+        for post in posts_to_add:
+            actor.inbox.posts.add(post)
+        send_posts = actor.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
+        for post in send_posts:
+            push_post_to_single_author(post, recipient)
