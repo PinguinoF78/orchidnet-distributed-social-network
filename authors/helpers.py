@@ -304,3 +304,22 @@ def push_post_to_delete(post, author):
         except requests.RequestException:
             # dont let a failed push crash the local operation
             pass
+
+def push_post_to_single_author(post, author):
+    node = Node.objects.filter(url=author.host, is_enabled=True).first()
+    post_body = EntrySerializer(post)
+    inbox_url = author.api_url.strip("/") + "/inbox"
+    try:
+        response = requests.post(
+            inbox_url,
+            json=post_body,
+            auth=(node.username, node.password),
+            timeout=5,
+        )
+        print("PUSHING POST TO DELETE")
+        print("Inbox URL:", inbox_url)
+        print("Payload:", post_body)
+        print("Response:", response.status_code, response.text)
+    except requests.RequestException:
+        # dont let a failed push crash the local operation
+        pass

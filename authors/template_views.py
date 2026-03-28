@@ -37,7 +37,7 @@ from rest_framework import status
 from drf_spectacular.types import OpenApiTypes
 from django.contrib import messages
 
-from .helpers import helper_post_detail, push_post_to_remote, push_post_to_delete # all other functions that are not views
+from .helpers import helper_post_detail, push_post_to_remote, push_post_to_delete, push_post_to_single_author # all other functions that are not views
 
 # ────────────────────────────────────────────────────────────────
 # HTML / Browser views (non-API)
@@ -330,6 +330,7 @@ def follow_requests(request):
                 for post in posts:
                     if post not in request_author.inbox.posts.all():
                         request_author.inbox.posts.add(post)
+                        push_post_to_single_author(post, request_author)
 
                 # Since the users are both friends now, existing posts must also be sent to user's inbox
                 friend_posts = request_author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
@@ -339,7 +340,7 @@ def follow_requests(request):
                     if post not in user_author.inbox.posts.all():
                         user_author.inbox.posts.add(post)
 
-            else:   # request author becomes a follower and can view unlisted posts
+            else:   # request author becomes a follower and can view unlisted posts 
                 user_author.followers.add(request_author)
 
                 # Add their unlisted posts to request_author inbox if not already present
@@ -348,11 +349,12 @@ def follow_requests(request):
                 for post in unlisted_posts:
                     if post not in request_author.inbox.posts.all():
                         request_author.inbox.posts.add(post)
+                        push_post_to_single_author(post, request_author)
 
 
         user_author.inbox.incoming_follow_requests.remove(request_author)
         user_author.save()
-        return render(request, 'requests.html', {"follow_requests": user_author.inbox.incoming_follow_requests.all()})
+        return redirect('follow_requests')
     
 # @login_required
 # @require_http_methods(["POST"])
@@ -412,8 +414,17 @@ def follow(request, id):
                 messages.error(request, "Could not send follow request to remote author.")
                 return redirect('author_profile', id=recipient.id)
 
-            actor.following.add(recipient)
-            recipient.inbox.incoming_follow_requests.add(actor)
+            if not actor.followers.filter(api_url=recipient.api_url).exists():
+                actor.following.add(recipient)
+                posts_to_add = recipient.posts.filter(visibility=Post.Visibility.UNLISTED)
+                for post in posts_to_add:
+                    actor.inbox.posts.add(post)
+            else:
+                actor.friends.add(recipient)
+                actor.followers.remove(recipient)
+                posts_to_add = recipient.posts.filter(visibility__in=[Post.Visibility.UNLISTED, Post.Visibility.FRIENDS])
+                for post in posts_to_add:
+                    actor.inbox.posts.add(post)
             actor.save()
 
         except Node.DoesNotExist:
@@ -440,46 +451,12 @@ def unfollow(request, id):
         other = get_object_or_404(Author, id=id)
 
         parsed = urllib.parse.urlparse(other.api_url)
-        is_remote = parsed.netloc != request.get_host()
-
-        if is_remote:
-            # Ensure the remote author exists locally
-            remote_author, _ = Author.objects.get_or_create(
-                api_url=other.api_url,
-                defaults={"host": other.host, "displayName": other.displayName},
-            )
-
-            try:
-                node = Node.objects.get(url=other.host, is_enabled=True)
-                unfollow_url = f"{actor.api_url.rstrip('/')}/following/{other.api_url}/"
-                response = requests.delete(unfollow_url, auth=(node.username, node.password), timeout=10)
-
-                if response.status_code in [200, 201, 204]:
-                    # Update local relationships
-                    if actor.friends.filter(id=other.id).exists():
-                        actor.friends.remove(other)
-                        actor.followers.add(other)
-                    elif actor.following.filter(id=other.id).exists():
-                        actor.following.remove(other)
-
-                    # Remove posts from inbox as usual
-                    posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
-                    for post in posts_to_remove:
-                        actor.inbox.posts.remove(post)
-                else:
-                    messages.error(request, "Could not unfollow remote author.")    # visible on Django admin
-                    return redirect('author_profile', id=other.id)
-
-            except Node.DoesNotExist:
-                messages.error(request, "No enabled node found for this remote author.")
-        else:
-            # local
-            if actor.friends.filter(id=other.id).exists():
+        if actor.friends.filter(id=other.id).exists():
                 actor.friends.remove(other)
                 actor.followers.add(other)
 
-                # Remove other's friends-only posts from actor inbox
-                posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
+                # Remove other's non-public posts from actor inbox
+                posts_to_remove = actor.inbox.posts.filter(author=other).exclude(visibility=Post.Visibility.PUBLIC)
                 for post in posts_to_remove:
                     actor.inbox.posts.remove(post)
 
@@ -489,20 +466,78 @@ def unfollow(request, id):
                     other.inbox.posts.remove(post)
                     
 
-            elif actor.following.filter(id=other.id).exists():      # following, not friends
-                actor.following.remove(other)
+        elif actor.following.filter(id=other.id).exists():      # following, not friends
+            actor.following.remove(other)
 
-                # Just following so remove unlisted posts only
-                posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.UNLISTED)
-                for post in posts_to_remove:
-                    actor.inbox.posts.remove(post)
-
-            else:
-                raise Http404()
+            # Just following so remove unlisted posts only
+            posts_to_remove = actor.inbox.posts.filter(author=other).exclude(visibility=Post.Visibility.PUBLIC)
+            for post in posts_to_remove:
+                actor.inbox.posts.remove(post)
         
-        actor.save()
-        other.save()
         return redirect('author_profile', id=other.id)
+
+        # there is no remote unfollow therefore code is the same for both
+        # if is_remote:
+        #     # Ensure the remote author exists locally
+        #     remote_author, _ = Author.objects.get_or_create(
+        #         api_url=other.api_url,
+        #         defaults={"host": other.host, "displayName": other.displayName},
+        #     )
+
+        #     try:
+        #         node = Node.objects.get(url=other.host, is_enabled=True) 
+        #         unfollow_url = f"{actor.api_url.rstrip('/')}/following/{other.api_url}/" 
+        #         response = requests.delete(unfollow_url, auth=(node.username, node.password), timeout=10)
+
+        #         if response.status_code in [200, 201, 204]:
+        #             # Update local relationships
+        #             if actor.friends.filter(id=other.id).exists():
+        #                 actor.friends.remove(other)
+        #                 actor.followers.add(other)
+        #             elif actor.following.filter(id=other.id).exists():
+        #                 actor.following.remove(other)
+
+        #             # Remove posts from inbox as usual
+        #             posts_to_remove = actor.inbox.posts.filter(author=other, visibility=Post.Visibility.FRIENDS)
+        #             for post in posts_to_remove:
+        #                 actor.inbox.posts.remove(post)
+        #         else:
+        #             messages.error(request, "Could not unfollow remote author.")    # visible on Django admin
+        #             return redirect('author_profile', id=other.id)
+
+        #     except Node.DoesNotExist:
+        #         messages.error(request, "No enabled node found for this remote author.")
+        # else:
+        #     # local
+        #     if actor.friends.filter(id=other.id).exists():
+        #         actor.friends.remove(other)
+        #         actor.followers.add(other)
+
+        #         # Remove other's friends-only posts from actor inbox
+        #         posts_to_remove = actor.inbox.posts.filter(author=other).exclude(visibility=Post.Visibility.PUBLIC)
+        #         for post in posts_to_remove:
+        #             actor.inbox.posts.remove(post)
+
+        #         # Remove actor's friends-only posts from other inbox
+        #         posts_to_remove = other.inbox.posts.filter(author=actor, visibility=Post.Visibility.FRIENDS)
+        #         for post in posts_to_remove:
+        #             other.inbox.posts.remove(post)
+                    
+
+        #     elif actor.following.filter(id=other.id).exists():      # following, not friends
+        #         actor.following.remove(other)
+
+        #         # Just following so remove unlisted posts only
+        #         posts_to_remove = actor.inbox.posts.filter(author=other).exclude(visibility=Post.Visibility.PUBLIC)
+        #         for post in posts_to_remove:
+        #             actor.inbox.posts.remove(post)
+
+        #     else:
+        #         raise Http404()
+        
+        # actor.save()
+        # other.save()
+        # return redirect('author_profile', id=other.id)
 
 # Views for posts
 # We will likely need a section of this to be authenticated for logins. As a team, we should decide if this is a public page of posts and if it is, create a sep page for friends only, all, etc. Can filter posts by visibility.

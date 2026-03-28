@@ -233,52 +233,56 @@ def api_following(request, id, fqid):
             return JsonResponse({"error": "not following fqid author"}, status=404)
 
     elif request.method == "PUT":
-        if author.following.filter(api_url=api_url).exists():
+        inbox, _ = Inbox.objects.get_or_create(author=author_to_add)
+        if (author.following.filter(api_url=author_to_add.api_url) | author.friends.filter(api_url=author_to_add.api_url)).exists():
             return JsonResponse({"message": "Already following"}, status=200)
+        elif author_to_add.inbox.incoming_follow_requests.filter(id=author.id).exists():
+            return JsonResponse({"message": "Already requested"}, status=200)
+        else:
+            if is_remote:
+                try:
+                    node = Node.objects.filter(url__icontains=parsed.netloc, is_enabled=True).first()
 
-        if is_remote:
-            try:
-                node = Node.objects.filter(url__icontains=parsed.netloc, is_enabled=True).first()
+                    serializer = FollowRequestSerializer({
+                        "actor": author,
+                        "object": author_to_add
+                    })
 
-                serializer = FollowRequestSerializer({
-                    "actor": author,
-                    "object": author_to_add
-                })
+                    inbox_url = f"{author_to_add.api_url.rstrip('/')}/inbox"
+                    print(f"[FOLLOW] POST to inbox_url={inbox_url}")
 
-                inbox_url = f"{author_to_add.api_url.rstrip('/')}/inbox"
-                print(f"[FOLLOW] POST to inbox_url={inbox_url}")
+                    response = requests.post(
+                        inbox_url,
+                        json=serializer.data,
+                        auth=(node.username, node.password),
+                        timeout=10
+                    )
 
-                response = requests.post(
-                    inbox_url,
-                    json=serializer.data,
-                    auth=(node.username, node.password),
-                    timeout=10
-                )
+                    if response.status_code not in [200, 201]:
+                        return Response({"error": "Problem with foreign node of fqid author"}, status=404)
+                        # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
 
-                if response.status_code not in [200, 201]:
-                    return Response({"error": "Problem with foreign node of fqid author"}, status=404)
-                    # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
+                    if not author.followers.filter(api_url=author_to_add.api_url).exists():
+                        author.following.add(author_to_add)
+                    else:
+                        author.friends.add(author_to_add)
+                        author.followers.remove(author_to_add)
 
-                author.following.add(author_to_add)
-
-            except Node.DoesNotExist:
-                return Response({"error": "No enabled node found for this remote author"}, status=404)
-            except requests.exceptions.ChunkedEncodingError as e:
-                # Response truncated but POST likely delivered — treat as success
-                print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
-                author.following.add(author_to_add)
-            except Exception as e:
-                print(f"[FOLLOW] ERROR: {e}")
-                return Response({"error": "Node not accessible"}, status=404)
-        else:   # local
-            inbox, _ = Inbox.objects.get_or_create(author=author_to_add)
-
-            if inbox.incoming_follow_requests.filter(id=author.id).exists():
-                return JsonResponse({"message": "Already following"}, status=200)
-
-            if not author.following.filter(id=author_to_add.id).exists():
+                except Node.DoesNotExist:
+                    return Response({"error": "No enabled node found for this remote author"}, status=404)
+                except requests.exceptions.ChunkedEncodingError as e:
+                    # Response truncated but POST likely delivered — treat as success
+                    print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
+                    if not author.followers.filter(api_url=author_to_add.api_url).exists():
+                        author.following.add(author_to_add)
+                    else:
+                        author.friends.add(author_to_add)
+                        author.followers.remove(author_to_add)
+                except Exception as e:
+                    print(f"[FOLLOW] ERROR: {e}")
+                    return Response({"error": "Node not accessible"}, status=404)
+            else:   # local
                 author_to_add.inbox.incoming_follow_requests.add(author)
-
         return JsonResponse({"message": "Successfully sent follow request to fqid"}, status=200)
 
     elif request.method == "DELETE":

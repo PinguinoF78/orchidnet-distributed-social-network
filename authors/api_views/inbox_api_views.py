@@ -385,12 +385,12 @@ def api_inbox(request, id):
 
 
             # only add to inbox if still following/friends
-            # if post.visibility == Post.Visibility.PUBLIC:
-            #     author.inbox.posts.add(post)
-            # elif post.visibility == Post.Visibility.UNLISTED and (author.following.filter(author=actor).exists() or author.friends.filter(author=actor).exists()):
-            #     author.inbox.posts.add(post)
-            # elif post.visibility == Post.Visibility.UNLISTED and author.friends.filter(author=actor).exists():
-            #     author.inbox.posts.add(post)
+            if post.visibility == Post.Visibility.PUBLIC:
+                author.inbox.posts.add(post)
+            elif post.visibility == Post.Visibility.UNLISTED and (author.following.filter(author=actor).exists() or author.friends.filter(author=actor).exists()):
+                author.inbox.posts.add(post)
+            elif post.visibility == Post.Visibility.FRIENDS and author.friends.filter(author=actor).exists():
+                author.inbox.posts.add(post)
             
             # Always add to inbox for now (visibility filtering happens on read)
             author.inbox.posts.add(post)
