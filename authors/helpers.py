@@ -305,6 +305,256 @@ def push_post_to_delete(post, author):
             # dont let a failed push crash the local operation
             pass
 
+# def push_like_to_remote(like, liker_author, post):
+#     """
+#     Push a like to the post author's inbox if they are on a remote node.
+#     Only fires when the post author lives on a different host than the liker.
+#     """
+#     from .models import Node
+#     from authors.serializers import AuthorSerializer
+
+#     post_author = post.author
+#     # post is local, no push needed, the like is already in our DB
+#     if post_author.host == liker_author.host:
+#         return
+
+#     node = Node.objects.filter(url=post_author.host, is_enabled=True).first()
+#     if not node:
+#         return
+
+#     like_body = {
+#         "type": "like",
+#         "author": AuthorSerializer(liker_author).data,
+#         "object": post.api_url,
+#         "id": like.api_url,
+#     }
+
+#     inbox_url = f"{post_author.api_url}/inbox"
+#     try:
+#         requests.post(
+#             inbox_url,
+#             json=like_body,
+#             auth=(node.username, node.password),
+#             timeout=5,
+#         )
+#     except requests.RequestException:
+#         pass
+
+
+# def push_comment_like_to_remote(like, liker_author, comment):
+#     """
+#     Push a comment like to the post author's inbox if they are on a remote node.
+#     """
+#     from .models import Node
+#     from authors.serializers import AuthorSerializer
+
+#     post_author = comment.post.author
+#     if post_author.host == liker_author.host:
+#         return
+
+#     node = Node.objects.filter(url=post_author.host, is_enabled=True).first()
+#     if not node:
+#         return
+
+#     like_body = {
+#         "type": "like",
+#         "author": AuthorSerializer(liker_author).data,
+#         "object": comment.api_url,
+#         "id": like.api_url,
+#     }
+
+#     inbox_url = f"{post_author.api_url}/inbox"
+#     try:
+#         requests.post(
+#             inbox_url,
+#             json=like_body,
+#             auth=(node.username, node.password),
+#             timeout=5,
+#         )
+#     except requests.RequestException:
+#         pass
+
+
+# def push_comment_to_remote(comment, commenter_author, post):
+#     """
+#     Push a new comment to the post author's inbox if they are on a remote node.
+#     """
+#     from .models import Node
+#     from authors.serializers import AuthorSerializer
+
+#     post_author = post.author
+#     if post_author.host == commenter_author.host:
+#         return
+
+#     node = Node.objects.filter(url=post_author.host, is_enabled=True).first()
+#     if not node:
+#         return
+
+#     comment_body = {
+#         "type": "comment",
+#         "id": comment.api_url,
+#         "author": AuthorSerializer(commenter_author).data,
+#         "comment": comment.content,
+#         "contentType": comment.contentType,
+#         "published": comment.published.isoformat(),
+#         "entry": post.api_url,
+#     }
+
+#     inbox_url = f"{post_author.api_url}/inbox"
+#     try:
+#         requests.post(
+#             inbox_url,
+#             json=comment_body,
+#             auth=(node.username, node.password),
+#             timeout=5,
+#         )
+#     except requests.RequestException:
+#         pass
+
+# using ClaudeAI to help with debug statements
+def push_like_to_remote(like, liker_author, post):
+    """
+    Push a new like on a post to the post author's inbox if they are on a remote node.
+    """
+    from .models import Node
+    from authors.serializers import AuthorSerializer
+
+    post_author = post.author
+
+    print(f"[DEBUG LIKE PUSH] Like by {liker_author.displayName} on post '{post.title}' → target post author: {post_author.displayName} ({post_author.host})")
+
+    # Same node → no remote push needed
+    if post_author.host.rstrip('/').rstrip('/api').rstrip('/') == liker_author.host.rstrip('/').rstrip('/api').rstrip('/'):
+        print(f"[DEBUG LIKE PUSH] Same node - skipping remote push")
+        return
+
+    # Find enabled Node record for the remote author
+    target_host = post_author.host.rstrip('/').rstrip('/api').rstrip('/') + "/api/"
+    node = Node.objects.filter(url__startswith=target_host[:target_host.find("/api")], is_enabled=True).first()
+
+    if not node:
+        print(f"[DEBUG LIKE PUSH] ❌ No enabled Node found for host: {post_author.host}")
+        print(f"[DEBUG LIKE PUSH] Tried matching: {target_host}")
+        return
+
+    print(f"[DEBUG LIKE PUSH] ✅ Found enabled Node for remote host: {node.url}")
+
+    like_body = {
+        "type": "like",
+        "author": AuthorSerializer(liker_author).data,
+        "object": post.api_url,
+        "id": like.api_url,
+    }
+
+    inbox_url = f"{post_author.api_url.rstrip('/')}/inbox"
+    print(f"[DEBUG LIKE PUSH] Sending like to inbox: {inbox_url}")
+
+    try:
+        response = requests.post(
+            inbox_url,
+            json=like_body,
+            auth=(node.username, node.password),
+            timeout=8,
+        )
+        print(f"[DEBUG LIKE PUSH] ✅ Remote like sent - status: {response.status_code}")
+    except requests.RequestException as e:
+        print(f"[DEBUG LIKE PUSH] ❌ Failed to send like to remote: {e}")
+
+
+def push_comment_like_to_remote(like, liker_author, comment):
+    """
+    Push a like on a comment to the post author's inbox if remote.
+    """
+    from .models import Node
+    from authors.serializers import AuthorSerializer
+
+    post_author = comment.post.author
+
+    print(f"[DEBUG COMMENT-LIKE PUSH] Like by {liker_author.displayName} on comment → post author: {post_author.displayName} ({post_author.host})")
+
+    if post_author.host.rstrip('/').rstrip('/api').rstrip('/') == liker_author.host.rstrip('/').rstrip('/api').rstrip('/'):
+        print(f"[DEBUG COMMENT-LIKE PUSH] Same node - skipping remote push")
+        return
+
+    target_host = post_author.host.rstrip('/').rstrip('/api').rstrip('/') + "/api/"
+    node = Node.objects.filter(url__startswith=target_host[:target_host.find("/api")], is_enabled=True).first()
+
+    if not node:
+        print(f"[DEBUG COMMENT-LIKE PUSH] ❌ No enabled Node found for host: {post_author.host}")
+        return
+
+    print(f"[DEBUG COMMENT-LIKE PUSH] ✅ Found enabled Node")
+
+    like_body = {
+        "type": "like",
+        "author": AuthorSerializer(liker_author).data,
+        "object": comment.api_url,
+        "id": like.api_url,
+    }
+
+    inbox_url = f"{post_author.api_url.rstrip('/')}/inbox"
+    print(f"[DEBUG COMMENT-LIKE PUSH] Sending comment-like to: {inbox_url}")
+
+    try:
+        response = requests.post(
+            inbox_url,
+            json=like_body,
+            auth=(node.username, node.password),
+            timeout=8,
+        )
+        print(f"[DEBUG COMMENT-LIKE PUSH] ✅ Remote comment-like sent - status: {response.status_code}")
+    except requests.RequestException as e:
+        print(f"[DEBUG COMMENT-LIKE PUSH] ❌ Failed: {e}")
+
+
+def push_comment_to_remote(comment, commenter_author, post):
+    """
+    Push a new comment to the post author's inbox if they are on a remote node.
+    """
+    from .models import Node
+    from authors.serializers import AuthorSerializer
+
+    post_author = post.author
+
+    print(f"[DEBUG COMMENT PUSH] Comment by {commenter_author.displayName} on post '{post.title}' → target: {post_author.displayName} ({post_author.host})")
+
+    if post_author.host.rstrip('/').rstrip('/api').rstrip('/') == commenter_author.host.rstrip('/').rstrip('/api').rstrip('/'):
+        print(f"[DEBUG COMMENT PUSH] Same node - skipping remote push")
+        return
+
+    target_host = post_author.host.rstrip('/').rstrip('/api').rstrip('/') + "/api/"
+    node = Node.objects.filter(url__startswith=target_host[:target_host.find("/api")], is_enabled=True).first()
+
+    if not node:
+        print(f"[DEBUG COMMENT PUSH] ❌ No enabled Node found for host: {post_author.host}")
+        return
+
+    print(f"[DEBUG COMMENT PUSH] ✅ Found enabled Node")
+
+    comment_body = {
+        "type": "comment",
+        "id": comment.api_url,
+        "author": AuthorSerializer(commenter_author).data,
+        "comment": comment.content,
+        "contentType": comment.contentType,
+        "published": comment.published.isoformat() if hasattr(comment, 'published') and comment.published else None,
+        "entry": post.api_url,
+    }
+
+    inbox_url = f"{post_author.api_url.rstrip('/')}/inbox"
+    print(f"[DEBUG COMMENT PUSH] Sending comment to inbox: {inbox_url}")
+
+    try:
+        response = requests.post(
+            inbox_url,
+            json=comment_body,
+            auth=(node.username, node.password),
+            timeout=8,
+        )
+        print(f"[DEBUG COMMENT PUSH] ✅ Remote comment sent - status: {response.status_code}")
+    except requests.RequestException as e:
+        print(f"[DEBUG COMMENT PUSH] ❌ Failed to send comment: {e}")
+
 def push_post_to_single_author(post, author):
     node = Node.objects.filter(url=author.host, is_enabled=True).first()
     post_body = EntrySerializer(post).data
