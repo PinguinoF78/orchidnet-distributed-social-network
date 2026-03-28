@@ -316,6 +316,8 @@ def follow_requests(request):
         return render(request, 'requests.html', {"follow_requests": user_author.inbox.incoming_follow_requests.all()})
     elif request.method == "POST":
         request_author = Author.objects.get(id=request.POST["id"])
+        parsed = urllib.parse.urlparse(request_author.api_url)
+        is_remote = parsed.netloc != request.get_host()
 
 
         if request.POST["action"] == "accept":
@@ -330,7 +332,8 @@ def follow_requests(request):
                 for post in posts:
                     if post not in request_author.inbox.posts.all():
                         request_author.inbox.posts.add(post)
-                        push_post_to_single_author(post, request_author)
+                        if is_remote:
+                            push_post_to_single_author(post, request_author)
 
                 # Since the users are both friends now, existing posts must also be sent to user's inbox
                 friend_posts = request_author.posts.filter(is_deleted=False, visibility=Post.Visibility.FRIENDS)
@@ -349,7 +352,8 @@ def follow_requests(request):
                 for post in unlisted_posts:
                     if post not in request_author.inbox.posts.all():
                         request_author.inbox.posts.add(post)
-                        push_post_to_single_author(post, request_author)
+                        if is_remote:
+                            push_post_to_single_author(post, request_author)
 
 
         user_author.inbox.incoming_follow_requests.remove(request_author)

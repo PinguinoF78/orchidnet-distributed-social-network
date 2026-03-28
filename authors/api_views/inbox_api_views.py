@@ -304,9 +304,9 @@ def api_inbox(request, id):
             # only add to inbox if still following/friends
             if post.visibility == Post.Visibility.PUBLIC:
                 author.inbox.posts.add(post)
-            elif post.visibility == Post.Visibility.UNLISTED and (author.following.filter(author=actor).exists() or author.friends.filter(author=actor).exists()):
+            elif post.visibility == Post.Visibility.UNLISTED and (author.following.filter(api_url=actor.api_url).exists() or author.friends.filter(api_url=actor.api_url).exists()):
                 author.inbox.posts.add(post)
-            elif post.visibility == Post.Visibility.FRIENDS and author.friends.filter(author=actor).exists():
+            elif post.visibility == Post.Visibility.FRIENDS and author.friends.filter(api_url=actor.api_url).exists():
                 author.inbox.posts.add(post)
 
 
