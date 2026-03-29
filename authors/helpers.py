@@ -511,19 +511,58 @@ def push_like_to_remote(like, liker_author, post):
         "id": like.api_url,
     }
 
-    inbox_url = f"{post_author.api_url.rstrip('/')}/inbox"
-    print(f"[DEBUG LIKE PUSH] Sending like to inbox: {inbox_url}")
+    # inbox_url = f"{post_author.api_url.rstrip('/')}/inbox"
+    # print(f"[DEBUG LIKE PUSH] Sending like to inbox: {inbox_url}")
 
-    try:
-        response = requests.post(
-            inbox_url,
-            json=like_body,
-            auth=(node.username, node.password),
-            timeout=8,
-        )
-        print(f"[DEBUG LIKE PUSH] ✅ Remote like sent - status: {response.status_code}")
-    except requests.RequestException as e:
-        print(f"[DEBUG LIKE PUSH] ❌ Failed to send like to remote: {e}")
+    # try:
+    #     response = requests.post(
+    #         inbox_url,
+    #         json=like_body,
+    #         auth=(node.username, node.password),
+    #         timeout=8,
+    #     )
+    #     print(f"[DEBUG LIKE PUSH] ✅ Remote like sent - status: {response.status_code}")
+    # except requests.RequestException as e:
+    #     print(f"[DEBUG LIKE PUSH] ❌ Failed to send like to remote: {e}")
+
+    base_url = post_author.api_url.rstrip('/')
+    inbox_variants = [
+        f"{base_url}/inbox",
+        f"{base_url}/inbox/"
+    ]
+
+    print("[DEBUG LIKE PUSH] Payload:", like_body)
+
+    success = False
+
+    for inbox_url in inbox_variants:
+        try:
+            print(f"[DEBUG LIKE PUSH] Trying inbox: {inbox_url}")
+
+            response = requests.post(
+                inbox_url,
+                json=like_body,
+                auth=(node.username, node.password),
+                timeout=8,
+            )
+
+            print(f"[DEBUG LIKE PUSH] Response: {response.status_code}")
+
+            if response.status_code in [200, 201]:
+                print(f"[DEBUG LIKE PUSH] ✅ Success with {inbox_url}")
+                success = True
+                break
+
+        except requests.exceptions.ChunkedEncodingError as e:
+            print(f"[DEBUG LIKE PUSH] ChunkedEncodingError (treating as success): {e}")
+            success = True
+            break
+        except requests.RequestException as e:
+            print(f"[DEBUG LIKE PUSH] ❌ Failed on {inbox_url}: {e}")
+            continue
+
+    if not success:
+        print(f"[DEBUG LIKE PUSH] ❌ Both inbox endpoints failed for {post_author.api_url}")
 
 
 def push_comment_like_to_remote(like, liker_author, comment):
@@ -557,19 +596,58 @@ def push_comment_like_to_remote(like, liker_author, comment):
         "id": like.api_url,
     }
 
-    inbox_url = f"{post_author.api_url.rstrip('/')}/inbox"
-    print(f"[DEBUG COMMENT-LIKE PUSH] Sending comment-like to: {inbox_url}")
+    # inbox_url = f"{post_author.api_url.rstrip('/')}/inbox"
+    # print(f"[DEBUG COMMENT-LIKE PUSH] Sending comment-like to: {inbox_url}")
 
-    try:
-        response = requests.post(
-            inbox_url,
-            json=like_body,
-            auth=(node.username, node.password),
-            timeout=8,
-        )
-        print(f"[DEBUG COMMENT-LIKE PUSH] ✅ Remote comment-like sent - status: {response.status_code}")
-    except requests.RequestException as e:
-        print(f"[DEBUG COMMENT-LIKE PUSH] ❌ Failed: {e}")
+    # try:
+    #     response = requests.post(
+    #         inbox_url,
+    #         json=like_body,
+    #         auth=(node.username, node.password),
+    #         timeout=8,
+    #     )
+    #     print(f"[DEBUG COMMENT-LIKE PUSH] ✅ Remote comment-like sent - status: {response.status_code}")
+    # except requests.RequestException as e:
+    #     print(f"[DEBUG COMMENT-LIKE PUSH] ❌ Failed: {e}")
+
+    base_url = post_author.api_url.rstrip('/')
+    inbox_variants = [
+        f"{base_url}/inbox",
+        f"{base_url}/inbox/"
+    ]
+
+    print("[DEBUG COMMENT-LIKE PUSH] Payload:", like_body)
+
+    success = False
+
+    for inbox_url in inbox_variants:
+        try:
+            print(f"[DEBUG COMMENT-LIKE PUSH] Trying: {inbox_url}")
+
+            response = requests.post(
+                inbox_url,
+                json=like_body,
+                auth=(node.username, node.password),
+                timeout=8,
+            )
+
+            print(f"[DEBUG COMMENT-LIKE PUSH] Response: {response.status_code}")
+
+            if response.status_code in [200, 201]:
+                print(f"[DEBUG COMMENT-LIKE PUSH] ✅ Success with {inbox_url}")
+                success = True
+                break
+
+        except requests.exceptions.ChunkedEncodingError as e:
+            print(f"[DEBUG COMMENT-LIKE PUSH] ChunkedEncodingError (treating as success): {e}")
+            success = True
+            break
+        except requests.RequestException as e:
+            print(f"[DEBUG COMMENT-LIKE PUSH] ❌ Failed on {inbox_url}: {e}")
+            continue
+
+    if not success:
+        print(f"[DEBUG COMMENT-LIKE PUSH] ❌ Both inbox endpoints failed for {post_author.api_url}")
 
 
 def push_comment_to_remote(comment, commenter_author, post):
