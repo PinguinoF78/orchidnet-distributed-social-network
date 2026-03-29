@@ -606,38 +606,98 @@ def push_comment_to_remote(comment, commenter_author, post):
         "entry": post.api_url,
     }
 
-    inbox_url = f"{post_author.api_url.rstrip('/')}/inbox"
-    print(f"[DEBUG COMMENT PUSH] Sending comment to inbox: {inbox_url}")
+    # inbox_url = f"{post_author.api_url.rstrip('/')}/inbox"
+    # print(f"[DEBUG COMMENT PUSH] Sending comment to inbox: {inbox_url}")
 
-    try:
-        response = requests.post(
-            inbox_url,
-            json=comment_body,
-            auth=(node.username, node.password),
-            timeout=8,
-        )
-        print(f"[DEBUG COMMENT PUSH] ✅ Remote comment sent - status: {response.status_code}")
-    except requests.RequestException as e:
-        print(f"[DEBUG COMMENT PUSH] ❌ Failed to send comment: {e}")
+    # try:
+    #     response = requests.post(
+    #         inbox_url,
+    #         json=comment_body,
+    #         auth=(node.username, node.password),
+    #         timeout=8,
+    #     )
+    #     print(f"[DEBUG COMMENT PUSH] ✅ Remote comment sent - status: {response.status_code}")
+    # except requests.RequestException as e:
+    #     print(f"[DEBUG COMMENT PUSH] ❌ Failed to send comment: {e}")
+
+    base_url = post_author.api_url.rstrip('/')
+    inbox_variants = [
+        f"{base_url}/inbox",
+        f"{base_url}/inbox/"
+    ]
+
+    print("[DEBUG COMMENT PUSH] Payload:", comment_body)
+
+    success = False
+
+    for inbox_url in inbox_variants:
+        try:
+            print(f"[DEBUG COMMENT PUSH] Trying inbox: {inbox_url}")
+
+            response = requests.post(
+                inbox_url,
+                json=comment_body,
+                auth=(node.username, node.password),
+                timeout=8,
+            )
+
+            print(f"[DEBUG COMMENT PUSH] Response: {response.status_code}")
+
+            if response.status_code in [200, 201]:
+                print(f"[DEBUG COMMENT PUSH] Success with {inbox_url}")
+                success = True
+                break
+
+        except requests.exceptions.ChunkedEncodingError as e:
+            print(f"[DEBUG COMMENT PUSH] ChunkedEncodingError (treating as success): {e}")
+            success = True
+            break
+        except requests.RequestException as e:
+            print(f"[DEBUG COMMENT PUSH] Failed on {inbox_url}: {e}")
+            continue
+
+    if not success:
+        print(f"[DEBUG COMMENT PUSH] Both inbox endpoints failed for {post_author.api_url}")
 
 def push_post_to_single_author(post, author):
     node = Node.objects.filter(url=author.host, is_enabled=True).first()
     post_body = EntrySerializer(post).data
-    inbox_url = author.api_url.strip("/") + "/inbox"
-    try:
-        response = requests.post(
-            inbox_url,
-            json=post_body,
-            auth=(node.username, node.password),
-            timeout=5,
-        )
-        print("PUSHING POST TO DELETE")
-        print("Inbox URL:", inbox_url)
-        print("Payload:", post_body)
-        print("Response:", response.status_code, response.text)
-    except requests.RequestException:
-        # dont let a failed push crash the local operation
-        pass
+    # 
+    
+    base_url = author.api_url.rstrip('/')
+    inbox_variants = [
+        f"{base_url}/inbox",
+        f"{base_url}/inbox/"
+    ]
+
+    print("PUSHING POST TO DELETE")
+    print("Payload:", post_body)
+
+    for inbox_url in inbox_variants:
+        try:
+            print("Trying Inbox URL:", inbox_url)
+
+            response = requests.post(
+                inbox_url,
+                json=post_body,
+                auth=(node.username, node.password),
+                timeout=5,
+            )
+
+            print("Response:", response.status_code, response.text)
+
+            if response.status_code in [200, 201]:
+                print("Success with:", inbox_url)
+                break
+
+        except requests.exceptions.ChunkedEncodingError as e:
+            print("ChunkedEncodingError (treating as success):", e)
+            break
+        except requests.RequestException as e:
+            print("Failed on:", inbox_url, "| Error:", e)
+            continue
+    else:
+        print("Both inbox endpoints failed for:", author.api_url)
 
 def follow_operation_local_and_remote(actor, recipient):
     """
