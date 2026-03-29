@@ -174,21 +174,54 @@ def push_post_to_remote(post, author):
             continue
 
         # got help from Claude, Accessed 18 March 2026
-        inbox_url = urljoin(follower.api_url.rstrip('/') + '/', "inbox")
-        try:
-            response = requests.post(
-                inbox_url,
-                json=post_body,
-                auth=(node.username, node.password),
-                timeout=5,
-            )
-            print("PUSHING POST TO REMOTE")
-            print("Inbox URL:", inbox_url)
-            print("Payload:", post_body)
-            print("Response:", response.status_code, response.text)
-        except requests.RequestException:
-            # dont let a failed push crash the local operation
-            pass
+        # inbox_url = urljoin(follower.api_url.rstrip('/') + '/', "inbox")
+        # try:
+        #     response = requests.post(
+        #         inbox_url,
+        #         json=post_body,
+        #         auth=(node.username, node.password),
+        #         timeout=5,
+        #     )
+        #     print("PUSHING POST TO REMOTE")
+        #     print("Inbox URL:", inbox_url)
+        #     print("Payload:", post_body)
+        #     print("Response:", response.status_code, response.text)
+        # except requests.RequestException:
+        #     # dont let a failed push crash the local operation
+        #     pass
+
+        base_url = follower.api_url.rstrip('/')
+        inbox_variants = [
+            f"{base_url}/inbox",
+            f"{base_url}/inbox/"
+        ]
+
+        print("PUSHING POST TO REMOTE")
+        print("Payload:", post_body)
+
+        for inbox_url in inbox_variants:
+            try:
+                print("Trying Inbox URL:", inbox_url)
+
+                response = requests.post(
+                    inbox_url,
+                    json=post_body,
+                    auth=(node.username, node.password),
+                    timeout=5,
+                )
+
+                print("Response:", response.status_code, response.text)
+
+                if response.status_code in [200, 201]:
+                    print("Success with:", inbox_url)
+                    break  # stop once one works
+
+            except requests.exceptions.ChunkedEncodingError as e:
+                print("ChunkedEncodingError (treating as success):", e)
+                break
+            except requests.RequestException as e:
+                print("Failed on:", inbox_url, "| Error:", e)
+                continue
 
     
 # GET a single author - remote
@@ -289,21 +322,53 @@ def push_post_to_delete(post, author):
             continue
 
         # got help from Claude, Accessed 18 March 2026
-        inbox_url = urljoin(follower.api_url.rstrip('/') + '/', "inbox")
-        try:
-            response = requests.post(
-                inbox_url,
-                json=post_body,
-                auth=(node.username, node.password),
-                timeout=5,
-            )
-            print("PUSHING POST TO DELETE")
-            print("Inbox URL:", inbox_url)
-            print("Payload:", post_body)
-            print("Response:", response.status_code, response.text)
-        except requests.RequestException:
-            # dont let a failed push crash the local operation
-            pass
+        # inbox_url = urljoin(follower.api_url.rstrip('/') + '/', "inbox")
+        # try:
+        #     response = requests.post(
+        #         inbox_url,
+        #         json=post_body,
+        #         auth=(node.username, node.password),
+        #         timeout=5,
+        #     )
+        #     print("PUSHING POST TO DELETE")
+        #     print("Inbox URL:", inbox_url)
+        #     print("Payload:", post_body)
+        #     print("Response:", response.status_code, response.text)
+        # except requests.RequestException:
+        #     # dont let a failed push crash the local operation
+        #     pass
+        base_url = follower.api_url.rstrip('/')
+        inbox_variants = [
+            f"{base_url}/inbox",
+            f"{base_url}/inbox/"
+        ]
+
+        print("PUSHING POST TO REMOTE")
+        print("Payload:", post_body)
+
+        for inbox_url in inbox_variants:
+            try:
+                print("Trying Inbox URL:", inbox_url)
+
+                response = requests.post(
+                    inbox_url,
+                    json=post_body,
+                    auth=(node.username, node.password),
+                    timeout=5,
+                )
+
+                print("Response:", response.status_code, response.text)
+
+                if response.status_code in [200, 201]:
+                    print("Success with:", inbox_url)
+                    break  # stop once one works
+
+            except requests.exceptions.ChunkedEncodingError as e:
+                print("ChunkedEncodingError (treating as success):", e)
+                break
+            except requests.RequestException as e:
+                print("Failed on:", inbox_url, "| Error:", e)
+                continue
 
 # def push_like_to_remote(like, liker_author, post):
 #     """
