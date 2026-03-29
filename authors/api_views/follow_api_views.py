@@ -248,17 +248,47 @@ def api_following(request, id, fqid):
                         "object": author_to_add
                     })
 
-                    inbox_url = f"{author_to_add.api_url.rstrip('/')}/inbox"
-                    print(f"[FOLLOW] POST to inbox_url={inbox_url}")
+                    # inbox_url = f"{author_to_add.api_url.rstrip('/')}/inbox"
+                    # print(f"[FOLLOW] POST to inbox_url={inbox_url}")
 
-                    response = requests.post(
-                        inbox_url,
-                        json=serializer.data,
-                        auth=(node.username, node.password),
-                        timeout=10
-                    )
+                    # response = requests.post(
+                    #     inbox_url,
+                    #     json=serializer.data,
+                    #     auth=(node.username, node.password),
+                    #     timeout=10
+                    # )
 
-                    if response.status_code not in [200, 201]:
+                    base_url = author_to_add.api_url.rstrip('/')
+                    inbox_variants = [
+                        f"{base_url}/inbox",
+                        f"{base_url}/inbox/"
+                    ]
+
+                    response = None
+
+                    for inbox_url in inbox_variants:
+                        try:
+                            print(f"[FOLLOW] Trying POST to {inbox_url}")
+                            response = requests.post(
+                                inbox_url,
+                                json=serializer.data,
+                                auth=(node.username, node.password),
+                                timeout=10
+                            )
+
+                            if response.status_code in [200, 201]:
+                                print(f"[FOLLOW] Success with {inbox_url}")
+                                break  # success, stop trying
+
+                        except requests.exceptions.ChunkedEncodingError as e:
+                            print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
+                            response = type("obj", (object,), {"status_code": 200})()
+                            break
+                        except Exception as e:
+                            print(f"[FOLLOW] Failed on {inbox_url}: {e}")
+                            continue
+
+                    if not response or response.status_code not in [200, 201]:
                         return Response({"error": "Problem with foreign node of fqid author"}, status=404)
                         # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
 
