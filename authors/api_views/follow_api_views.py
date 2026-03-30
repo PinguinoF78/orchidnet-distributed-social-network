@@ -279,6 +279,10 @@ def api_following(request, id, fqid):
                                 timeout=10
                             )
 
+                            print("[FOLLOW] Outgoing headers:")
+                            for k, v in response.headers.items():
+                                print(f"{k}: {v}")
+
                             if response.status_code in [200, 201]:
                                 print(f"[FOLLOW] Success with {inbox_url}")
                                 break  # success, stop trying
