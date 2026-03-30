@@ -34,6 +34,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 from authors.helpers import get_or_fetch_author, follow_operation_local_and_remote
+from requests.auth import HTTPBasicAuth
 
 from drf_spectacular.types import OpenApiTypes
 from authors.node_auth import NodeBasicAuthentication
@@ -287,7 +288,8 @@ def api_following(request, id, fqid):
                                 "POST",
                                 inbox_url,
                                 json=serializer.data,
-                                auth=(node.username, node.password),
+                                # auth=(node.username, node.password),
+                                auth=HTTPBasicAuth(node.username, node.password)
                             ).prepare()
 
                             print("[FOLLOW] Outgoing headers:")
