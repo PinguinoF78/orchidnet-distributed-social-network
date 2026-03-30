@@ -210,7 +210,7 @@ def push_post_to_remote(post, author):
                     timeout=5,
                 )
 
-                print("Response:", response.status_code, response.text)
+                print("Response:", response.status_code)
 
                 if response.status_code < 300 and response.status_code >= 200:
                     print("Success with:", inbox_url)
@@ -762,7 +762,7 @@ def push_post_to_single_author(post, author):
                 timeout=5,
             )
 
-            print("Response:", response.status_code, response.text)
+            print("Response:", response.status_code)
 
             if response.status_code < 300 and response.status_code >= 200:
                 print("Success with:", inbox_url)
