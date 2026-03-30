@@ -416,7 +416,7 @@ def follow(request, id):
                     timeout=10
                 )
 
-                if response.status_code < 300 and response.status_code > 200:
+                if response.status_code < 300 and response.status_code >= 200:
                     return redirect('author_profile', id=author_to_add.id)
                     # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
 
