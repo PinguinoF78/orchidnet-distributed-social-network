@@ -163,10 +163,10 @@
                         <strong>{{ following_count }}</strong>
                         Following
                     </a>
-                    <span style="display: flex; flex-direction: column; align-items: center;">
+                    <a href="{% url 'friends' id=author.id %}">
                         <strong>{{ friends_count }}</strong>
                         Friends
-                    </span>
+                    </a>
                 {% endif %}
 
             </div>

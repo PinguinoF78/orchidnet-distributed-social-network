@@ -36,7 +36,8 @@ from rest_framework import status
 
 from drf_spectacular.types import OpenApiTypes
 
-from authors.helpers import _comment_to_api, _comment_id_from_fqid # all other functions that are not api views
+# from authors.helpers import _comment_to_api, _comment_id_from_fqid # all other functions that are not api views
+from authors.helpers import _comment_to_api, _comment_id_from_fqid, push_comment_to_remote
 from authors.node_auth import NodeBasicAuthentication
 
 
@@ -809,6 +810,7 @@ def post_comment(request, author_id, post_id):
             
     content = request.POST.get("content", "").strip()
     if content:
-        Comment.objects.create(post=post, author=request.user.author, content=content)
+        comment = Comment.objects.create(post=post, author=request.user.author, content=content)
+        push_comment_to_remote(comment, request.user.author, post)
         
     return redirect(reverse('post_detail', args=[author_id, post_id])) # got help from claude here, wanted to implement redirecting to the post detail

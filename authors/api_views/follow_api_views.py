@@ -33,7 +33,7 @@ from authors.serializers import AuthorSerializer, EntrySerializer, FollowRequest
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
-from authors.helpers import get_or_fetch_author
+from authors.helpers import get_or_fetch_author, follow_operation_local_and_remote
 
 from drf_spectacular.types import OpenApiTypes
 from authors.node_auth import NodeBasicAuthentication
@@ -233,52 +233,84 @@ def api_following(request, id, fqid):
             return JsonResponse({"error": "not following fqid author"}, status=404)
 
     elif request.method == "PUT":
-        if author.following.filter(api_url=api_url).exists():
+        inbox, _ = Inbox.objects.get_or_create(author=author_to_add)
+        if (author.following.filter(api_url=author_to_add.api_url) | author.friends.filter(api_url=author_to_add.api_url)).exists():
             return JsonResponse({"message": "Already following"}, status=200)
+        elif author_to_add.inbox.incoming_follow_requests.filter(id=author.id).exists():
+            return JsonResponse({"message": "Already requested"}, status=200)
+        else:
+            if is_remote:
+                try:
+                    node = Node.objects.filter(url__icontains=parsed.netloc, is_enabled=True).first()
 
-        if is_remote:
-            try:
-                node = Node.objects.filter(url__icontains=parsed.netloc, is_enabled=True).first()
+                    serializer = FollowRequestSerializer({
+                        "actor": author,
+                        "object": author_to_add
+                    })
 
-                serializer = FollowRequestSerializer({
-                    "actor": author,
-                    "object": author_to_add
-                })
+                    # inbox_url = f"{author_to_add.api_url.rstrip('/')}/inbox"
+                    # print(f"[FOLLOW] POST to inbox_url={inbox_url}")
 
-                inbox_url = f"{author_to_add.api_url.rstrip('/')}/inbox"
-                print(f"[FOLLOW] POST to inbox_url={inbox_url}")
+                    # response = requests.post(
+                    #     inbox_url,
+                    #     json=serializer.data,
+                    #     auth=(node.username, node.password),
+                    #     timeout=10
+                    # )
 
-                response = requests.post(
-                    inbox_url,
-                    json=serializer.data,
-                    auth=(node.username, node.password),
-                    timeout=10
-                )
+                    print("[FOLLOW] Serialized follow request payload:")
+                    print(json.dumps(serializer.data, indent=2))
 
-                if response.status_code not in [200, 201]:
-                    return Response({"error": "Problem with foreign node of fqid author"}, status=404)
-                    # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
+                    base_url = author_to_add.api_url.rstrip('/')
+                    inbox_variants = [
+                        f"{base_url}/inbox",
+                        f"{base_url}/inbox/"
+                    ]
 
-                author.following.add(author_to_add)
+                    response = None
 
-            except Node.DoesNotExist:
-                return Response({"error": "No enabled node found for this remote author"}, status=404)
-            except requests.exceptions.ChunkedEncodingError as e:
-                # Response truncated but POST likely delivered — treat as success
-                print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
-                author.following.add(author_to_add)
-            except Exception as e:
-                print(f"[FOLLOW] ERROR: {e}")
-                return Response({"error": "Node not accessible"}, status=404)
-        else:   # local
-            inbox, _ = Inbox.objects.get_or_create(author=author_to_add)
+                    for inbox_url in inbox_variants:
+                        try:
+                            print(f"[FOLLOW] Trying POST to {inbox_url}")
+                            response = requests.post(
+                                inbox_url,
+                                json=serializer.data,
+                                auth=(node.username, node.password),
+                                timeout=10
+                            )
 
-            if inbox.incoming_follow_requests.filter(id=author.id).exists():
-                return JsonResponse({"message": "Already following"}, status=200)
+                            if response.status_code in [200, 201]:
+                                print(f"[FOLLOW] Success with {inbox_url}")
+                                break  # success, stop trying
 
-            if not author.following.filter(id=author_to_add.id).exists():
+                        except requests.exceptions.ChunkedEncodingError as e:
+                            print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
+                            response = type("obj", (object,), {"status_code": 200})()
+                            break
+                        except Exception as e:
+                            print(f"[FOLLOW] Failed on {inbox_url}: {e}")
+                            continue
+
+                    if not response or response.status_code not in [200, 201]:
+                        print("Parsed netloc:", parsed.netloc)
+                        print("Node URL:", node.url)
+                        print("Auth:", node.username, node.password)
+                        return Response({"error": "Problem with foreign node of fqid author"}, status=404)
+                        # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
+
+                    follow_operation_local_and_remote(author, author_to_add)
+
+                except Node.DoesNotExist:
+                    return Response({"error": "No enabled node found for this remote author"}, status=404)
+                except requests.exceptions.ChunkedEncodingError as e:
+                    # Response truncated but POST likely delivered — treat as success
+                    print(f"[FOLLOW] ChunkedEncodingError (treating as success): {e}")
+                    follow_operation_local_and_remote(author, author_to_add)
+                except Exception as e:
+                    print(f"[FOLLOW] ERROR: {e}")
+                    return Response({"error": "Node not accessible"}, status=404)
+            else:   # local
                 author_to_add.inbox.incoming_follow_requests.add(author)
-
         return JsonResponse({"message": "Successfully sent follow request to fqid"}, status=200)
 
     elif request.method == "DELETE":
