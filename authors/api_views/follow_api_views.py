@@ -289,6 +289,7 @@ def api_following(request, id, fqid):
                             continue
 
                     if not response or response.status_code not in [200, 201]:
+                        print("Parsed netloc:", parsed.netloc)
                         print("Node URL:", node.url)
                         print("Auth:", node.username, node.password)
                         return Response({"error": "Problem with foreign node of fqid author"}, status=404)
