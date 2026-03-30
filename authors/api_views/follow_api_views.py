@@ -311,9 +311,9 @@ def api_following(request, id, fqid):
                             print(f"[FOLLOW] Failed on {inbox_url}: {e}")
                             continue
 
-                    if not response or response.status_code not in [200, 201]:
-                        print("response status code:", response.status)
-                        print("response status text:", response.text)
+                    if not response or response.status_code not in [200, 201, 204]:
+                        print("response status code:", response.status_code)
+                        # print("response status text:", response.text)
                         print("Parsed netloc:", parsed.netloc)
                         print("Node URL:", node.url)
                         print("Auth:", node.username, node.password)
