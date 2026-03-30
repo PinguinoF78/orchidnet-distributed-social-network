@@ -101,8 +101,8 @@ class LikesSerializer(serializers.Serializer):
 
     @extend_schema_field(LikeSerializer(many=True))
     def get_src(self, obj):
-        size = getattr(obj, 'size', 5)
-        page_number = getattr(obj, 'page_number', 1)
+        size = self.context.get("size", 5)
+        page_number = self.context.get("page_number", 1)
         if isinstance(obj, Author):
             p = Paginator(obj.like_set.all().order_by('-published'), size)
         else:
@@ -161,8 +161,8 @@ class CommentsSerializer(serializers.Serializer):
 
     @extend_schema_field(CommentSerializer(many=True))
     def get_src(self, obj):
-        size = getattr(obj, 'size', 5)
-        page_number = getattr(obj, 'page_number', 1)
+        size = self.context.get("size", 5)
+        page_number = self.context.get("page_number", 1)
         p = Paginator(obj.comments.all().order_by('-published'), size)
         setattr(obj, 'count', p.count) # set count
         if page_number > p.num_pages:
@@ -221,8 +221,8 @@ class EntriesSerializer(serializers.Serializer): # Public only
 
     @extend_schema_field(EntrySerializer(many=True))
     def get_src(self, obj):
-        size = getattr(self, "size", 5)
-        page_number = getattr(self, "page_number", 1)
+        size = self.context.get("size", 5)
+        page_number = self.context.get("page_number", 1)
         p = Paginator(Post.objects.filter(visibility=Post.Visibility.PUBLIC).order_by('-created_at'), size)
         setattr(self, 'count', p.count) # set count
         if page_number > p.num_pages:

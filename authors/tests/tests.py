@@ -26,7 +26,7 @@ def make_author(user: User, display_name: str) -> Author:
     author = Author.objects.create(
         user=user,
         displayName=display_name,
-        host="http://testserver/",
+        host="http://testserver/api/",
     )
     Inbox.objects.get_or_create(author=author)
     return author
@@ -54,6 +54,8 @@ class IdentityTests(TestCase):
         make_author(user2, "rachel")
 
         resp = self.client.get(reverse("authors_list"))
+        
+        print(resp.wsgi_request.get_host())
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "alice")
         self.assertContains(resp, "rachel")
@@ -260,7 +262,7 @@ class UserStoryTests(TestCase):
         self.author_a = Author.objects.create(
             user=self.user_a,
             displayName="Alice",
-            host="http://testserver/",
+            host="http://testserver/api/",
             github="",
             profileImage="",
         )
@@ -269,7 +271,7 @@ class UserStoryTests(TestCase):
         self.author_b = Author.objects.create(
             user=self.user_b,
             displayName="Rachel",
-            host="http://testserver/",
+            host="http://testserver/api/",
             github="",
             profileImage="",
         )
