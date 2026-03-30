@@ -922,8 +922,8 @@ def discover(request):
 
                     author, created = Author.objects.get_or_create(api_url=auth_data.get("id"), defaults={
                         "url": auth_data.get("web", None),
-                        "host": auth_data.get("host"),
-                        # "host": normalized_host,
+                        # "host": auth_data.get("host"),
+                        "host": normalized_host,
                         "displayName": auth_data.get("displayName", "Unknown"),
                         "github": auth_data.get("github", ""),
                         "profileImage": auth_data.get("profileImage", ""),
