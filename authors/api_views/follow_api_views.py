@@ -299,7 +299,7 @@ def api_following(request, id, fqid):
                             # Then send it
                             response = requests.Session().send(req, timeout=30)
 
-                            if response.status_code in [200, 201]:
+                            if response.status_code < 300 and response.status_code > 200:
                                 print(f"[FOLLOW] Success with {inbox_url}")
                                 break  # success, stop trying
 

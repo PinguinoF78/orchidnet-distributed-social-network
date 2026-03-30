@@ -212,7 +212,7 @@ def push_post_to_remote(post, author):
 
                 print("Response:", response.status_code, response.text)
 
-                if response.status_code in [200, 201]:
+                if response.status_code < 300 and response.status_code > 200:
                     print("Success with:", inbox_url)
                     break  # stop once one works
 
@@ -359,7 +359,7 @@ def push_post_to_delete(post, author):
 
                 print("Response:", response.status_code, response.text)
 
-                if response.status_code in [200, 201]:
+                if response.status_code < 300 and response.status_code > 200:
                     print("Success with:", inbox_url)
                     break  # stop once one works
 
@@ -548,7 +548,7 @@ def push_like_to_remote(like, liker_author, post):
 
             print(f"[DEBUG LIKE PUSH] Response: {response.status_code}")
 
-            if response.status_code in [200, 201]:
+            if response.status_code < 300 and response.status_code > 200:
                 print(f"[DEBUG LIKE PUSH] ✅ Success with {inbox_url}")
                 success = True
                 break
@@ -633,7 +633,7 @@ def push_comment_like_to_remote(like, liker_author, comment):
 
             print(f"[DEBUG COMMENT-LIKE PUSH] Response: {response.status_code}")
 
-            if response.status_code in [200, 201]:
+            if response.status_code < 300 and response.status_code > 200:
                 print(f"[DEBUG COMMENT-LIKE PUSH] ✅ Success with {inbox_url}")
                 success = True
                 break
@@ -721,7 +721,7 @@ def push_comment_to_remote(comment, commenter_author, post):
 
             print(f"[DEBUG COMMENT PUSH] Response: {response.status_code}")
 
-            if response.status_code in [200, 201]:
+            if response.status_code < 300 and response.status_code > 200:
                 print(f"[DEBUG COMMENT PUSH] Success with {inbox_url}")
                 success = True
                 break
@@ -764,7 +764,7 @@ def push_post_to_single_author(post, author):
 
             print("Response:", response.status_code, response.text)
 
-            if response.status_code in [200, 201]:
+            if response.status_code < 300 and response.status_code > 200:
                 print("Success with:", inbox_url)
                 break
 
