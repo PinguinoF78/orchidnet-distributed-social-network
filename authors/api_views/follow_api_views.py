@@ -288,7 +288,6 @@ def api_following(request, id, fqid):
                                 inbox_url,
                                 json=serializer.data,
                                 auth=(node.username, node.password),
-                                headers={"Accept": "application/activity+json"}  # optional
                             ).prepare()
 
                             print("[FOLLOW] Outgoing headers:")
@@ -296,7 +295,7 @@ def api_following(request, id, fqid):
                                 print(f"{k}: {v}")
 
                             # Then send it
-                            response = requests.Session().send(req, timeout=10)
+                            response = requests.Session().send(req, timeout=30)
 
                             if response.status_code in [200, 201]:
                                 print(f"[FOLLOW] Success with {inbox_url}")
