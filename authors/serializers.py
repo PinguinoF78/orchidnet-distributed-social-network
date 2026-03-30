@@ -38,6 +38,14 @@ class AuthorSerializer(serializers.ModelSerializer):
             base += "/api"
         return base + "/"
     
+    @extend_schema_field(OpenApiTypes.STR)
+    def get_github(self, obj):
+        return obj.github or ''
+    
+    @extend_schema_field(OpenApiTypes.URI)
+    def get_profileImage(self, obj):
+        return obj.profileImage or ''
+    
 
 class AuthorsSerializer(serializers.Serializer):
     type = serializers.CharField(default="authors", read_only=True)
