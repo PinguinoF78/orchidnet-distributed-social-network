@@ -324,9 +324,9 @@ class Node(models.Model):
     def save(self, *args, **kwargs):
         # authomatically create a user instance
         if not self.user:
-            self.user, _ = User.objects.get_or_create(username=self.username, password=self.password)
+            self.user, _ = User.objects.get_or_create(username=self.username)
         self.user.username = self.username
-        self.user.password = self.password
+        self.user.set_password(self.password)
         self.user.is_active = False
         self.user.save()
         super().save(*args, **kwargs)
