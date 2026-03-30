@@ -8,6 +8,8 @@ class AuthorSerializer(serializers.ModelSerializer):
     id = serializers.SerializerMethodField() # US 08.16: full URL as id (prevents UUID collisions across nodes)
     web = serializers.SerializerMethodField()
     host = serializers.SerializerMethodField()
+    github = serializers.SerializerMethodField()
+    profileImage = serializers.SerializerMethodField()
 
     class Meta:
         model = Author
