@@ -271,17 +271,32 @@ def api_following(request, id, fqid):
 
                     for inbox_url in inbox_variants:
                         try:
-                            print(f"[FOLLOW] Trying POST to {inbox_url}")
-                            response = requests.post(
+                            # print(f"[FOLLOW] Trying POST to {inbox_url}")
+                            # response = requests.post(
+                            #     inbox_url,
+                            #     json=serializer.data,
+                            #     auth=(node.username, node.password),
+                            #     timeout=10
+                            # )
+
+                            # print("[FOLLOW] Outgoing headers:")
+                            # for k, v in response.headers.items():
+                            #     print(f"{k}: {v}")
+
+                            req = requests.Request(
+                                "POST",
                                 inbox_url,
                                 json=serializer.data,
                                 auth=(node.username, node.password),
-                                timeout=10
-                            )
+                                headers={"Accept": "application/activity+json"}  # optional
+                            ).prepare()
 
                             print("[FOLLOW] Outgoing headers:")
-                            for k, v in response.headers.items():
+                            for k, v in req.headers.items():
                                 print(f"{k}: {v}")
+
+                            # Then send it
+                            response = requests.Session().send(req, timeout=10)
 
                             if response.status_code in [200, 201]:
                                 print(f"[FOLLOW] Success with {inbox_url}")
