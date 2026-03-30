@@ -289,8 +289,9 @@ def api_following(request, id, fqid):
                             continue
 
                     if not response or response.status_code not in [200, 201]:
-                        # return Response({"error": "Problem with foreign node of fqid author"}, status=404)
-                        return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
+                        print("Auth:", node.username, node.password)
+                        return Response({"error": "Problem with foreign node of fqid author"}, status=404)
+                        # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
 
                     follow_operation_local_and_remote(author, author_to_add)
 
