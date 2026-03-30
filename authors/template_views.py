@@ -416,7 +416,7 @@ def follow(request, id):
                     timeout=10
                 )
 
-                if response.status_code not in [200, 201]:
+                if response.status_code < 300 and response.status_code >= 200:
                     return redirect('author_profile', id=author_to_add.id)
                     # return Response({"error": "Problem with foreign node", "status": response.status_code, "details": response.text}, status=404)
 
@@ -922,8 +922,8 @@ def discover(request):
 
                     author, created = Author.objects.get_or_create(api_url=auth_data.get("id"), defaults={
                         "url": auth_data.get("web", None),
-                        "host": auth_data.get("host"),
-                        # "host": normalized_host,
+                        # "host": auth_data.get("host"),
+                        "host": normalized_host,
                         "displayName": auth_data.get("displayName", "Unknown"),
                         "github": auth_data.get("github", ""),
                         "profileImage": auth_data.get("profileImage", ""),

@@ -34,6 +34,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 from authors.helpers import get_or_fetch_author, follow_operation_local_and_remote
+from requests.auth import HTTPBasicAuth
 
 from drf_spectacular.types import OpenApiTypes
 from authors.node_auth import NodeBasicAuthentication
@@ -271,15 +272,34 @@ def api_following(request, id, fqid):
 
                     for inbox_url in inbox_variants:
                         try:
-                            print(f"[FOLLOW] Trying POST to {inbox_url}")
-                            response = requests.post(
+                            # print(f"[FOLLOW] Trying POST to {inbox_url}")
+                            # response = requests.post(
+                            #     inbox_url,
+                            #     json=serializer.data,
+                            #     auth=(node.username, node.password),
+                            #     timeout=10
+                            # )
+
+                            # print("[FOLLOW] Outgoing headers:")
+                            # for k, v in response.headers.items():
+                            #     print(f"{k}: {v}")
+
+                            req = requests.Request(
+                                "POST",
                                 inbox_url,
                                 json=serializer.data,
-                                auth=(node.username, node.password),
-                                timeout=10
-                            )
+                                # auth=(node.username, node.password),
+                                auth=HTTPBasicAuth(node.username, node.password)
+                            ).prepare()
 
-                            if response.status_code in [200, 201]:
+                            print("[FOLLOW] Outgoing headers:")
+                            for k, v in req.headers.items():
+                                print(f"{k}: {v}")
+
+                            # Then send it
+                            response = requests.Session().send(req, timeout=30)
+
+                            if response.status_code < 300 and response.status_code >= 200:
                                 print(f"[FOLLOW] Success with {inbox_url}")
                                 break  # success, stop trying
 
@@ -291,7 +311,9 @@ def api_following(request, id, fqid):
                             print(f"[FOLLOW] Failed on {inbox_url}: {e}")
                             continue
 
-                    if not response or response.status_code not in [200, 201]:
+                    if not response or response.status_code not in [200, 201, 204]:
+                        print("response status code:", response.status_code)
+                        # print("response status text:", response.text)
                         print("Parsed netloc:", parsed.netloc)
                         print("Node URL:", node.url)
                         print("Auth:", node.username, node.password)

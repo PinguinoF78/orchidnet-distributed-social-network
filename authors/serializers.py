@@ -8,6 +8,8 @@ class AuthorSerializer(serializers.ModelSerializer):
     id = serializers.SerializerMethodField() # US 08.16: full URL as id (prevents UUID collisions across nodes)
     web = serializers.SerializerMethodField()
     host = serializers.SerializerMethodField()
+    github = serializers.SerializerMethodField()
+    profileImage = serializers.SerializerMethodField()
 
     class Meta:
         model = Author
@@ -37,6 +39,14 @@ class AuthorSerializer(serializers.ModelSerializer):
         if not base.endswith("/api"):
             base += "/api"
         return base + "/"
+    
+    @extend_schema_field(OpenApiTypes.STR)
+    def get_github(self, obj):
+        return obj.github or ''
+    
+    @extend_schema_field(OpenApiTypes.URI)
+    def get_profileImage(self, obj):
+        return obj.profileImage or ''
     
 
 class AuthorsSerializer(serializers.Serializer):
