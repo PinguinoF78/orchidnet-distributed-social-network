@@ -258,6 +258,9 @@ def api_following(request, id, fqid):
                     #     timeout=10
                     # )
 
+                    print("[FOLLOW] Serialized follow request payload:")
+                    print(json.dumps(serializer.data, indent=2))
+
                     base_url = author_to_add.api_url.rstrip('/')
                     inbox_variants = [
                         f"{base_url}/inbox",
