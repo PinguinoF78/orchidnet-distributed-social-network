@@ -87,6 +87,7 @@ urlpatterns = [
 
     # GET list of following
     path('api/authors/<uuid:id>/following/', api_views.api_following_list, name='api_following_list'),
+    path('api/authors/<uuid:id>/following', api_views.api_following_list, name='api_following_list_no_slash'),
 
     # Get list of followers
     path('api/authors/<uuid:id>/followers/', api_views.api_followers_list, name='api_followers_list'),
