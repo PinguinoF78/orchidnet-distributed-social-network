@@ -2089,10 +2089,12 @@ class PushToRemoteTests(TestCase):
     def test_public_post_pushed_to_remote(self, mock_post):
         """Public post is pushed to remote follower's inbox."""
         from authors.helpers import push_post_to_remote
+        
+        mock_post.return_value.status_code = 200  
+        
         post = self._make_post(Post.Visibility.PUBLIC)
         push_post_to_remote(post, self.author_local)
-
-        self.assertTrue(mock_post.called)
+        
         called_url = mock_post.call_args[0][0]
         self.assertIn(str(self.author_remote.id), called_url)
         self.assertIn("inbox", called_url)
@@ -2101,6 +2103,9 @@ class PushToRemoteTests(TestCase):
     def test_friends_only_post_not_pushed_to_follower(self, mock_post):
         """Friends-only post is not pushed to a follower who is not a friend."""
         from authors.helpers import push_post_to_remote
+        
+        mock_post.return_value.status_code = 200
+        
         post = self._make_post(Post.Visibility.FRIENDS)
         push_post_to_remote(post, self.author_local)
 
@@ -2110,13 +2115,16 @@ class PushToRemoteTests(TestCase):
     def test_friends_only_post_pushed_to_friend(self, mock_post):
         """Friends-only post is pushed to a remote friend."""
         from authors.helpers import push_post_to_remote
+        
+        mock_post.return_value.status_code = 200
+        
         # upgrade remote author from follower to friend
         self.author_local.followers.remove(self.author_remote)
         self.author_local.friends.add(self.author_remote)
 
         post = self._make_post(Post.Visibility.FRIENDS)
         push_post_to_remote(post, self.author_local)
-
+        
         self.assertTrue(mock_post.called)
 
     @patch("authors.helpers.requests.post")
@@ -2126,6 +2134,9 @@ class PushToRemoteTests(TestCase):
         Disabled node should not receive any pushes.
         """
         from authors.helpers import push_post_to_remote
+        
+        mock_post.return_value.status_code = 200
+        
         self.node.is_enabled = False
         self.node.save()
 
@@ -2138,6 +2149,9 @@ class PushToRemoteTests(TestCase):
     def test_local_follower_not_pushed_to(self, mock_post):
         """Local followers are not pushed to via HTTP — they get posts through inbox directly."""
         from authors.helpers import push_post_to_remote
+        
+        mock_post.return_value.status_code = 200
+        
         # add a local follower (same host)
         local_follower = Author.objects.create(
             displayName="Local Follower",
@@ -2147,8 +2161,7 @@ class PushToRemoteTests(TestCase):
 
         post = self._make_post(Post.Visibility.PUBLIC)
         push_post_to_remote(post, self.author_local)
-
-        # only the remote follower should be pushed to, not the local one
+        
         for c in mock_post.call_args_list:
             self.assertNotIn(str(local_follower.id), c[0][0])
 
@@ -2156,6 +2169,9 @@ class PushToRemoteTests(TestCase):
     def test_push_uses_node_credentials(self, mock_post):
         """Push uses the node's HTTP Basic Auth credentials."""
         from authors.helpers import push_post_to_remote
+        
+        mock_post.return_value.status_code = 200
+        
         post = self._make_post(Post.Visibility.PUBLIC)
         push_post_to_remote(post, self.author_local)
 
@@ -2167,10 +2183,12 @@ class PushToRemoteTests(TestCase):
     def test_push_body_contains_correct_fields(self, mock_post):
         """Push body contains all required entry fields."""
         from authors.helpers import push_post_to_remote
+        
+        mock_post.return_value.status_code = 200
+        
         post = self._make_post(Post.Visibility.PUBLIC)
         push_post_to_remote(post, self.author_local)
-
-        self.assertTrue(mock_post.called)
+        
         kwargs = mock_post.call_args[1]
         body = kwargs["json"]
         self.assertEqual(body["type"], "entry")
@@ -2179,16 +2197,11 @@ class PushToRemoteTests(TestCase):
         self.assertEqual(body["visibility"], "PUBLIC")
         self.assertIn("author", body)
 
-    # this test covers the case where a post 
-    # with existing comments and likes is pushed 
-    # to a remote follower, and ensures that the 
-    # push body includes those comments and likes 
-    # in the correct format with their src URLs, so 
-    # that the remote node can save them if it doesn't 
-    # already have them
     @patch("authors.helpers.requests.post")
     def test_push_body_includes_nested_comments_and_likes_src(self, mock_post):
         from authors.helpers import push_post_to_remote
+        
+        mock_post.return_value.status_code = 200
 
         post = self._make_post(Post.Visibility.PUBLIC)
         comment = Comment.objects.create(
@@ -2210,8 +2223,7 @@ class PushToRemoteTests(TestCase):
         )
 
         push_post_to_remote(post, self.author_local)
-
-        self.assertTrue(mock_post.called)
+        
         body = mock_post.call_args[1]["json"]
         self.assertIn("comments", body)
         self.assertIn("likes", body)
@@ -2223,8 +2235,6 @@ class PushToRemoteTests(TestCase):
         pushed_comment = next(c for c in body["comments"]["src"] if c.get("id") == comment.api_url)
         self.assertIn("likes", pushed_comment)
         self.assertTrue(any(l.get("id") == comment_like.api_url for l in pushed_comment["likes"]["src"]))
-
-
 
 class NodeAdminTests(TestCase):
     def setUp(self):
