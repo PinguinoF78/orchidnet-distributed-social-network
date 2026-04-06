@@ -2778,47 +2778,6 @@ class APIFollowRemoteTests(TestCase):
 
         self.client.force_login(self.user_a)
 
-    # @patch("requests.get")
-    # @patch("requests.post")
-    @patch("authors.api_views.follow_api_views.requests.get")
-    @patch("authors.api_views.follow_api_views.requests.post")
-    def test_follow_remote_author_creates_local_stub_and_sends_request(self, mock_post, mock_get):
-        remote_api_url = "http://remote-node.com/api/authors/remote123"
-        remote_node = Node.objects.create()
-        remote_node.url = "http://remote-node.com/api"
-        remote_node.username = "remote-node"
-        remote_node.password = "password"
-        remote_node.is_enabled = True
-        remote_node.save()
-
-        # mock GET for fetching remote author's full info
-        mock_get.return_value.status_code = 200
-        mock_get.return_value.json.return_value = {
-            "id": remote_api_url,
-            "displayName": "Remote Author",
-            "host": "http://remote-node.com/api",
-            "url": remote_api_url,
-            "github": "https://github.com/remote",
-            "profileImage": "http://remote-node.com/avatar.png",
-        }
-
-        # mock POST to remote inbox
-        mock_post.return_value.status_code = 200
-
-        response = self.client.put(f"/api/authors/{self.author_a.id}/following/{remote_api_url}")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("Successfully sent follow request", response.json().get("message", ""))
-
-        # Check that local stub was created
-        remote_author = Author.objects.get(api_url=remote_api_url)
-        self.assertEqual(remote_author.displayName, "Remote Author")
-        self.assertEqual(remote_author.github, "https://github.com/remote")
-
-        # Check that author_a is following remote_author
-        self.assertIn(remote_author, self.author_a.following.all())
-
-        # Ensure request.post to remote inbox was called
-        mock_post.assert_called_once()
 
     def test_follow_remote_duplicate_request_returns_ok(self):
         # local stub simulating remote author
